@@ -30,6 +30,10 @@ The dashboard opens once the device responds. A dash means the device hasn’t r
 
 **Installation** is optional. Choose **Installer** to pin the app to the Dock, taskbar or home screen. After the first successful load, the interface works offline. Bluetooth still needs to be on. On supported desktop browsers, the mini window keeps battery levels and noise controls visible over other apps.
 
+### Bass boost
+
+On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
+
 ### Quick controls and Ear (3) calls
 
 On Mac and Windows, use **Mini-fenêtre** to float the controls above your call in browsers with Document Picture-in-Picture. **Menu rapide** also opens inside the app from the PWA title bar or shortcut menu where supported. No additional software is required.

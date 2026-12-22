@@ -2,7 +2,7 @@ import { Decoder, encode, type Request } from "./protocol.ts"
 import type { Model } from "./models.ts"
 import { decode, queries, update, type State, type Change } from "./settings.ts"
 
-type Preview = Pick<State, "anc" | "eq">
+export type Preview = Pick<State, "anc" | "eq" | "bass">
 
 export type Progress = { opened: boolean; sent: number; bytes: number; frames: number }
 
@@ -95,9 +95,9 @@ export class Session {
     const key = Object.keys(job.patch)[0] as keyof State
     // Changes to a single sound control supersede unsent taps. Gestures and
     // device switches have dependencies and must retain their original order.
-    if (key === "anc" || key === "eq") {
+    if (key === "anc" || key === "eq" || key === "bass") {
       this.changes = this.changes.filter((next) => next.read !== job.read)
-      this.preview[key] = job.patch[key]
+      Object.assign(this.preview, job.patch)
       this.publish()
     }
     this.changes.push({ ...job, gesture: change.gesture, requested })
@@ -157,7 +157,8 @@ export class Session {
                 g.type === gesture.type &&
                 g.action === gesture.action,
             )
-          : JSON.stringify(this.state[key]) === JSON.stringify(patch[key]))
+          : (patch.bass?.enabled === false && this.state.bass?.enabled === false) ||
+            JSON.stringify(this.state[key]) === JSON.stringify(patch[key]))
       ) {
         confirmed = true
         break
@@ -165,7 +166,7 @@ export class Session {
       if (timeout === 135) await new Promise((resolve) => setTimeout(resolve, 65))
       if (replaced()) return
     }
-    if (key === "anc" || key === "eq") {
+    if (key === "anc" || key === "eq" || key === "bass") {
       delete this.preview[key]
       this.timings = {
         ...this.timings,
@@ -239,7 +240,7 @@ export class Session {
             if (this.echoedIds.size < 2) this.echoedIds.add(frame.id)
             waiting.finish()
           }
-          const patch = decode(frame, this.state)
+          const patch = decode(frame, this.state, this.model)
           if (Object.keys(patch).length) {
             for (const key of Object.keys(patch) as (keyof State)[]) {
               if (patch[key] !== undefined) this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1)

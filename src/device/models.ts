@@ -102,10 +102,32 @@ function caseSlots(model: Model): Slots {
 }
 const standard = ["Équilibré", "Voix", "Aigus", "Basses"]
 const listening = ["Dirac", "Rock", "Électro", "Pop", "Voix", "Classique"]
+// Bluetooth intensity bytes for each active level, in ascending order.
+// B195 and B197 use a different scale from the original CMF revisions.
+const bassSteps = [2, 4, 6, 8, 10]
+const shortBassSteps = [5, 10]
+const bassProfiles: Partial<Record<Model, number[]>> = {
+  B162: bassSteps,
+  B164: bassSteps,
+  B168: bassSteps,
+  B170: bassSteps,
+  B171: bassSteps,
+  B172: bassSteps,
+  B173: bassSteps,
+  B179: bassSteps,
+  B184: bassSteps,
+  B185: bassSteps,
+  B186: shortBassSteps,
+  B189: shortBassSteps,
+  B195: shortBassSteps,
+  B197: shortBassSteps,
+}
+
 export function profile(model: Model) {
   const modes = ["B172", "B195", "B168", "B179", "B197", "B184", "B185", "B175", "B189"].includes(model)
   const stereo = ["B164", "B175", "B170", "B186", "B192"].includes(model)
   return {
+    bassSteps: bassProfiles[model],
     batteryIds: stereo ? [6] : [2, 3, 4],
     dual: !["B181", "B157", "B163"].includes(model),
     caseSlots: caseSlots(model),

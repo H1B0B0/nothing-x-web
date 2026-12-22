@@ -27,7 +27,7 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
-      - name: Check floating controls and synthetic audio in Chrome
+      - name: Check audio controls, floating window and PWA installation in Chrome
         env:
           CHROMIUM_PATH: ${{ matrix.chrome }}
-        run: npm run test:e2e -- tests/call.spec.ts tests/install.spec.ts --reporter=line
+        run: npm run test:e2e -- tests/call.spec.ts tests/install.spec.ts tests/bass.spec.ts --reporter=line

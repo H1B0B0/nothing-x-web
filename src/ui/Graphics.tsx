@@ -52,7 +52,7 @@ export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
   )
 }
 
-export const Wave = memo(function Wave({ preset = 0 }: { preset?: number }) {
+export const Wave = memo(function Wave({ preset = 0, compact }: { preset?: number; compact?: boolean }) {
   const paths = Array.from({ length: 14 }, (_, j) => {
     const points = []
     for (let i = 0; i <= 86; i++) {
@@ -78,7 +78,7 @@ export const Wave = memo(function Wave({ preset = 0 }: { preset?: number }) {
     <svg
       viewBox="0 0 434 100"
       preserveAspectRatio="none"
-      className="my-2 h-24 w-full"
+      className={compact ? "my-2 h-14 w-full" : "my-2 h-24 w-full"}
       strokeLinecap="round"
       aria-hidden
     >

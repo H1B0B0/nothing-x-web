@@ -250,6 +250,7 @@ export function renderGuide(path, styleTag) {
         local("Settings", "Réglages"),
         [
           local("Low latency", "Faible latence"),
+          p.bassSteps && local("Bass boost", "Boost Bass"),
           p.inEar && local("Wear detection", "Détection de port"),
           p.dual && local("Dual connection", "Double connexion"),
           p.superMic && local("Super Mic and walkie-talkie", "Super Mic et mode talkie-walkie"),

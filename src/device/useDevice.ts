@@ -3,7 +3,7 @@ import { profile, devices, type Model } from "./models"
 import { variant } from "./variants"
 import { choosePort, portError, watchPorts } from "./ports"
 import { demo, update, type Change, type State } from "./settings"
-import { Session, type Progress } from "./session"
+import { Session, type Progress, type Preview } from "./session"
 import { useSessions, type Product } from "./useSessions"
 
 type Status = "disconnected" | "connecting" | "live" | "demo"
@@ -31,7 +31,7 @@ export function useDevice(onAudioSelected: () => void) {
         ? "demo"
         : "disconnected"
   const state: State = active?.state ?? simulation ?? {}
-  const pending: Pick<State, "anc" | "eq"> = active?.pending ?? {}
+  const pending: Preview = active?.pending ?? {}
   const [progress, setProgress] = useState<Progress | null>(null)
   const [failure, setFailure] = useState("")
   const [choosing, setChoosing] = useState(false)

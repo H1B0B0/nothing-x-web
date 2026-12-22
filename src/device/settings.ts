@@ -8,6 +8,9 @@ export type State = {
   firmware?: string
   anc?: number
   eq?: number
+  bass?: { enabled: boolean; level: number }
+  spatialAudio?: boolean
+  longPower?: boolean
   dual?: boolean
   latency?: boolean
   inEar?: boolean
@@ -25,6 +28,9 @@ export function demo(model: Model): State {
     ),
     anc: p.anc ? 1 : undefined,
     eq: 0,
+    bass: p.bassSteps ? { enabled: false, level: 0 } : undefined,
+    spatialAudio: model === "B170" ? false : undefined,
+    longPower: model === "B189" ? false : undefined,
     dual: p.dual ? false : undefined,
     latency: false,
     inEar: p.inEar ? true : undefined,
@@ -49,6 +55,9 @@ export function queries(model: Model) {
     0xc042,
     ...(p.anc ? [0xc01e] : []),
     p.eqRead,
+    ...(model === "B170" ? [0xc04f] : []),
+    ...(model === "B189" ? [0xc067] : []),
+    ...(p.bassSteps ? [0xc04e] : []),
     0xc041,
     ...(p.inEar ? [0xc00e] : []),
     ...(p.dual ? [0xc027] : []),
@@ -58,7 +67,7 @@ export function queries(model: Model) {
   ]
 }
 
-export function decode({ command, data: d }: Frame, current: State): State {
+export function decode({ command, data: d }: Frame, current: State, model?: Model): State {
   if (!d.length) return {}
   const flag = (v: number) => v === 0 || v === 1
   switch (command | 0x8000) {
@@ -89,6 +98,17 @@ export function decode({ command, data: d }: Frame, current: State): State {
     case 0xc01f:
     case 0xc050:
       return { eq: d[0] }
+    case 0xc04e: {
+      const steps = model && profile(model).bassSteps
+      if (!steps || d.length < 2 || !flag(d[0])) return {}
+      const level = steps.indexOf(d[1]) + 1
+      if (!level && d[1] !== 0) return {}
+      return { bass: { enabled: d[0] === 1, level } }
+    }
+    case 0xc04f:
+      return model === "B170" ? { spatialAudio: d[0] !== 0 || d[1] === 1 } : {}
+    case 0xc067:
+      return model === "B189" && flag(d[0]) ? { longPower: d[0] === 1 } : {}
     case 0xc041:
       return [1, 2].includes(d[0]) ? { latency: d[0] === 1 } : {}
     case 0xc00e:
@@ -122,14 +142,27 @@ export function decode({ command, data: d }: Frame, current: State): State {
   }
 }
 
-export type Change = Partial<Omit<State, "battery" | "firmware" | "gestures">> & { gesture?: Gesture }
+export function bassRestriction(model: Model, state: State) {
+  if (model === "B170" && state.spatialAudio !== false)
+    return state.spatialAudio
+      ? "Désactivez l’audio spatial pour activer le Boost Bass."
+      : "État de l’audio spatial inconnu."
+  if (model === "B189" && state.longPower !== false)
+    return state.longPower
+      ? "Désactivez le mode longue autonomie pour activer le Boost Bass."
+      : "État du mode longue autonomie inconnu."
+}
+
+export type Change = Partial<
+  Omit<State, "battery" | "firmware" | "gestures" | "longPower" | "spatialAudio">
+> & { gesture?: Gesture }
 export function update(
   model: Model,
   state: State,
   change: Change,
 ): { write: Request; read: number; patch: State } {
   const p = profile(model)
-  const { dual, anc, eq, latency, inEar, mic, walkie, gesture: g, leds } = change
+  const { dual, anc, eq, bass, latency, inEar, mic, walkie, gesture: g, leds } = change
   function setting(write: Request, read: number, patch: State) {
     return { write, read, patch }
   }
@@ -137,6 +170,22 @@ export function update(
     return setting([0xf00f, [1, anc, 0]], 0xc01e, { anc })
   if (eq !== undefined && state.eq !== undefined && p.presets[eq])
     return setting([p.eqWrite, [eq, 0]], p.eqRead, { eq })
+  if (bass && state.bass && p.bassSteps) {
+    const { enabled, level } = bass
+    if (enabled && bassRestriction(model, state)) throw Error("Boost Bass indisponible")
+    if (
+      typeof enabled !== "boolean" ||
+      !Number.isInteger(level) ||
+      level < (enabled ? 1 : 0) ||
+      level > p.bassSteps.length
+    )
+      throw Error("Niveau de basses invalide")
+    // Three-position models use zero for off. Standard models retain the strength.
+    const selected = !enabled && p.bassSteps.length === 2 ? 0 : level
+    return setting([0xf051, [+enabled, p.bassSteps[selected - 1] ?? 0]], 0xc04e, {
+      bass: { enabled, level: selected },
+    })
+  }
   if (latency !== undefined && state.latency !== undefined)
     return setting([0xf040, [latency ? 1 : 2, 0]], 0xc041, { latency })
   if (inEar !== undefined && p.inEar && state.inEar !== undefined)

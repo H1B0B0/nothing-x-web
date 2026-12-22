@@ -60,3 +60,53 @@ test("case gestures use device 4 and require a recognized action", () => {
   assert.throws(() => update("B155", demo("B155"), { gesture }))
   assert.throws(() => update("B173", demo("B173"), { gesture: { ...gesture, action: 255 } }))
 })
+
+test("Bass Boost reads and writes the model's actual scale independently of the EQ preset", () => {
+  const full = ["B162", "B164", "B168", "B170", "B171", "B172", "B173", "B179", "B184", "B185"]
+  const short = ["B186", "B189", "B195", "B197"]
+  for (const id of Object.keys(devices) as Model[]) {
+    const steps = full.includes(id) ? [2, 4, 6, 8, 10] : short.includes(id) ? [5, 10] : []
+    assert.equal(queries(id).includes(0xc04e), steps.length > 0)
+    const change = { bass: { enabled: true, level: 1 } }
+    assert.throws(() => update(id, {}, change))
+    if (!steps.length) {
+      assert.throws(() => update(id, { bass: change.bass }, change))
+      assert.deepEqual(decode(frame(0x404e, 1, 10), {}, id), {})
+      continue
+    }
+    const state = demo(id)
+    assert.deepEqual(decode(frame(0x404e, 0, 0), {}, id), { bass: { enabled: false, level: 0 } })
+    for (const [i, value] of steps.entries()) {
+      const wanted = { bass: { enabled: true, level: i + 1 } }
+      assert.deepEqual(decode(frame(0x404e, 1, value), {}, id), wanted)
+      assert.deepEqual(update(id, state, wanted), {
+        write: [0xf051, [1, value]],
+        read: 0xc04e,
+        patch: wanted,
+      })
+      const off = update(id, state, { bass: { enabled: false, level: i + 1 } })
+      assert.deepEqual(off.write, [0xf051, [0, steps.length === 2 ? 0 : value]])
+    }
+    for (const level of [-1, 0, 1.5, steps.length + 1, NaN]) {
+      assert.throws(() => update(id, state, { bass: { enabled: true, level } }))
+    }
+    for (const payload of [[1], [1, 11], [1, 3], [2, 10]]) {
+      assert.deepEqual(decode(frame(0x404e, ...payload), {}, id), {})
+    }
+  }
+})
+
+test("Bass Boost respects spatial audio and long battery life mode conflicts", () => {
+  const bass = { enabled: true, level: 1 }
+  for (const [id, command] of [
+    ["B170", 0xc04f],
+    ["B189", 0xc067],
+  ] as const) {
+    assert.ok(queries(id).includes(command))
+    assert.throws(() => update(id, { bass }, { bass }))
+    const conflict = decode(frame(command, 1), {}, id)
+    assert.throws(() => update(id, { bass, ...conflict }, { bass }))
+    assert.doesNotThrow(() => update(id, { bass, ...conflict }, { bass: { ...bass, enabled: false } }))
+    assert.doesNotThrow(() => update(id, { bass, ...decode(frame(command, 0), {}, id) }, { bass }))
+  }
+})

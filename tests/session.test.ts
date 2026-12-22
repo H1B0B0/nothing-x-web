@@ -16,6 +16,7 @@ async function fixture(t: TestContext, pauseAt?: number) {
     pending: {} as State,
     pauseAt,
     anc: 1,
+    bass: [0, 0],
     reply({ id, command }: Frame, data: number[] = [0]) {
       input.enqueue(encode(id, [command & 0x7fff, data]))
     },
@@ -36,6 +37,7 @@ async function fixture(t: TestContext, pauseAt?: number) {
         if (request.command === device.pauseAt) return
         const data: Record<number, number[]> = {
           0xc007: [1, 2, 68],
+          0xc04e: device.bass,
           0xc042: [49],
           0xc01e: [1, device.anc, 0],
         }
@@ -120,5 +122,37 @@ test("unanswered reads expire and restore the last device state", async (t) => {
   await setTimeout(750)
   assert.equal(device.state.anc, 1)
   assert.equal(device.pending.anc, undefined)
+  assert.equal(device.warnings.length, 1)
+})
+
+test("rapid Bass Boost changes skip queued levels and a refused change restores the confirmed level", async (t) => {
+  const { device, session } = await fixture(t, 0xf051)
+  const select = (level: number) => session.change({ bass: { enabled: true, level } })
+  select(2)
+  await setImmediate()
+  const first = device.requests.at(-1)!
+  select(4)
+  select(5)
+  assert.equal(device.pending.bass?.level, 5)
+  device.bass = [1, 10]
+  device.pauseAt = undefined
+  device.reply(first)
+  await setImmediate()
+  assert.deepEqual(
+    device.requests.filter((r) => r.command === 0xf051).map((r) => [...r.data]),
+    [
+      [1, 4],
+      [1, 10],
+    ],
+  )
+  assert.deepEqual(device.state.bass, { enabled: true, level: 5 })
+  assert.equal(device.pending.bass, undefined)
+  assert.deepEqual(device.warnings, [])
+
+  select(1)
+  assert.equal(device.state.bass?.level, 1)
+  await setTimeout(110)
+  assert.deepEqual(device.state.bass, { enabled: true, level: 5 })
+  assert.equal(device.pending.bass, undefined)
   assert.equal(device.warnings.length, 1)
 })

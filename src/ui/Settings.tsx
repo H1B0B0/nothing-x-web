@@ -41,7 +41,7 @@ function BluetoothTimings({ connection, sound }: Device["timings"]) {
           <>
             <div className="row">
               <dt>Dernier réglage</dt>
-              <dd>{sound.control === "anc" ? "Contrôle du bruit" : "Égaliseur"}</dd>
+              <dd>{{ anc: "Contrôle du bruit", eq: "Égaliseur", bass: "Boost Bass" }[sound.control]}</dd>
             </div>
             <div className="row">
               <dt>Du clic à l’envoi</dt>

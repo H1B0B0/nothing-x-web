@@ -8,7 +8,10 @@ export async function mockSerial(page: Page, initial = true) {
         if (!options.filters?.length) throw Error("Missing Bluetooth filter")
         let input: ReadableStreamDefaultController<Uint8Array>
         let batteryId = 1
+        let batteryReads = 0
+        let firmwareReads = 0
         let anc = 1
+        let bass = [0, 0]
         let mic = 0
         let walkie = 0
         function reply(command: number, id: number, data: number[]) {
@@ -40,12 +43,22 @@ export async function mockSerial(page: Page, initial = true) {
               const command = bytes[3] + bytes[4] * 256
               const id = bytes[7]
               switch (command) {
+                case 0xc042:
+                  document.body.dataset.firmwareReads = String(++firmwareReads)
+                  break
                 case 0xc007:
+                  document.body.dataset.batteryReads = String(++batteryReads)
                   batteryId = id
                   if (initial) battery()
                   return
                 case 0xc01e:
                   return reply(command, id, [1, anc, 0])
+                case 0xc04e:
+                  return reply(command, id, bass)
+                case 0xf051:
+                  bass = [bytes[8], bytes[9]]
+                  document.body.dataset.bass = bass.join(",")
+                  break
                 case 0xc05e:
                   return reply(command, id, [mic])
                 case 0xc060:

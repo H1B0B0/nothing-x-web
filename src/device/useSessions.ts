@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import type { Model } from "./models"
 import type { variant } from "./variants"
 import type { State } from "./settings"
-import type { Session, Timings } from "./session"
+import type { Session, Timings, Preview } from "./session"
 
 export type Product = ReturnType<typeof variant>
 export type AudioDevice = {
@@ -11,7 +11,7 @@ export type AudioDevice = {
   product: Product
   session: Session
   state: State
-  pending: Pick<State, "anc" | "eq">
+  pending: Preview
   timings: Timings
 }
 

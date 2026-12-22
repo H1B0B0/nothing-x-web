@@ -1,8 +1,9 @@
 import { AudioLines, CircleOff, Ear, SlidersHorizontal, Waves } from "lucide-react"
+import { bassRestriction } from "../device/settings"
 import { strengths } from "../device/models"
 import type { Device } from "../device/useDevice"
 import { Wave } from "./Graphics"
-import { Switch } from "./Controls"
+import { Switch, Toggle } from "./Controls"
 
 export function NoiseModes({ device: { state, change, pending } }: { device: Device }) {
   const active = (state.anc ?? 5) < 5
@@ -93,7 +94,7 @@ export function Sound({ device: d }: { device: Device }) {
             <span className="text-xs text-soft">Autre profil</span>
           )}
         </div>
-        <Wave preset={state.eq} />
+        <Wave preset={state.eq} compact={!!p.bassSteps} />
         <div className={p.presets.length === 4 ? "flex gap-1.5" : "grid grid-cols-3 gap-2"}>
           {(p.presets.length === 4 ? [0, 3, 2, 1] : [0, 3, 1, 5, 2, 4]).map((n) => (
             <button
@@ -108,7 +109,65 @@ export function Sound({ device: d }: { device: Device }) {
             </button>
           ))}
         </div>
+        {p.bassSteps && <BassBoost device={d} steps={p.bassSteps.length} />}
       </section>
+    </div>
+  )
+}
+
+function BassBoost({ device, steps }: { device: Device; steps: number }) {
+  const { bass } = device.state
+  const restricted = bassRestriction(device.model, device.state)
+  const pending = !!device.pending.bass
+  function select(enabled: boolean, level: number) {
+    device.change({ bass: { enabled, level } })
+  }
+  return (
+    <div className="mt-4 border-t border-soft/20 pt-3">
+      <div className="row flex-wrap gap-y-2">
+        <button
+          type="button"
+          role="switch"
+          aria-busy={pending}
+          aria-label="Boost Bass"
+          aria-checked={!!bass?.enabled}
+          disabled={!bass || (!!restricted && !bass.enabled)}
+          onClick={() => bass && select(!bass.enabled, bass.level || 1)}
+          className="flex min-h-11 items-center gap-3 text-sm font-medium"
+        >
+          <Toggle on={!!bass?.enabled} /> Boost Bass
+        </button>
+        {!bass || restricted ? (
+          <button
+            aria-label="Actualiser le Boost Bass"
+            className="text-xs text-soft underline"
+            onClick={device.refresh}
+          >
+            Actualiser
+          </button>
+        ) : (
+          <div
+            className="flex flex-1 gap-1 rounded-full bg-page p-1"
+            role="group"
+            aria-label="Intensité du Boost Bass"
+          >
+            {Array.from({ length: steps }, (_, i) => i + 1).map((level) => (
+              <button
+                key={level}
+                aria-label={"Boost Bass niveau " + level}
+                aria-pressed={bass.enabled && bass.level === level}
+                onClick={() => select(true, level)}
+                className="min-w-8 flex-1 rounded-full py-2 text-sm font-medium text-soft hover:bg-tile aria-pressed:bg-ink aria-pressed:text-page"
+              >
+                {level}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {(restricted || !bass) && (
+        <p className="mt-1 text-xs text-soft">{restricted ?? "Niveau non communiqué par l’appareil."}</p>
+      )}
     </div>
   )
 }
