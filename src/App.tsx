@@ -7,8 +7,8 @@ import { useDevice } from "./device/useDevice"
 import { Modal, Toggle } from "./ui/Controls"
 import { DeviceCard } from "./ui/DeviceCard"
 import { Sound } from "./ui/Sound"
-import { Models, Settings, Gestures, Install } from "./ui/Settings"
-
+import { Models, Settings, Gestures } from "./ui/Settings"
+import { Install, useInstallation } from "./ui/Install"
 import { AppTitle } from "./talk/MicroIndicator"
 import { useTalk } from "./talk/useTalk"
 import { TalkCard, TalkPanel } from "./talk/Talk"
@@ -25,6 +25,7 @@ function shortcut() {
   return Object.hasOwn(titles, key) ? (key as Panel) : null
 }
 export function App() {
+  const app = useInstallation()
   const device = useDevice()
   const ear3 = device.profile.talk
   const quickSetting = device.profile.inEar ? "inEar" : "dual"
@@ -61,6 +62,23 @@ export function App() {
   }, [black])
   useEffect(() => {
     const navigate = () => show(shortcut())
+    const launches = (
+      window as Window & {
+        launchQueue?: { setConsumer: (consume: (params: { targetURL?: string }) => void) => void }
+      }
+    ).launchQueue
+    launches?.setConsumer(({ targetURL }) => {
+      if (!targetURL) return
+      const url = new URL(targetURL)
+      if (
+        url.origin !== location.origin ||
+        url.pathname !== "/" ||
+        !Object.hasOwn(titles, url.hash.slice(1))
+      )
+        return
+      history.replaceState(null, "", url.hash)
+      navigate()
+    })
     window.addEventListener("hashchange", navigate)
     return () => window.removeEventListener("hashchange", navigate)
   }, [])
@@ -68,6 +86,9 @@ export function App() {
     show(null)
     if (location.hash) history.replaceState(null, "", location.pathname)
   }
+  useEffect(() => {
+    if (app.installed && status === "demo") device.disconnect()
+  }, [app.installed, status])
   const previousStatus = useRef(status)
   useEffect(() => {
     if (previousStatus.current !== status) {
@@ -86,10 +107,13 @@ export function App() {
           </span>
         </div>
         <div className="flex items-center gap-2 max-[370px]:gap-1">
-          {!matchMedia("(display-mode:standalone), (display-mode:window-controls-overlay)").matches && (
+          {!app.installed && (
             <button
               aria-label="Installer"
-              onClick={() => show("install")}
+              onClick={() => {
+                show("install")
+                if (app.state === "ready") void app.install()
+              }}
               className="round sm:w-auto sm:gap-2 sm:px-5"
             >
               <Download size={18} />
@@ -110,7 +134,12 @@ export function App() {
         </div>
       </header>
       {!device.hasControls ? (
-        <Disconnected device={device} add={() => show("model")} black={black} />
+        <Disconnected
+          installed={app.installed}
+          device={device}
+          add={() => show("model")}
+          black={black}
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1.14fr_1fr] lg:gap-5">
           <DeviceCard device={device} black={black} open={() => show("model")} />
@@ -177,9 +206,16 @@ export function App() {
           close={close}
         >
           {panel === "model" && <Models device={device} black={black} color={color} />}
-          {panel === "settings" && <Settings device={device} theme={theme} setTheme={setTheme} />}
+          {panel === "settings" && (
+            <>
+              <Settings device={device} theme={theme} setTheme={setTheme} />
+              <button className="pill w-full" onClick={() => show("install")}>
+                {app.installed ? "État de l’application" : "Installation et accès hors ligne"}
+              </button>
+            </>
+          )}
           {panel === "gestures" && <Gestures device={device} />}
-          {panel === "install" && <Install />}
+          {panel === "install" && <Install app={app} />}
           {panel === "talk" && <TalkPanel device={device} talk={talk} />}
           {notice && (
             <p role="alert" className="text-sm">

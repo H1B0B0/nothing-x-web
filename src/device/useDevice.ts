@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { profile, devices, type Model } from "./models"
 import { demo, update, type Change, type State } from "./settings"
-import { choosePort, Session } from "./session"
+import { choosePort, Session, type Timings } from "./session"
 import type { Frame } from "./protocol"
 
 type Status = "disconnected" | "connecting" | "live" | "demo"
@@ -9,6 +9,8 @@ type Status = "disconnected" | "connecting" | "live" | "demo"
 export function useDevice() {
   const saved = localStorage.getItem("model") ?? ""
   const [model, setModel] = useState<Model>(Object.hasOwn(devices, saved) ? (saved as Model) : "B173")
+  const [timings, setTimings] = useState<Timings>({})
+  const [pending, setPending] = useState<Pick<State, "anc" | "eq">>({})
   const [state, setState] = useState<State>({})
   const [status, setStatus] = useState<Status>("disconnected")
   const [notice, warn] = useState("")
@@ -22,7 +24,9 @@ export function useDevice() {
     void session.current?.close()
     session.current = null
     setStatus("disconnected")
+    setTimings({})
     setState({})
+    setPending({})
     warn("")
   }
   useEffect(() => {
@@ -55,14 +59,17 @@ export function useDevice() {
     const id = ++attempt.current
     setStatus("connecting")
     setState({})
+    setPending({})
     warn("")
     try {
       const port = await choosePort()
       if (attempt.current !== id) return
       const connection = new Session(port, model)
       session.current = connection
-      connection.onData = (next) => {
+      connection.onData = (next, preview, times) => {
         if (connection !== session.current) return
+        setTimings(times)
+        setPending(preview)
         setState(next)
         setStatus("live")
       }
@@ -97,6 +104,8 @@ export function useDevice() {
     model,
     profile: profile(model),
     state,
+    pending,
+    timings,
     status,
     hasControls: status === "live" || status === "demo",
     notice,

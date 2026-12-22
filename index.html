@@ -2,19 +2,104 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0b0c" />
+    <meta name="application-name" content="Nothing X Web" />
+    <meta name="apple-mobile-web-app-title" content="Nothing X Web" />
+    <title>Nothing X Web – Réglages des écouteurs et casques Nothing et CMF</title>
     <meta
       name="description"
-      content="Contrôlez vos écouteurs Nothing et CMF localement depuis votre navigateur."
+      content="Consultez la batterie, réglez la réduction de bruit et l’égaliseur de vos écouteurs Nothing et CMF. Application indépendante pour Mac, Windows et Android."
     />
-    <title>Nothing X Web</title>
+    <link rel="canonical" href="https://nothing-x.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:url" content="https://nothing-x.com/" />
+    <meta property="og:site_name" content="Nothing X Web" />
+    <meta property="og:title" content="Nothing X Web – Vos écouteurs Nothing et CMF" />
+    <meta
+      property="og:description"
+      content="Batterie, réduction de bruit, transparence et égaliseur dans une application web indépendante."
+    />
+    <meta property="og:image" content="https://nothing-x.com/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Nothing X Web pour les écouteurs et casques Nothing et CMF" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Nothing X Web",
+            "url": "https://nothing-x.com/",
+            "inLanguage": "fr"
+          },
+          {
+            "@type": "WebApplication",
+            "name": "Nothing X Web",
+            "url": "https://nothing-x.com/",
+            "image": "https://nothing-x.com/share.jpg",
+            "description": "Application indépendante de réglage des écouteurs et casques Nothing et CMF.",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": ["macOS", "Windows", "Android"],
+            "browserRequirements": "Web Serial Bluetooth RFCOMM",
+            "isAccessibleForFree": true,
+            "inLanguage": "fr",
+            "license": "https://github.com/H1B0B0/nothing-x-web/blob/main/LICENSE"
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <footer id="guide" class="mx-auto max-w-3xl px-6 pb-12 text-sm leading-relaxed text-soft">
+      <noscript>Activez JavaScript pour connecter un appareil Bluetooth.</noscript>
+      <div class="space-y-4 border-t border-soft/20 pt-7">
+        <h2 class="text-xl font-medium tracking-tight text-ink">
+          Nothing X Web pour les écouteurs et casques Nothing et CMF
+        </h2>
+        <p>
+          Cette application indépendante et gratuite affiche la batterie de vos écouteurs et de leur
+          boîtier. Selon le modèle, vous pouvez passer de la réduction de bruit au mode Transparence,
+          choisir un profil d’égaliseur et personnaliser les gestes.
+        </p>
+        <details>
+          <summary class="cursor-pointer font-medium text-ink">
+            Quels appareils peut-on connecter ?
+          </summary>
+          <p class="pt-2">
+            Les profils incluent notamment les Nothing Ear (1), Ear (2), Ear (3), Ear (a), Headphone (1)
+            et les CMF Buds. Les commandes disponibles dépendent du modèle et du firmware. Consultez la
+            <a class="underline" href="https://github.com/H1B0B0/nothing-x-web#profils-audio"
+              >liste des profils sur GitHub</a
+            >.
+          </p>
+        </details>
+        <details>
+          <summary class="cursor-pointer font-medium text-ink">
+            Comment utiliser Nothing X Web sur Mac, Windows et Android ?
+          </summary>
+          <p class="pt-2">
+            Jumelez votre appareil dans les réglages Bluetooth. Ouvrez cette page dans Chrome à jour ou
+            dans Edge sur ordinateur. Cliquez sur « Ajouter un appareil », choisissez le bon modèle et
+            autorisez sa connexion. Sur Android, utilisez Chrome 138 ou plus récent.
+          </p>
+          <p class="pt-2">
+            Le bouton « Installer » permet de lancer l’application dans sa propre fenêtre. Après la
+            première mise en cache, l’interface reste accessible hors ligne. Les commandes passent
+            directement par le Bluetooth de votre appareil.
+          </p>
+        </details>
+        <p>Projet open source indépendant, sans affiliation avec Nothing.</p>
+      </div>
+    </footer>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -40,10 +40,12 @@ function ProductIllustration() {
 }
 
 export function Disconnected({
+  installed,
   device,
   add,
   black,
 }: {
+  installed: boolean
   device: Device
   add: () => void
   black: boolean
@@ -51,7 +53,10 @@ export function Disconnected({
   const pending = device.status === "connecting"
   const available = !!navigator.serial
   return (
-    <section className="flex min-h-[calc(100svh-8rem)] flex-col items-center justify-center pb-[6svh] text-center">
+    <section
+      data-welcome
+      className="flex min-h-[calc(100svh-8rem)] flex-col items-center justify-center pb-[6svh] text-center"
+    >
       {pending ? (
         <div className="grid aspect-[2/1] w-full max-w-[min(680px,77svh)] place-items-center">
           <img
@@ -92,13 +97,15 @@ export function Disconnected({
             <Plus size={21} strokeWidth={2} />
             Ajouter un appareil
           </button>
-          <button
-            className="mt-3 flex items-center gap-1 rounded-full px-4 py-3 text-sm text-soft hover:text-ink"
-            onClick={device.startDemo}
-          >
-            Essayer la démo
-            <ChevronRight size={16} />
-          </button>
+          {!installed && (
+            <button
+              className="mt-3 flex items-center gap-1 rounded-full px-4 py-3 text-sm text-soft hover:text-ink"
+              onClick={device.startDemo}
+            >
+              Essayer la démo
+              <ChevronRight size={16} />
+            </button>
+          )}
         </>
       )}
     </section>

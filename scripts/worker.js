@@ -15,7 +15,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event
   const url = new URL(request.url)
-  if (request.method !== "GET" || url.origin !== location.origin || url.search) return
+  if (request.method !== "GET" || url.origin !== location.origin) return
+  if (url.search && (request.mode !== "navigate" || url.pathname !== "/")) return
   const path = url.pathname === "/" ? "/index.html" : url.pathname
   if (!assets.includes(path)) return
   event.respondWith(

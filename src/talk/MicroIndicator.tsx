@@ -135,11 +135,12 @@ export function MicroIndicator({ meter }: { meter: Meter }) {
   )
 }
 
+const defaultTitle = document.title
 export function AppTitle({ meter }: { meter: Meter }) {
   const { level } = meter
   const text = level === null ? "Nothing X Web" : level ? "Micro actif" : "Silence"
   useEffect(() => {
-    document.title = text === "Nothing X Web" ? text : text + " · Nothing X Web"
+    document.title = text === "Nothing X Web" ? defaultTitle : text + " · Nothing X Web"
   }, [text])
   return (
     <div className="app-title items-center justify-center gap-2 text-xs font-medium">

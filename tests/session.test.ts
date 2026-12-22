@@ -1,0 +1,124 @@
+import { test, type TestContext } from "node:test"
+import assert from "node:assert/strict"
+import { setImmediate, setTimeout } from "node:timers/promises"
+import { Session } from "../src/device/session.ts"
+import { Decoder, encode, type Frame } from "../src/device/protocol.ts"
+import { queries, type State } from "../src/device/settings.ts"
+
+Object.defineProperty(globalThis, "window", { value: globalThis })
+
+async function fixture(t: TestContext, pauseAt?: number) {
+  let input!: ReadableStreamDefaultController<Uint8Array>
+  const device = {
+    requests: [] as Frame[],
+    warnings: [] as string[],
+    state: {} as State,
+    pending: {} as State,
+    pauseAt,
+    anc: 1,
+    reply({ id, command }: Frame, data: number[] = [0]) {
+      input.enqueue(encode(id, [command & 0x7fff, data]))
+    },
+  }
+  const decoder = new Decoder()
+  const port = Object.assign(new EventTarget(), {
+    open: async () => {},
+    close: async () => {},
+    readable: new ReadableStream<Uint8Array>({
+      start(controller) {
+        input = controller
+      },
+    }),
+    writable: new WritableStream<Uint8Array>({
+      write(bytes) {
+        const [request] = decoder.push(bytes)
+        device.requests.push(request)
+        if (request.command === device.pauseAt) return
+        const data: Record<number, number[]> = {
+          0xc007: [1, 2, 68],
+          0xc042: [49],
+          0xc01e: [1, device.anc, 0],
+        }
+        device.reply(request, data[request.command])
+      },
+    }),
+  }) as unknown as SerialPort
+  const session = new Session(port, "B173")
+  t.after(() => session.close())
+  session.onData = (state, pending) => Object.assign(device, { state, pending })
+  session.onWarning = (s) => device.warnings.push(s)
+  await session.start()
+  await setImmediate()
+  return { device, session }
+}
+
+test("replies advance setup immediately, a user action gets the next slot", async (t) => {
+  const commands = queries("B173")
+  const { device, session } = await fixture(t, commands[3])
+  assert.deepEqual(
+    device.requests.map((r) => r.command),
+    commands.slice(0, 4),
+  )
+  session.change({ anc: 7 })
+  assert.equal(device.state.anc, 7)
+  assert.equal(device.pending.anc, 7)
+  const held = device.requests[3]
+  device.reply({ ...held, id: 0 })
+  await setImmediate()
+  assert.equal(device.requests.length, 4)
+  device.anc = 7
+  device.reply(held)
+  await setImmediate()
+  assert.deepEqual(
+    device.requests.slice(4).map((r) => r.command),
+    [0xf00f, 0xc01e, ...commands.slice(4)],
+  )
+  assert.equal(device.pending.anc, undefined)
+  // Late reply from the first noise mode read must not undo the change.
+  device.reply(device.requests[2], [1, 1, 0])
+  await setImmediate()
+  assert.equal(device.state.anc, 7)
+  assert.deepEqual(device.warnings, [])
+})
+
+test("rapid noise changes only send the latest queued mode and verify it once", async (t) => {
+  const { device, session } = await fixture(t, 0xf00f)
+  session.change({ anc: 5 })
+  await setImmediate()
+  const first = device.requests.at(-1)!
+  session.change({ anc: 1 })
+  session.change({ anc: 7 })
+  device.pauseAt = undefined
+  device.anc = 7
+  device.reply(first)
+  await setImmediate()
+  assert.deepEqual(
+    device.requests.filter((r) => r.command === 0xf00f).map((r) => r.data[1]),
+    [5, 7],
+  )
+  assert.equal(device.requests.filter((r) => r.command === 0xc01e).length, 2)
+  assert.equal(device.state.anc, 7)
+  assert.equal(device.pending.anc, undefined)
+  assert.deepEqual(device.warnings, [])
+})
+
+test("a write acknowledgement alone never confirms the preview", async (t) => {
+  const { device, session } = await fixture(t)
+  session.change({ anc: 7 })
+  await setImmediate()
+  assert.equal(device.pending.anc, 7)
+  await setTimeout(100)
+  assert.equal(device.pending.anc, undefined)
+  assert.equal(device.state.anc, 1)
+  assert.equal(device.warnings.length, 1)
+})
+
+test("unanswered reads expire and restore the last device state", async (t) => {
+  const { device, session } = await fixture(t)
+  device.pauseAt = 0xc01e
+  session.change({ anc: 7 })
+  await setTimeout(750)
+  assert.equal(device.state.anc, 1)
+  assert.equal(device.pending.anc, undefined)
+  assert.equal(device.warnings.length, 1)
+})

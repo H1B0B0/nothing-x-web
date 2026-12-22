@@ -30,11 +30,25 @@ npm run preview
 ```
 
 1. **Ajouter un appareil** — L’accueil s’ouvre sans appareil connecté. Jumelez vos écouteurs ou votre casque dans les réglages Bluetooth du système, cliquez sur **Ajouter un appareil**, choisissez le modèle exact puis cliquez sur **Connecter**. Sélectionnez son port Bluetooth. La sélection du profil est manuelle.
-2. **Vérifier la connexion** — Le tableau de bord apparaît quand l’appareil renvoie une batterie ou une version de firmware exploitable. Après une déconnexion, les mesures s’effacent. Vous pouvez aussi choisir **Essayer la démo** depuis l’accueil. Les mesures sont alors simulées et la démo s’arrête au rechargement.
+2. **Vérifier la connexion** — Le tableau de bord apparaît quand l’appareil renvoie une batterie ou une version de firmware exploitable. Après une déconnexion, les mesures s’effacent. Dans le navigateur, avant installation, vous pouvez aussi choisir **Essayer la démo** depuis l’accueil. Les mesures sont alors simulées et la démo s’arrête au rechargement.
 3. **Contrôler** — Les réglages s’activent après réception de l’état correspondant. Les modifications sont envoyées à l’appareil puis relues. Un tiret indique une valeur absente. Ouvrez le boîtier si sa batterie n’apparaît pas. Si nécessaire, fermez les autres clients de contrôle et reconnectez l’appareil.
-4. **Installer** — Utilisez **Installer** ou le menu du navigateur et épinglez l’application au Dock ou à la barre des tâches. Une première visite en ligne prépare le mode hors ligne. Les raccourcis du manifeste dépendent du système. La PWA ne crée pas d’icône dans la zone de notification.
+4. **Installer** — Ouvrez [nothing-x.com](https://nothing-x.com/) et cliquez sur **Installer**. Confirmez dans le navigateur ou suivez les indications si la fenêtre ne s’ouvre pas. Après installation, la PWA démarre sans appareil simulé. **Réglages → État de l’application** permet de vérifier la disponibilité hors ligne après une première visite en ligne.
+
+| Système | Accès rapide |
+| --- | --- |
+| macOS avec Chrome | Clic droit sur l’icône ouverte dans le Dock → Options → Garder dans le Dock |
+| Windows avec Chrome ou Edge | Clic droit sur l’icône ouverte → Épingler à la barre des tâches |
+| Android avec Chrome | Menu ⋮ → Ajouter à l’écran d’accueil → Installer |
+
+Les raccourcis du manifeste dépendent du système. Sur les navigateurs compatibles, ils réutilisent la fenêtre ouverte pour préserver la connexion Bluetooth. La PWA ne crée pas d’icône dans la zone de notification.
 
 Le contrôle audio utilise [Web Serial sur Bluetooth Classic RFCOMM](https://developer.chrome.com/blog/serial-over-bluetooth/) sur une origine sécurisée ou localhost. Chrome prend en charge ce transport depuis la version 117 sur ordinateur et [la version 138 sur Android](https://developer.chrome.com/release-notes/138/). Sur Mac, utilisez Chrome ou Edge. Safari et Firefox ne proposent pas cette connexion. L’interface de démonstration reste accessible sans matériel.
+
+### Réactivité des réglages
+
+Le navigateur communique directement avec les écouteurs. Chaque réponse portant la commande et l’identifiant attendus libère la file. Un délai de secours évite le blocage si le firmware ne répond pas. Les actions de l’utilisateur passent avant les lectures d’arrière-plan.
+
+Pour le bruit et l’égaliseur, un anneau marque le choix en attente de confirmation. Si vous cliquez plusieurs fois, seul le dernier choix encore en attente d’envoi pour ce réglage est conservé. L’application relit la valeur sur l’appareil et réessaie une fois si nécessaire. Si la vérification échoue, elle affiche la dernière valeur reçue et un avertissement. Ouvrez **Réglages → Délais Bluetooth** pour voir le temps écoulé de l’ouverture du port à la première réponse valide, puis du clic à l’envoi et à la confirmation du dernier réglage audio. Ces mesures locales disparaissent à la déconnexion. Elles ne mesurent pas le délai acoustique des écouteurs.
 
 ## Déploiement avec Dokploy
 
@@ -56,6 +70,10 @@ Dans Dokploy, créez une application à partir du dépôt GitHub et sélectionne
 Aucun volume, secret de build ou accès au Bluetooth du serveur n’est nécessaire. Le navigateur du visiteur communique avec les écouteurs. Le relais clavier actuel accepte uniquement une PWA lancée sur localhost ou 127.0.0.1. La version hébergée conserve le retour visuel de TALK.
 
 Le processus s’exécute avec l’UID et le GID `65532`. L’image fonctionne aussi avec un moteur Docker [rootless](https://docs.docker.com/engine/security/rootless/). Ce dernier se configure sur l’hôte, indépendamment du Dockerfile.
+
+### Référencement
+
+L’adresse canonique est [https://nothing-x.com/](https://nothing-x.com/). Le [sitemap](https://nothing-x.com/sitemap.xml) contient uniquement l’accueil. Les raccourcis ouvrent des panneaux dans la même page. Pour un autre domaine, adaptez les URL dans `index.html`, `public/manifest.webmanifest`, `public/robots.txt` et `public/sitemap.xml`.
 
 ### Vérification locale de l’image
 

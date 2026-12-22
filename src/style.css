@@ -106,3 +106,22 @@ button:enabled:active {
     -webkit-app-region: drag;
   }
 }
+
+body {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#root:not(:empty):not(:has([data-welcome])) + #guide {
+  display: none;
+}
+@media (display-mode: standalone), (display-mode: window-controls-overlay) {
+  #guide {
+    display: none;
+  }
+}
+@media (display-mode: standalone) {
+  body {
+    padding-top: env(safe-area-inset-top);
+    overscroll-behavior-y: contain;
+  }
+}

@@ -45,9 +45,9 @@ export function queries(model: Model) {
   return [
     0xc007,
     0xc042,
+    ...(p.anc ? [0xc01e] : []),
     p.eqRead,
     0xc041,
-    ...(p.anc ? [0xc01e] : []),
     ...(p.inEar ? [0xc00e] : []),
     ...(p.dual ? [0xc027] : []),
     ...(Object.keys(p.slots).length || Object.keys(p.caseSlots).length ? [0xc018] : []),

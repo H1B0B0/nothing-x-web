@@ -4,7 +4,7 @@ import type { Device } from "../device/useDevice"
 import { Wave } from "./Graphics"
 import { Switch } from "./Controls"
 
-export function NoiseModes({ device: { state, change } }: { device: Device }) {
+export function NoiseModes({ device: { state, change, pending } }: { device: Device }) {
   const active = (state.anc ?? 5) < 5
   return (
     <div className="grid grid-cols-3 gap-1">
@@ -18,11 +18,12 @@ export function NoiseModes({ device: { state, change } }: { device: Device }) {
         <button
           key={n}
           disabled={!state.anc}
+          aria-busy={pending.anc !== undefined && (n === 1 ? active : n === state.anc)}
           className="group flex flex-col items-center gap-2 text-xs sm:text-sm"
           aria-pressed={n === 1 ? active : n === state.anc}
           onClick={() => change({ anc: n })}
         >
-          <span className="grid size-16 place-items-center rounded-full bg-tile transition group-hover:brightness-125 group-aria-pressed:bg-accent group-aria-pressed:text-white sm:size-[72px]">
+          <span className="grid size-16 place-items-center rounded-full bg-tile group-aria-busy:ring-2 group-aria-busy:ring-offset-2 group-aria-busy:ring-offset-panel group-aria-busy:ring-accent/50 group-hover:brightness-125 group-aria-pressed:bg-accent group-aria-pressed:text-white sm:size-[72px]">
             <Icon size={28} strokeWidth={1.6} />
           </span>
           {label}
@@ -98,9 +99,10 @@ export function Sound({ device: d }: { device: Device }) {
             <button
               key={n}
               disabled={state.eq === undefined}
+              aria-busy={d.pending.eq === n}
               onClick={() => change({ eq: n })}
               aria-pressed={state.eq === n}
-              className="flex-1 rounded-full bg-tile py-2.5 text-xs font-medium hover:brightness-125 aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
+              className="flex-1 rounded-full bg-tile transition-none! aria-busy:ring-2 aria-busy:ring-accent/60 py-2.5 text-xs font-medium hover:brightness-125 aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
             >
               {p.presets[n]}
             </button>

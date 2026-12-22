@@ -1,6 +1,6 @@
 import { Watch } from "./Watch"
 import { useState } from "react"
-import { Check, RefreshCw } from "lucide-react"
+import { RefreshCw } from "lucide-react"
 import { actions, devices, gestures, type Model } from "../device/models"
 import type { Device } from "../device/useDevice"
 import { Options, Select, Switch } from "./Controls"
@@ -96,6 +96,41 @@ function Leds({ device: d }: { device: Device }) {
   )
 }
 
+function BluetoothTimings({ connection, sound }: Device["timings"]) {
+  return (
+    <details className="rounded-3xl bg-tile px-5 py-4 text-sm">
+      <summary className="cursor-pointer font-medium">Délais Bluetooth</summary>
+      <dl className="mt-4 space-y-2 tabular-nums">
+        <div className="row">
+          <dt>Connexion au premier retour</dt>
+          <dd>{connection} ms</dd>
+        </div>
+        {sound && (
+          <>
+            <div className="row">
+              <dt>Dernier réglage</dt>
+              <dd>{sound.control === "anc" ? "Contrôle du bruit" : "Égaliseur"}</dd>
+            </div>
+            <div className="row">
+              <dt>Du clic à l’envoi</dt>
+              <dd>{sound.sent} ms</dd>
+            </div>
+            <div className="row">
+              <dt>Du clic à la confirmation</dt>
+              <dd>{sound.confirmed === undefined ? "Non confirmé" : sound.confirmed + " ms"}</dd>
+            </div>
+          </>
+        )}
+      </dl>
+      <p className="mt-3 leading-relaxed text-soft">
+        {sound
+          ? "La confirmation correspond à la relecture du réglage. Le délai du changement audible reste inconnu."
+          : "Modifiez le bruit ou l’égaliseur pour mesurer le délai de confirmation."}
+      </p>
+    </details>
+  )
+}
+
 export function Settings({
   device: d,
   theme,
@@ -146,6 +181,7 @@ export function Settings({
           )}
           {d.profile.talk && <MicOptions device={d} />}
           {d.state.leds && <Leds device={d} />}
+          {d.status === "live" && <BluetoothTimings {...d.timings} />}
         </>
       )}
       <p className="text-sm leading-relaxed text-soft">
@@ -216,43 +252,6 @@ export function Gestures({ device: d }: { device: Device }) {
         {d.status === "demo"
           ? "Ces changements sont simulés."
           : "Les changements sont envoyés directement à l’appareil sélectionné."}
-      </p>
-    </>
-  )
-}
-
-type InstallEvent = Event & { prompt: () => Promise<unknown> }
-let install: InstallEvent | undefined
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault()
-  install = e as InstallEvent
-})
-window.addEventListener("appinstalled", () => {
-  install = undefined
-})
-export function Install() {
-  const [available, set] = useState(!!install)
-  return (
-    <>
-      <p className="text-soft">
-        Dans Chrome ou Edge, ouvrez le menu du navigateur et choisissez « Installer Nothing X Web ». Vous
-        pourrez épingler l’application à la barre des tâches ou au Dock.
-      </p>
-      {available && (
-        <button
-          className="pill w-full bg-ink text-page"
-          onClick={async () => {
-            await install?.prompt()
-            install = undefined
-            set(false)
-          }}
-        >
-          Installer l’application
-        </button>
-      )}
-      <p className="flex items-center gap-2 text-sm">
-        <Check size={16} />
-        Le mode démo fonctionne aussi sans écouteurs.
       </p>
     </>
   )

@@ -1,15 +1,33 @@
 {
- "id":"/","name":"Nothing X Web","short_name":"Nothing X","lang":"fr",
- "start_url":"/","scope":"/","display":"standalone","display_override":["window-controls-overlay"],"background_color":"#0b0b0c","theme_color":"#0b0b0c",
- "description":"Contrôlez vos écouteurs Nothing et CMF localement.",
- "icons":[
-  {"src":"/icon-192.png","sizes":"192x192","type":"image/png"},
-  {"src":"/icon-512.png","sizes":"512x512","type":"image/png"},
-  {"src":"/icon-mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
- ],
- "shortcuts":[
-  {"name":"Push-to-talk","url":"/#talk"},
-  {"name":"Commandes","url":"/#gestures"},
-  {"name":"Réglages rapides","url":"/#settings"}
- ]
+  "id": "/",
+  "name": "Nothing X Web",
+  "short_name": "Nothing X",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "launch_handler": { "client_mode": "focus-existing" },
+  "related_applications": [
+    { "platform": "webapp", "url": "/manifest.webmanifest", "id": "https://nothing-x.com/" }
+  ],
+  "background_color": "#0b0b0c",
+  "theme_color": "#0b0b0c",
+  "categories": ["utilities", "music"],
+  "description": "Réglez vos écouteurs et casques Nothing et CMF depuis votre appareil. Application indépendante.",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/desktop.jpg", "sizes": "1280x800", "type": "image/jpeg", "form_factor": "wide", "label": "Accueil de Nothing X Web sur ordinateur" },
+    { "src": "/mobile.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "Connexion d’un appareil depuis un téléphone" }
+  ],
+  "shortcuts": [
+    { "name": "Push-to-talk", "url": "/#talk", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Commandes", "url": "/#gestures", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Réglages rapides", "url": "/#settings", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Appareil", "url": "/#model", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
 }

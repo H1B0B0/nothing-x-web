@@ -2,7 +2,10 @@ import { readdir, readFile, writeFile } from "node:fs/promises"
 import { createHash } from "node:crypto"
 
 const files = (await readdir("dist", { recursive: true, withFileTypes: true }))
-  .filter((entry) => entry.isFile() && entry.name !== "sw.js")
+  .filter(
+    (entry) =>
+      entry.isFile() && entry.name !== "sw.js" && !/\.(?:jpg|xml)$|^robots\.txt$/.test(entry.name),
+  )
   .map((entry) => entry.parentPath.replaceAll("\\", "/") + "/" + entry.name)
   .sort()
 const digest = createHash("sha256")

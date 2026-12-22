@@ -3,7 +3,7 @@ import type { Model } from "./models.ts"
 import { decode, queries, update, type State, type Change } from "./settings.ts"
 
 const service = "aeac4a03-dff5-498f-843a-34487cf133eb"
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+type Preview = Pick<State, "anc" | "eq">
 
 export async function choosePort() {
   if (!navigator.serial)
@@ -15,12 +15,28 @@ export async function choosePort() {
   return navigator.serial.requestPort(options)
 }
 
+export type Timings = {
+  connection?: number
+  sound?: { control: keyof Preview; sent: number; confirmed?: number }
+}
+type Job = ReturnType<typeof update> & Pick<Change, "gesture"> & { requested: number }
+
 export class Session {
   private model: Model
   private port: SerialPort
   private reader?: ReadableStreamDefaultReader<Uint8Array>
   private reading?: Promise<void>
-  private queue = Promise.resolve()
+  private reads = new Set<number>()
+  private changes: Job[] = []
+  private running?: Promise<void>
+  private waiting?: { command: number; id: number; finish: () => void }
+  private revisions = new Map<keyof State, number>()
+  private issued = new Map<number, number>()
+  private latest = new Map<number, number>()
+  private echoedIds = new Set<number>()
+  private preview: Preview = {}
+  private started = 0
+  private timings: Timings = {}
   private closed = false
   private id = 0
   private state: State = {}
@@ -28,7 +44,7 @@ export class Session {
   private timeout?: number
   private ready = false
   private handleDisconnect = () => this.lost()
-  onData: (state: State) => void = () => {}
+  onData: (state: State, pending: Preview, timings: Timings) => void = () => {}
   onLost: () => void = () => {}
   onEvent: (frame: Frame) => void = () => {}
   onWarning: (message: string) => void = () => {}
@@ -38,6 +54,7 @@ export class Session {
     this.model = model
   }
   async start() {
+    this.started = performance.now()
     this.port.addEventListener("disconnect", this.handleDisconnect)
     this.timeout = window.setTimeout(() => this.lost(), 10000)
     await this.port.open({ baudRate: 9600, bufferSize: 4096 })
@@ -56,38 +73,129 @@ export class Session {
   }
 
   checkLink() {
-    this.send([this.state.firmware ? 0xc042 : 0xc007])
-  }
-  refresh() {
-    for (const command of queries(this.model)) this.send([command])
-  }
-  change(change: Change) {
-    const { write, read, patch } = update(this.model, this.state, change)
-    this.send(write)
-    this.send([read], () => {
-      const [key] = Object.keys(patch) as (keyof State)[]
-      window.setTimeout(() => {
-        if (!this.closed && JSON.stringify(this.state[key]) !== JSON.stringify(patch[key]))
-          this.onWarning("Réglage non confirmé. La valeur affichée est celle de l’appareil.")
-      }, 1200)
-    })
+    this.reads.add(this.state.firmware ? 0xc042 : 0xc007)
+    this.pump()
   }
 
-  private send(request: Request, after?: () => void) {
-    this.queue = this.queue
-      .then(async () => {
-        if (this.closed) return
-        const writer = this.port.writable!.getWriter()
-        this.id = (this.id % 255) + 1
-        try {
-          await writer.write(encode(this.id, request))
-        } finally {
-          writer.releaseLock()
-        }
-        after?.()
-        await delay(request[0] >= 0xf000 ? 250 : 100)
-      })
+  refresh() {
+    for (const command of queries(this.model)) this.reads.add(command)
+    this.pump()
+  }
+
+  change(change: Change) {
+    if (this.closed) return
+    const requested = performance.now()
+    const job = update(this.model, this.state, change)
+    const key = Object.keys(job.patch)[0] as keyof State
+    // Changes to a single sound control supersede unsent taps. Gestures and
+    // device switches have dependencies and must retain their original order.
+    if (key === "anc" || key === "eq") {
+      this.changes = this.changes.filter((next) => next.read !== job.read)
+      this.preview[key] = job.patch[key]
+      this.publish()
+    }
+    this.changes.push({ ...job, gesture: change.gesture, requested })
+    this.pump()
+  }
+
+  private publish() {
+    if (!this.closed && this.ready)
+      this.onData({ ...this.state, ...this.preview }, { ...this.preview }, this.timings)
+  }
+
+  private pump() {
+    if (this.closed || this.running) return
+    this.running = this.drain()
       .catch(() => this.lost())
+      .finally(() => {
+        this.running = undefined
+        if (this.changes.length || this.reads.size) this.pump()
+      })
+  }
+
+  private async drain() {
+    while (!this.closed) {
+      const job = this.changes.shift()
+      if (job) {
+        this.reads.delete(job.read)
+        await this.apply(job)
+        continue
+      }
+      const next = this.reads.values().next()
+      if (next.done) return
+      this.reads.delete(next.value)
+      await this.exchange([next.value])
+    }
+  }
+
+  private async apply({ write, read, patch, gesture, requested }: Job) {
+    const key = Object.keys(patch)[0] as keyof State
+    const replaced = () => this.closed || (!gesture && this.changes.some((job) => job.read === read))
+    const sent = Math.round(performance.now() - requested)
+    await this.exchange(write)
+    if (replaced()) return
+    // A write acknowledgement only means the command was received. Confirm
+    // the actual value. Retry the read once if the firmware hasn't applied it.
+    let confirmed = false
+    for (const timeout of [135, 350]) {
+      const before = this.revisions.get(key)
+      await this.exchange([read], timeout)
+      if (replaced()) return
+      if (
+        this.revisions.get(key) !== before &&
+        (gesture
+          ? this.state.gestures?.some(
+              (g) =>
+                g.side === gesture.side &&
+                g.common === gesture.common &&
+                g.type === gesture.type &&
+                g.action === gesture.action,
+            )
+          : JSON.stringify(this.state[key]) === JSON.stringify(patch[key]))
+      ) {
+        confirmed = true
+        break
+      }
+      if (timeout === 135) await new Promise((resolve) => setTimeout(resolve, 65))
+      if (replaced()) return
+    }
+    if (key === "anc" || key === "eq") {
+      delete this.preview[key]
+      this.timings = {
+        ...this.timings,
+        sound: {
+          control: key,
+          sent,
+          confirmed: confirmed ? Math.round(performance.now() - requested) : undefined,
+        },
+      }
+    }
+    this.publish()
+    if (!confirmed) this.onWarning("Réglage non confirmé. Retour à la dernière valeur reçue.")
+  }
+
+  private async exchange(request: Request, timeout = 120) {
+    const writer = this.port.writable!.getWriter()
+    const id = (this.id = (this.id % 255) + 1)
+    const command = request[0]
+    this.issued.set(id, command)
+    this.latest.set(command, id)
+    // Arm before write(): a reply can arrive before the write promise settles.
+    const response = new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer)
+        this.waiting = undefined
+        resolve()
+      }
+      const timer = setTimeout(finish, timeout)
+      this.waiting = { command, id, finish }
+    })
+    try {
+      await writer.write(encode(id, request))
+    } finally {
+      writer.releaseLock()
+    }
+    await response
   }
 
   private async listen(reader: ReadableStreamDefaultReader<Uint8Array>) {
@@ -98,14 +206,34 @@ export class Session {
         if (done) break
         for (const frame of decoder.push(value)) {
           if (this.closed) break
+          const command = frame.command | 0x8000
+          // Ignore a late reply to an older request for the same property.
+          // Some models do not echo IDs. Their data is accepted, but does not
+          // shorten the timeout for a different request.
+          if (
+            this.echoedIds.size > 1 &&
+            this.issued.get(frame.id) === command &&
+            this.latest.get(command) !== frame.id
+          )
+            continue
+          const waiting = this.waiting
+          if (waiting?.command === command && frame.id === waiting.id) {
+            if (this.echoedIds.size < 2) this.echoedIds.add(frame.id)
+            waiting.finish()
+          }
           const patch = decode(frame, this.state)
           if (Object.keys(patch).length) {
+            for (const key of Object.keys(patch) as (keyof State)[]) {
+              if (patch[key] !== undefined) this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1)
+            }
             this.state = { ...this.state, ...patch }
             if (patch.firmware || (patch.battery && Object.keys(patch.battery).length > 0)) {
               clearTimeout(this.timeout)
+              if (!this.ready)
+                this.timings = { connection: Math.round(performance.now() - this.started) }
               this.ready = true
             }
-            if (this.ready) this.onData(this.state)
+            this.publish()
           }
           this.onEvent(frame)
         }
@@ -128,8 +256,9 @@ export class Session {
     this.port.removeEventListener("disconnect", this.handleDisconnect)
     clearInterval(this.timer)
     clearTimeout(this.timeout)
+    this.waiting?.finish()
     await this.reader?.cancel().catch(() => {})
-    await Promise.all([this.reading, this.queue])
+    await Promise.all([this.reading, this.running])
     await this.port.close().catch(() => {})
   }
 }
