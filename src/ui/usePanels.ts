@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { devices, type Model } from "../device/models"
 import type { Device } from "../device/useDevice"
 
 const titles = {
@@ -8,16 +9,25 @@ const titles = {
   install: "Installation",
 }
 type Panel = keyof typeof titles
-function shortcut() {
-  const key = location.hash.slice(1)
+function linkedModel(hash: string) {
+  const code = /^#model=(B[0-9]{3})$/.exec(hash)?.[1]
+  return code && Object.hasOwn(devices, code) ? (code as Model) : null
+}
+function shortcut(hash = location.hash) {
+  if (linkedModel(hash)) return "model"
+  const key = hash.slice(1)
   return Object.hasOwn(titles, key) ? (key as Panel) : null
 }
 export function usePanels({ status, hasControls }: Device) {
   const [requested, show] = useState<Panel | null>(shortcut)
+  const [modelLink, setModelLink] = useState(() => linkedModel(location.hash))
   const needsDevice = requested === "gestures"
   const panel = status === "connecting" ? null : needsDevice && !hasControls ? "model" : requested
   useEffect(() => {
-    const navigate = () => show(shortcut())
+    const navigate = () => {
+      setModelLink(linkedModel(location.hash))
+      show(shortcut())
+    }
     const launches = (
       window as Window & {
         launchQueue?: { setConsumer: (consume: (params: { targetURL?: string }) => void) => void }
@@ -26,12 +36,7 @@ export function usePanels({ status, hasControls }: Device) {
     launches?.setConsumer(({ targetURL }) => {
       if (!targetURL) return
       const url = new URL(targetURL)
-      if (
-        url.origin !== location.origin ||
-        url.pathname !== "/" ||
-        !Object.hasOwn(titles, url.hash.slice(1))
-      )
-        return
+      if (url.origin !== location.origin || url.pathname !== "/" || !shortcut(url.hash)) return
       history.replaceState(null, "", url.hash)
       navigate()
     })
@@ -39,6 +44,7 @@ export function usePanels({ status, hasControls }: Device) {
     return () => window.removeEventListener("hashchange", navigate)
   }, [])
   function close() {
+    setModelLink(null)
     show(null)
     if (location.hash) history.replaceState(null, "", location.pathname)
   }
@@ -51,6 +57,7 @@ export function usePanels({ status, hasControls }: Device) {
   }, [status, needsDevice])
   return {
     panel,
+    modelLink,
     show,
     close,
     title: panel ? titles[panel] : "",

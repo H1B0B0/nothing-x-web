@@ -9,7 +9,7 @@ import {
 } from "lucide-react"
 import { identify } from "../device/fastPair"
 import { photo, thumbnail } from "../device/images"
-import { catalogue, devices } from "../device/models"
+import { catalogue, devices, type Model } from "../device/models"
 import type { Device } from "../device/useDevice"
 import { Watch } from "./Watch"
 
@@ -18,13 +18,18 @@ const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "
 
 export function DevicePicker({
   device,
+  modelLink,
   addWatch,
 }: {
   device: Device
+  modelLink: Model | null
   addWatch: (signal: AbortSignal) => Promise<void>
 }) {
   const { draft: model, status, finish: product } = device
-  const [detail, setDetail] = useState(false)
+  const [detail, setDetail] = useState(!!modelLink)
+  useEffect(() => {
+    if (modelLink && modelLink !== model) device.select(modelLink)
+  }, [modelLink])
   const [category, setCategory] = useState(categories[0])
   const [query, setQuery] = useState("")
   const [error, setError] = useState("")
@@ -54,6 +59,7 @@ export function DevicePicker({
     }
   }
 
+  const known = localStorage.getItem("lastConnectedModel") === model
   if (detail)
     return (
       <>
@@ -80,7 +86,7 @@ export function DevicePicker({
         <button
           disabled={!navigator.serial}
           className="pill w-full bg-ink text-page"
-          onClick={device.connect}
+          onClick={modelLink && !known ? device.chooseAnother : device.connect}
         >
           Connecter
         </button>
@@ -107,7 +113,6 @@ export function DevicePicker({
     const match = models.find((id) => (label + normalize(id)).includes(search))
     return match ? [match] : []
   })
-  const known = localStorage.getItem("lastConnectedModel") === model
 
   return (
     <>

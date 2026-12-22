@@ -8,6 +8,12 @@ Check the battery of each earbud and its case, switch between noise cancellation
 
 This independent community project builds on [Ear (web)](https://github.com/radiance-project/ear-web). It is experimental and unaffiliated with Nothing. The current interface is in French.
 
+## Setup guides
+
+Find your model in the [English catalogue](https://nothing-x.com/devices/) or [French catalogue](https://nothing-x.com/fr/devices/). Each guide links directly to the right device profile in the app.
+
+[Mac](https://nothing-x.com/mac/) · [Windows](https://nothing-x.com/windows/) · [Linux](https://nothing-x.com/linux/) · [Android](https://nothing-x.com/android/)
+
 ## Connect your device
 
 1. Pair the device in your system’s Bluetooth settings. Use a recent Chrome version on macOS, Windows or Android, or Edge on desktop.
@@ -24,6 +30,8 @@ The dashboard opens once the device responds. A dash means the device hasn’t r
 
 **Installation** is optional. Choose **Installer** to pin the app to the Dock, taskbar or home screen. After the first successful load, the interface works offline. Bluetooth still needs to be on. On supported desktop browsers, the mini window keeps battery levels and noise controls visible over other apps.
 
+**Mac menu bar.** The optional [Nothing X Menu companion](mac/README.md) shows battery levels and quick controls for the selected device while the app stays open. Ear (3) users can opt in to a local audio activity indicator during calls. It reports a system mute when available. Silence alone does not establish that TALK has been released.
+
 ## Device profiles
 
 | Family | Models in the catalogue |
@@ -39,7 +47,7 @@ Audio controls use [Web Serial over Bluetooth Classic](https://developer.chrome.
 
 ## Privacy and troubleshooting
 
-Commands travel directly between your browser and your device. The app has no user accounts or analytics and does not request microphone access. Preferences and the last confirmed product profile stay in your browser.
+Commands travel directly between your browser and your device. The web app has no accounts, analytics or microphone access. If paired, the Mac companion exchanges the selected device’s display values and commands over loopback. The optional native meter does not save or transmit audio. Preferences and the last confirmed product profile stay in your browser.
 
 If the connection stalls, close other control apps, reconnect in your system’s Bluetooth settings and choose **Resélectionner dans le navigateur**. Include your model, browser, OS, firmware if known, and the connection counters in [a bug report](https://github.com/H1B0B0/nothing-x-web/issues/new). Please leave out personal identifiers and raw Bluetooth captures.
 

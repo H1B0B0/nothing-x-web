@@ -99,3 +99,14 @@ export function variant(sku: string | null) {
   const image = model === "B173" ? `/ear-3-${color}.webp` : `/variants/${model}-${color}.webp`
   return { sku, model, color: colors[color], image }
 }
+
+// A finish can have several Fast Pair IDs and hardware revisions.
+export function finishes(models: Model[]) {
+  const finishes = new Map<string, { image: string; color: string; key: string }>()
+  for (const [sku, [model, key]] of Object.entries(products)) {
+    if (!models.includes(model) || finishes.has(key)) continue
+    const { image, color } = variant(sku)!
+    finishes.set(key, { image, color, key })
+  }
+  return [...finishes.values()]
+}

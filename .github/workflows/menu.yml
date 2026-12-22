@@ -2,9 +2,9 @@ name: macOS menu
 on:
   push:
     branches: [main]
-    paths: ['mac/**', '.github/workflows/menu.yml']
+    paths: ['mac/**', 'src/mac/**', '.github/workflows/menu.yml']
   pull_request:
-    paths: ['mac/**', '.github/workflows/menu.yml']
+    paths: ['mac/**', 'src/mac/**', '.github/workflows/menu.yml']
 permissions:
   contents: read
 jobs:
@@ -21,3 +21,12 @@ jobs:
           "$RUNNER_TEMP/menu-tests"
       - name: Build and verify app bundle
         run: sh mac/install.sh "$RUNNER_TEMP"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Pair Chrome and the native menu with simulated earbuds
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          xcrun swiftc mac/Bridge.swift mac/State.swift mac/tests/browser/main.swift -o "$RUNNER_TEMP/menu-bridge"
+          node mac/tests/browser/run.mjs "$RUNNER_TEMP/menu-bridge"

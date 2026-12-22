@@ -1,3 +1,5 @@
+import { onMac, useMacMenu } from "./mac/useMacMenu"
+import { MenuSettings } from "./mac/MenuSettings"
 import { useEffect } from "react"
 import { Sun, Moon, Settings2, Download, X } from "lucide-react"
 import { useWatches } from "./device/useWatches"
@@ -21,10 +23,11 @@ export function App() {
   const watches = useWatches()
   const device = useDevice(() => watches.select(null))
   const watch = watches.active
+  const menu = useMacMenu(device, !watch)
   const canSwitch = !!(device.audio.length || watches.list.length) && device.status !== "connecting"
   const { notice, status } = device
   const { light, theme, setTheme } = useAppearance()
-  const { panel, title, show, close } = usePanels(device)
+  const { panel, title, show, close, modelLink } = usePanels(device)
   useEffect(() => {
     if (status === "disconnected" && !watch && watches.list.length)
       watches.select(watches.list[0].source)
@@ -78,9 +81,10 @@ export function App() {
         <Dashboard key={device.active?.id} device={device} show={show} />
       )}
       {panel && (
-        <Modal wide={panel === "model"} key={panel} title={title} close={close}>
+        <Modal wide={panel === "model"} key={modelLink ?? panel} title={title} close={close}>
           {panel === "model" && (
             <DevicePicker
+              modelLink={modelLink}
               device={device}
               addWatch={async (signal) => {
                 await watches.add(signal)
@@ -93,6 +97,7 @@ export function App() {
           )}
           {panel === "settings" && (
             <>
+              {onMac && <MenuSettings menu={menu} />}
               <Settings audioVisible={!watch} device={device} theme={theme} setTheme={setTheme} />
               <button className="pill w-full" onClick={() => show("install")}>
                 {app.installed ? "État de l’application" : "Installation et accès hors ligne"}

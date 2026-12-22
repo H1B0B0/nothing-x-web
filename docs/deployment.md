@@ -29,7 +29,9 @@ Open [the local app](http://127.0.0.1:4210/). After installing test dependencies
 
 ## Hosting on another domain
 
-Update the canonical URL, sharing metadata, manifest association and sitemap links in [index.html](../index.html), [manifest.webmanifest](../public/manifest.webmanifest), [robots.txt](../public/robots.txt) and [sitemap.xml](../public/sitemap.xml). If you serve `dist` yourself, preserve the security and cache headers in [sws.toml](../docker/sws.toml).
+Update the canonical URL, sharing metadata, manifest association and sitemap links in [index.html](../index.html), [manifest.webmanifest](../public/manifest.webmanifest), [robots.txt](../public/robots.txt) and [the static guide and sitemap generator](../scripts/guides/render.mjs). If you serve `dist` yourself, preserve the security and cache headers in [sws.toml](../docker/sws.toml).
+
+The build emits English and French guides as nested index files. Serve each directory at its trailing-slash URL. Check `/devices/nothing-ear-3/`, `/fr/mac/` and `/sitemap.xml` after deployment. The guides load independently of the offline app cache. The optional macOS companion also checks the origin in [Bridge.swift](../mac/Bridge.swift). For a different domain, update its exact allowlist and rebuild the companion.
 
 When a service worker update is waiting, close all open tabs and installed app windows for that origin, then reopen. Bluetooth grants and preferences are scoped to the origin and browser profile.
 
