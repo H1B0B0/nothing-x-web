@@ -117,11 +117,34 @@ test("mock Web Serial reads, writes, learns an unknown push and disconnects", as
   await page.getByText("Détecter les appuis").click()
   for (const type of ["press", "release", "press", "release"])
     await page.evaluate((type) => window.dispatchEvent(new Event(type + "-test")), type)
+  const relayEvents: string[] = []
+  await page.route("http://127.0.0.1:39173/**", async (route) => {
+    const req = route.request()
+    if (req.method() === "POST" && req.headers().authorization === "Bearer local-test") {
+      relayEvents.push(new URL(req.url()).pathname)
+    }
+    await route.fulfill({
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "http://127.0.0.1:4210",
+        "Access-Control-Allow-Headers": "authorization",
+        "Access-Control-Allow-Methods": "POST",
+      },
+    })
+  })
+  await page.getByRole("button", { name: "F9", exact: true }).click()
+  await page.getByText(/Comment envoyer la touche/).click()
+  await page.getByLabel("Code du relais").fill("local-test")
+  await page.getByRole("button", { name: "Associer", exact: true }).click()
+  await expect(page.getByText("Dissocier Discord")).toBeVisible()
+  expect(relayEvents).toEqual(["/Discord/F9/check"])
   await page.getByText("Utiliser ce signal pour TALK").click()
   await page.keyboard.press("Escape")
   await page.evaluate(() => window.dispatchEvent(new Event("press-test")))
   await expect(page.getByText(/Boîtier actif/)).toBeVisible()
+  await expect.poll(() => relayEvents).toContain("/Discord/F9/down")
   await page.evaluate(() => window.dispatchEvent(new Event("release-test")))
+  await expect.poll(() => relayEvents.at(-1)).toBe("/Discord/F9/up")
   await expect(page.getByLabel("Maintenir pour parler")).toHaveAttribute("aria-pressed", "false")
   await page.getByText("Déconnecter").click()
   await expect(page.getByText("Mode démo")).toBeVisible()
