@@ -1,7 +1,100 @@
 # Nothing X Web
 
-Une PWA indépendante pour contrôler les écouteurs Nothing et CMF depuis le navigateur. Batterie des écouteurs et du boîtier, réduction du bruit, égaliseur et expérimentation autour du bouton TALK des Ear (3).
+Contrôlez vos écouteurs et casques Nothing et CMF dans une PWA indépendante. Le tableau de bord affiche les batteries, règle le bruit et l’égaliseur, et permet d’essayer le bouton TALK des Ear (3) comme raccourci pour Discord ou Teams.
 
-## Remerciements
+![Tableau de bord des Ear (3) blancs en mode démo](docs/dashboard.webp)
 
-Ce projet est né grâce à [Ear (web)](https://github.com/radiance-project/ear-web) et au travail de [@Lisra-git](https://github.com/Lisra-git), auteur du premier commit. Le README original crédite RapidZapper pour l’idée et le protocole et [Bendix (@mrbrickstar)](https://github.com/mrbrickstar) pour l’interface. Merci à toute l’équipe [Radiance](https://github.com/radiance-project) et aux contributeurs pour cette base.
+**Version expérimentale.** Les tests automatisés utilisent des trames et des appareils simulés. Le fonctionnement sur les différents modèles et firmwares reste à vérifier. Cette application n’est ni affiliée à Nothing ni approuvée par la marque.
+
+## Démarrage
+
+Avec Node.js 24 et npm, depuis le dossier du projet, exécutez les commandes suivantes.
+
+```sh
+npm ci
+npm run dev
+```
+
+Ouvrez l’adresse locale indiquée par Vite, généralement [localhost:5173](http://localhost:5173). Pour essayer le cache hors ligne et l’installation de la PWA, lancez le build de production.
+
+```sh
+npm run build
+npm run preview
+```
+
+1. **Explorer** — La démo s’ouvre sur les Ear (3) blancs. Cliquez sur leur nom pour changer de profil ou de couleur. Les mesures sont simulées tant que « Mode démo » est affiché.
+2. **Connecter** — Jumelez l’appareil avec Windows ou macOS. Ouvrez la PWA dans Chrome ou Edge sur ordinateur, choisissez le modèle exact puis cliquez sur **Connecter**. Sélectionnez son port Bluetooth. La sélection du profil est manuelle, le navigateur ne vérifie pas qu’il correspond à votre modèle.
+3. **Contrôler** — Les réglages s’activent après réception de l’état correspondant. Les modifications sont envoyées à l’appareil puis relues. Un tiret indique une valeur absente. Ouvrez le boîtier si sa batterie n’apparaît pas. Si nécessaire, fermez les autres clients de contrôle et reconnectez l’appareil.
+4. **Installer** — Utilisez **Installer** ou le menu du navigateur et épinglez l’application au Dock ou à la barre des tâches. Une première visite en ligne prépare le mode hors ligne. Les raccourcis du manifeste dépendent du système. La PWA ne crée pas d’icône dans la zone de notification.
+
+Le contrôle audio utilise [Web Serial sur Bluetooth Classic RFCOMM](https://developer.chrome.com/blog/serial-over-bluetooth/) sur une origine sécurisée ou localhost. Chrome prend en charge ce transport depuis la version 117 sur ordinateur. Firefox, Safari et les navigateurs mobiles ne sont pas ciblés pour la connexion audio. L’interface de démonstration reste accessible sans matériel.
+
+### Mini-fenêtre
+
+Dans un navigateur compatible avec [Document Picture-in-Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture), cliquez sur l’icône à côté du thème. La fenêtre flottante partage l’état du tableau de bord. Gardez celui-ci ouvert.
+
+![Contrôles de la mini-fenêtre](docs/mini.png)
+
+## Profils audio
+
+Les profils identifient les commandes que la PWA peut essayer. Les options réelles dépendent du firmware. Aucun profil n’est certifié sur matériel dans cette version.
+
+| Appareils | Fonctions prévues |
+| --- | --- |
+| Ear (1) | Batteries, bruit sur deux niveaux, EQ, gestes, couleurs des cinq états de la LED du boîtier |
+| Ear (2), Ear, Ear (a) | Batteries, bruit adaptatif, EQ, gestes, double connexion |
+| Ear (3) | Fonctions précédentes, Super Mic, mode talkie-walkie, appui long du boîtier et détection expérimentale de TALK |
+| CMF Buds, Buds Pro, Buds 2, Buds 2a, Buds 2 Plus | Batteries, bruit et EQ selon modèle, gestes des écouteurs |
+| CMF Buds Pro 2 | Batteries, bruit, EQ et commandes de la molette du boîtier |
+| CMF Clip Pro | Batteries, EQ et molette du boîtier |
+| Ear (stick), Ear (open), Ear (3a) | Batteries et EQ, bruit activé uniquement sur le profil Ear (3a) |
+| CMF Neckband Pro, CMF Headphone Pro, Headphone (1), Headphone (a), Headphone (1) Pro | Batterie unique, bruit et préréglages audio |
+
+Le panneau Réglages propose aussi la faible latence, la détection intra-auriculaire, la double connexion et la version du firmware selon l’appareil. Les courbes de l’égaliseur illustrent les préréglages. Elles ne mesurent pas la réponse en fréquence. Le paramétrage avancé des bandes, les mises à jour du firmware et la parité complète avec Nothing X restent hors de cette première version.
+
+**Montres CMF** — Cliquez sur le nom de l’appareil puis sur **Montres CMF**. Ce test ponctuel utilise Web Bluetooth pour lire uniquement la batterie et le firmware standard (services GATT 0x180F et 0x180A). Une montre qui n’expose que des services propriétaires peut ne renvoyer aucune mesure. Aucune synchronisation de santé ou écriture sur la montre.
+
+## Du bouton TALK au raccourci
+
+![Choix de la touche de sortie dans le panneau TALK](docs/talk.png)
+
+[Nothing documente le basculement du Super Mic](https://support.nothing.tech/hc/en-us/articles/38937982288913-What-can-the-TALK-button-on-the-Ear-3-charging-case-be-used-for). Activer le mode talkie-walkie ne garantit pas que le boîtier transmette un appui et un relâchement à l’ordinateur.
+
+1. Connectez les **Ear (3)**, ouvrez **Push-to-talk** et activez le Super Mic si disponible.
+2. Cliquez sur **Détecter les appuis**, puis effectuez deux appuis suivis de deux relâchements, en alternance, sans manipuler les autres commandes. L’application cherche deux cycles identiques parmi les notifications courtes inconnues. Ce test peut échouer ou identifier un autre événement.
+3. Si la paire est reconnue, activez **Utiliser ce signal pour TALK**. Vérifiez que le voyant suit le bouton et qu’il ne réagit pas aux autres gestes. L’association est oubliée à la déconnexion. S’il n’y a aucun signal, le bouton rouge permet de tester l’interface manuellement.
+4. Choisissez **Discord** et une touche, par exemple F9. Configurez la même touche dans Discord. Pour **Teams**, activez le raccourci de réactivation temporaire et laissez la réunion au premier plan.
+5. Pour envoyer de vraies touches à ces applications, suivez le [guide du relais local](companion/README.md). La PWA seule affiche les appuis. Le relais optionnel fonctionne sur le même ordinateur et maintient le raccourci jusqu’au relâchement, au maximum 30 secondes par appui. Les limitations d’arrière-plan du navigateur peuvent interrompre le signal.
+
+Le voyant indique l’état de l’appui. Il ne confirme pas que votre correspondant vous entend. Faites un essai hors réunion. En démo, la barre d’espace permet également de simuler le bouton quand le focus est sur le fond du tableau de bord.
+
+## Développement
+
+React, TypeScript, Vite et Tailwind CSS. La typographie Geist, les couleurs des widgets et les formes s’inspirent de [Nothing OS 5.0](https://us.nothing.tech/nothing-os). La grille de points des titres est dessinée en SVG.
+
+- `src/device` contient les profils, les trames, la session Web Serial et la démo.
+- `src/ui` regroupe le tableau de bord, les panneaux, la montre et la mini-fenêtre.
+- `src/talk` détecte les appuis et communique avec le programme facultatif dans `companion`.
+- `scripts/offline.mjs` produit le service worker à partir des fichiers du build.
+
+```sh
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+python3 -m unittest discover -s companion
+```
+
+Les tests Playwright utilisent le Chromium installé dans /usr/bin/chromium si disponible. La variable CHROMIUM_PATH permet d’en choisir un autre.
+
+### Confidentialité et sécurité
+
+Pas de compte, de télémétrie ni de capture du micro. Les préférences sont stockées dans le navigateur. Les trames, les signaux appris et le code du relais restent en mémoire. Le cache hors ligne se limite à une liste d’assets statiques. Le relais écoute sur 127.0.0.1 et vérifie l’origine, le code de session et une liste de raccourcis autorisés. Ne communiquez jamais ce code.
+
+Le build est prévu à la racine d’une origine dédiée. Avant tout déploiement, configurez HTTPS et reprenez les en-têtes de sécurité de `vite.config.ts` sur l’hébergeur. Vérifiez les droits sur les visuels de produit.
+
+## Remerciements et licence
+
+Ce projet indépendant est né grâce à [Ear (web)](https://github.com/radiance-project/ear-web). Merci à [@Lisra-git](https://github.com/Lisra-git), auteur du [premier commit](https://github.com/radiance-project/ear-web/commit/e512d8b079b937c9178109a45cf824ffd5eb7bf9), à RapidZapper pour l’idée et la partie Bluetooth, à [Bendix (@mrbrickstar)](https://github.com/mrbrickstar) pour l’interface d’origine et aux contributeurs de [Radiance](https://github.com/radiance-project). Leur travail a permis de comprendre comment communiquer avec les appareils.
+
+Code sous [AGPL v3](LICENSE). Les photos officielles, marques, icônes et polices conservent leurs droits respectifs. Voir [les sources et licences](THIRD_PARTY.md).

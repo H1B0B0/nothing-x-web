@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { Device } from "../device/useDevice"
 import { candidate, matchingPair } from "./events"
-import { signal, type Bridge } from "./bridge"
+import { keys, signal, type Target, type Bridge } from "./bridge"
 
 type Source = "Boîtier" | "Clavier" | "Bouton"
 export function useTalk(d: Device, dialogOpen: boolean) {
@@ -10,7 +10,15 @@ export function useTalk(d: Device, dialogOpen: boolean) {
   const [samples, record] = useState<string[]>([])
   const [learning, learn] = useState(false)
   const [armed, arm] = useState(false)
-  const [key, setKey] = useState("Space")
+  const savedKey = localStorage.getItem("discordKey") || ""
+  const [key, setKey] = useState(keys.includes(savedKey) ? savedKey : "F13")
+  const [target, setTarget] = useState<Target>(
+    localStorage.getItem("target") === "Teams" ? "Teams" : "Discord",
+  )
+  useEffect(() => {
+    localStorage.setItem("discordKey", key)
+    localStorage.setItem("target", target)
+  }, [key, target])
   const [message, report] = useState("")
   const pair = matchingPair(samples)
   const source = useRef<Source | null>(null)
@@ -20,7 +28,7 @@ export function useTalk(d: Device, dialogOpen: boolean) {
     setActive(null)
   }
   function hold(from: Source) {
-    if (source.current || learning) return
+    if (!d.profile.talk || source.current || learning) return
     source.current = from
     setActive(from)
   }
@@ -73,9 +81,11 @@ export function useTalk(d: Device, dialogOpen: boolean) {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (
+        !d.profile.talk ||
+        d.status !== "demo" ||
         dialogOpen ||
         learning ||
-        e.code !== key ||
+        e.code !== "Space" ||
         e.repeat ||
         e.ctrlKey ||
         e.altKey ||
@@ -92,7 +102,7 @@ export function useTalk(d: Device, dialogOpen: boolean) {
       hold("Clavier")
     }
     const up = (e: KeyboardEvent) => {
-      if (e.code === key) release("Clavier")
+      if (e.code === "Space") release("Clavier")
     }
     const blur = () => {
       if (source.current !== "Boîtier") release()
@@ -108,7 +118,7 @@ export function useTalk(d: Device, dialogOpen: boolean) {
       window.removeEventListener("blur", blur)
       window.removeEventListener("pagehide", hide)
     }
-  }, [dialogOpen, key, learning])
+  }, [dialogOpen, d.profile.talk, d.status, learning])
 
   useEffect(() => {
     if (!active) return
@@ -151,6 +161,8 @@ export function useTalk(d: Device, dialogOpen: boolean) {
     arm,
     key,
     setKey,
+    target,
+    setTarget,
     message,
     pair,
     calibrate,

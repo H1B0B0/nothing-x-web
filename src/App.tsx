@@ -1,5 +1,6 @@
+import { MiniPlayer } from "./ui/MiniPlayer"
 import { useEffect, useState } from "react"
-import { Sun, Moon, Settings2, Download, Hand, Zap, X, ArrowUpRight } from "lucide-react"
+import { Ear, Sun, Moon, Settings2, Download, Hand, Zap, X, ArrowUpRight } from "lucide-react"
 import { Matrix } from "./ui/Matrix"
 import { useDevice } from "./device/useDevice"
 import { Modal, Toggle } from "./ui/Controls"
@@ -23,10 +24,13 @@ function shortcut() {
 }
 export function App() {
   const device = useDevice()
+  const ear3 = device.profile.talk
+  const quickSetting = device.profile.inEar ? "inEar" : "dual"
   const [black, color] = useState(localStorage.getItem("color") === "black")
   const [theme, setTheme] = useState(localStorage.getItem("theme") || "Sombre")
   const [light, setLight] = useState(false)
-  const [panel, show] = useState<Panel | null>(shortcut)
+  const [requested, show] = useState<Panel | null>(shortcut)
+  const panel = requested === "talk" && !ear3 ? "model" : requested
   const talk = useTalk(device, !!panel)
   const { state, notice, status } = device
   useEffect(() => {
@@ -79,6 +83,7 @@ export function App() {
               <span className="hidden text-sm font-medium sm:block">Installer</span>
             </button>
           )}
+          <MiniPlayer device={device} talk={talk} light={light} />
           <button
             aria-label={light ? "Thème sombre" : "Thème clair"}
             className="round"
@@ -94,7 +99,32 @@ export function App() {
       <div className="grid gap-4 lg:grid-cols-[1.14fr_1fr] lg:gap-5">
         <DeviceCard device={device} black={black} open={() => show("model")} />
         <Sound device={device} />
-        <TalkCard talk={talk} open={() => show("talk")} />
+        {ear3 ? (
+          <TalkCard talk={talk} open={() => show("talk")} />
+        ) : (
+          <button
+            className="card row hover:bg-tile text-left"
+            role="switch"
+            aria-checked={!!state[quickSetting]}
+            disabled={state[quickSetting] === undefined}
+            onClick={() => device.change({ [quickSetting]: !state[quickSetting] })}
+          >
+            <div className="flex items-center gap-4">
+              <span className="grid size-14 shrink-0 place-items-center rounded-full bg-page">
+                <Ear size={26} />
+              </span>
+              <div>
+                <h2 className="title">
+                  {quickSetting === "inEar" ? "Détection intra-auriculaire" : "Double connexion"}
+                </h2>
+                <p className="mt-1 text-sm text-soft">
+                  {quickSetting === "inEar" ? "Pause automatique au retrait" : "Utiliser deux appareils"}
+                </p>
+              </div>
+            </div>
+            <Toggle on={!!state[quickSetting]} />
+          </button>
+        )}
         <section className="grid grid-cols-2 gap-4">
           <button
             onClick={() => show("gestures")}

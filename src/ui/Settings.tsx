@@ -1,3 +1,4 @@
+import { Watch } from "./Watch"
 import { useState } from "react"
 import { Check, RefreshCw } from "lucide-react"
 import { actions, devices, gestures, type Model } from "../device/models"
@@ -59,6 +60,7 @@ export function Models({
       >
         {d.status === "live" ? "Déconnecter" : "Connecter"}
       </button>
+      <Watch />
     </>
   )
 }
@@ -167,12 +169,8 @@ export function Gestures({ device: d }: { device: Device }) {
   if (Object.keys(d.profile.caseSlots).length) sides.push("Boîtier")
   const [side, set] = useState(sides[0])
   const slots = side === "Boîtier" ? d.profile.caseSlots : d.profile.slots
-  const rows = d.state.gestures?.filter(
-    (g) =>
-      g.side === sides.indexOf(side) + (sides[0] === "Boîtier" ? 4 : 2) &&
-      g.common === 1 &&
-      slots[g.type],
-  )
+  const sideId = side === "Boîtier" ? 4 : side === "Droite" ? 3 : 2
+  const rows = d.state.gestures?.filter((g) => g.side === sideId && g.common === 1 && slots[g.type])
   return (
     <>
       <Options options={sides} current={side} select={set} />

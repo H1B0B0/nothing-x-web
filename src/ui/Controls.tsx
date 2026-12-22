@@ -64,7 +64,9 @@ export function Switch({
 export function Toggle({ on }: { on: boolean }) {
   return (
     <span
-      className={"flex h-6 w-11 rounded-full p-1 transition-colors " + (on ? "bg-accent" : "bg-soft/50")}
+      className={
+        "flex h-6 w-11 shrink-0 rounded-full p-1 transition-colors " + (on ? "bg-accent" : "bg-soft/50")
+      }
     >
       <span
         className={"size-4 rounded-full bg-white transition-transform " + (on ? "translate-x-5" : "")}

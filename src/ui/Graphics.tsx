@@ -1,3 +1,4 @@
+import { memo } from "react"
 import { Zap } from "lucide-react"
 import type { Battery } from "../device/settings"
 
@@ -52,7 +53,7 @@ export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
   )
 }
 
-export function Wave({ preset = 0 }: { preset?: number }) {
+export const Wave = memo(function Wave({ preset = 0 }: { preset?: number }) {
   const paths = Array.from({ length: 14 }, (_, j) => {
     const points = []
     for (let i = 0; i <= 86; i++) {
@@ -82,8 +83,8 @@ export function Wave({ preset = 0 }: { preset?: number }) {
       strokeLinecap="round"
       aria-hidden
     >
-      {paths}
-      {paths[6] && <g>{paths[6]}</g>}
+      {paths.filter((_, i) => i !== 6)}
+      {paths[6]}
     </svg>
   )
-}
+})

@@ -1,39 +1,45 @@
 import { useState } from "react"
-import { Mic, ChevronRight, AudioLines } from "lucide-react"
+import { Mic, ChevronRight, AudioLines, ArrowRight, Keyboard, CircleHelp } from "lucide-react"
 import type { Talk } from "./useTalk"
 import type { Device } from "../device/useDevice"
 import { Options, Switch } from "../ui/Controls"
 import { MicOptions } from "../ui/Settings"
-import { signal, type Target } from "./bridge"
+import { signal, keys, shortcut, type Target } from "./bridge"
+
+export function TalkButton({ talk: t }: { talk: Talk }) {
+  return (
+    <button
+      aria-pressed={!!t.active}
+      aria-label="Maintenir pour parler"
+      className={
+        "grid size-16 shrink-0 touch-none select-none place-items-center rounded-full " +
+        (t.active ? "bg-white text-accent" : "bg-accent text-white hover:brightness-110")
+      }
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        if (e.button === 0) {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          t.hold("Bouton")
+        }
+      }}
+      onLostPointerCapture={() => t.release("Bouton")}
+      onPointerUp={() => t.release("Bouton")}
+      onPointerCancel={() => t.release("Bouton")}
+      onKeyDown={(e) => {
+        if (["Space", "Enter"].includes(e.code) && !e.repeat) t.hold("Bouton")
+      }}
+      onKeyUp={() => t.release("Bouton")}
+      onBlur={() => t.release("Bouton")}
+    >
+      {t.active ? <AudioLines className="animate-pulse" size={30} /> : <Mic size={27} />}
+    </button>
+  )
+}
 
 export function TalkCard({ talk: t, open }: { talk: Talk; open: () => void }) {
   return (
     <section className={"card row gap-4 max-sm:px-5 " + (t.active ? "bg-accent text-white" : "")}>
-      <button
-        aria-pressed={!!t.active}
-        aria-label="Maintenir pour parler"
-        className={
-          "grid size-16 shrink-0 touch-none select-none place-items-center rounded-full " +
-          (t.active ? "bg-white text-accent" : "bg-accent text-white hover:brightness-110")
-        }
-        onContextMenu={(e) => e.preventDefault()}
-        onPointerDown={(e) => {
-          if (e.button === 0) {
-            e.currentTarget.setPointerCapture(e.pointerId)
-            t.hold("Bouton")
-          }
-        }}
-        onLostPointerCapture={() => t.release("Bouton")}
-        onPointerUp={() => t.release("Bouton")}
-        onPointerCancel={() => t.release("Bouton")}
-        onKeyDown={(e) => {
-          if (["Space", "Enter"].includes(e.code) && !e.repeat) t.hold("Bouton")
-        }}
-        onKeyUp={() => t.release("Bouton")}
-        onBlur={() => t.release("Bouton")}
-      >
-        {t.active ? <AudioLines className="animate-pulse" size={30} /> : <Mic size={27} />}
-      </button>
+      <TalkButton talk={t} />
       <button onClick={open} aria-label="Configurer le push-to-talk" className="row flex-1 text-left">
         <span>
           <b className="title">Push-to-talk</b>
@@ -42,11 +48,8 @@ export function TalkCard({ talk: t, open }: { talk: Talk; open: () => void }) {
               t.active + " actif · " + (t.bridge?.target ?? "Test visuel")
             ) : (
               <>
-                Maintenir{" "}
-                <kbd className="rounded-md border border-soft/40 px-1.5 py-0.5 font-sans text-xs">
-                  {t.key === "Space" ? "Espace" : t.key}
-                </kbd>
-                {t.bridge ? " · " + t.bridge.target : t.armed ? " · TALK" : " · Test visuel"}
+                {t.armed ? "Boîtier associé" : "Bouton TALK"} ·{" "}
+                {t.bridge ? t.target + " " + shortcut(t.target, t.key) : "Test visuel"}
               </>
             )}
           </span>
@@ -57,12 +60,17 @@ export function TalkCard({ talk: t, open }: { talk: Talk; open: () => void }) {
   )
 }
 
-function Relay({ talk: t }: { talk: Talk }) {
-  const [target, select] = useState<Target>(t.bridge?.target ?? "Discord")
+function Pairing({ talk: t }: { talk: Talk }) {
   const [token, set] = useState("")
   const [error, warn] = useState(false)
+  const [copied, confirm] = useState(false)
+  const local = location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname)
+  const command =
+    (/Win/.test(navigator.platform) ? "py -3" : "python3") +
+    " companion/bridge.py --origin " +
+    location.origin
   async function connect() {
-    const bridge = { target, token: token.trim() }
+    const bridge = { target: t.target, key: t.key, token: token.trim() }
     try {
       await signal(bridge, "check")
       t.setBridge(bridge)
@@ -72,132 +80,204 @@ function Relay({ talk: t }: { talk: Talk }) {
       warn(true)
     }
   }
+  if (t.bridge)
+    return (
+      <button
+        className="pill w-full"
+        onClick={() => {
+          t.release()
+          t.setBridge(null)
+        }}
+      >
+        Dissocier {t.bridge.target}
+      </button>
+    )
   return (
-    <div className="space-y-3 border-t border-soft/20 pt-5">
-      <h3 className="font-medium">Relais clavier facultatif</h3>
-      {t.bridge ? (
-        <button className="pill" onClick={() => t.setBridge(null)}>
-          Déconnecter {t.bridge.target}
-        </button>
-      ) : (
-        <>
-          <p className="text-sm text-soft">
-            Lancez le{" "}
-            <a
-              className="underline"
-              href="https://github.com/H1B0B0/nothing-x-web/tree/main/companion"
-              target="_blank"
-              rel="noreferrer"
-            >
-              relais local
-            </a>{" "}
-            sur votre ordinateur avec l’origine <code className="break-all">{location.origin}</code>.
-          </p>
-          <Options options={["Discord", "Teams"]} current={target} select={(s) => select(s as Target)} />
-          <p className="text-sm text-soft">
-            {target === "Discord"
-              ? "Associez F13 à Appuyer-pour-parler dans Discord sur ordinateur."
-              : "Activez le raccourci temporaire dans Teams et gardez la réunion au premier plan. Ctrl + Espace sur Windows, Option + Espace sur Mac."}
-          </p>
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void connect()
-            }}
-          >
-            <input
-              className="min-w-0 flex-1 rounded-xl bg-tile p-3"
-              aria-label="Code du relais"
-              type="password"
-              autoComplete="off"
-              placeholder="Code du relais"
-              value={token}
-              required
-              onChange={(e) => set(e.target.value)}
-            />
-            <button className="pill">Associer</button>
-          </form>
-          {error && (
-            <p role="alert" className="text-sm">
-              Vérifiez le code, l’origine autorisée et le relais local.
+    <details className="group rounded-2xl bg-tile px-4 text-sm">
+      <summary className="row cursor-pointer list-none py-4 font-medium">
+        <CircleHelp size={18} />
+        <span className="flex-1">Comment envoyer la touche à {t.target} ?</span>
+        <ChevronRight size={16} className="group-open:rotate-90" />
+      </summary>
+      <div className="space-y-3 pb-4">
+        <p>
+          Le navigateur ne peut pas appuyer sur une touche dans une autre application. Le relais local le
+          fait tant que vous maintenez TALK. Il ne capte aucun son.
+        </p>
+        {local ? (
+          <>
+            <p>
+              Dans le dossier du projet, lancez cette commande puis saisissez le code affiché par le
+              relais.
             </p>
-          )}
-        </>
-      )}
-    </div>
+            <code className="block break-all rounded-xl bg-page p-3 text-xs">{command}</code>
+            <button
+              className="text-sm underline"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(command)
+                  confirm(true)
+                } catch {
+                  confirm(false)
+                }
+              }}
+            >
+              {copied ? "Commande copiée" : "Copier la commande"}
+            </button>
+            <form
+              className="row"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void connect()
+              }}
+            >
+              <input
+                className="min-w-0 flex-1 rounded-xl bg-panel p-3"
+                aria-label="Code du relais"
+                type="password"
+                autoComplete="off"
+                placeholder="Code du relais"
+                value={token}
+                required
+                onChange={(e) => set(e.target.value)}
+              />
+              <button className="pill bg-ink text-page">Associer</button>
+            </form>
+            {error && (
+              <p role="alert">Vérifiez que le relais est lancé avec la bonne adresse et le bon code.</p>
+            )}
+          </>
+        ) : (
+          <p>Pour associer le relais, lancez la PWA en local sur votre ordinateur.</p>
+        )}
+        <a
+          className="block underline"
+          href="https://github.com/H1B0B0/nothing-x-web/tree/main/companion"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Guide Windows et macOS
+        </a>
+      </div>
+    </details>
   )
 }
 
 export function TalkPanel({ device: d, talk: t }: { device: Device; talk: Talk }) {
+  const binding = shortcut(t.target, t.key)
   return (
     <>
-      <p className="text-sm text-soft">
-        Maintenez le bouton rouge ou la touche choisie sur l’écran principal. Sans relais, seul
-        l’indicateur visuel change. Aucun son n’est enregistré.
-      </p>
-      <label className="row">
-        Touche locale
-        <select
-          className="rounded-xl bg-tile p-3"
-          value={t.key}
-          onChange={(e) => t.setKey(e.target.value)}
-        >
-          {["Space", "F8", "F9", "F10", "F14", "F15", "F16"].map((k) => (
-            <option key={k} value={k}>
-              {k === "Space" ? "Espace" : k}
-            </option>
-          ))}
-        </select>
-      </label>
-      {d.profile.talk && (
-        <>
-          <MicOptions device={d} />
-          <div className="space-y-3 border-t border-soft/20 pt-5">
-            <h3>Bouton TALK · expérimental</h3>
-            {d.status !== "live" ? (
-              <p className="text-sm text-soft">
-                Connectez les Ear (3) pour vérifier si votre boîtier signale les appuis.
-              </p>
-            ) : (
-              <>
-                <p className="text-sm text-soft">
-                  Pendant la détection, appuyez et relâchez TALK deux fois. Certains boîtiers changent
-                  uniquement de micro.
-                </p>
-                {t.learning ? (
-                  <button className="pill" onClick={t.reset}>
-                    Écoute en cours ({t.samples.length}/4) · Annuler
-                  </button>
-                ) : (
-                  <button className="pill" onClick={t.calibrate}>
-                    Détecter les appuis
-                  </button>
-                )}
-                {t.samples.length > 0 && (
-                  <div className="font-mono text-xs text-soft">{t.samples.join(" · ")}</div>
-                )}
-                {t.message && (
-                  <p role="status" className="text-sm">
-                    {t.message}
-                  </p>
-                )}
-                {t.pair && (
-                  <Switch
-                    label={t.active === "Boîtier" ? "Appui détecté" : "Utiliser ce signal pour TALK"}
-                    value={t.armed}
-                    toggle={(v) => {
-                      t.release()
-                      t.arm(v)
-                    }}
-                  />
-                )}
-              </>
-            )}
+      <div className="space-y-3 rounded-3xl bg-page p-5">
+        <div className="row" aria-live="polite">
+          <div className="flex items-center gap-2">
+            <span
+              className={"size-2 rounded-full " + (t.active ? "animate-pulse bg-accent" : "bg-soft")}
+            />
+            <b className="font-medium">{t.active ? "Appui détecté" : "Bouton TALK"}</b>
           </div>
-        </>
-      )}
-      <Relay talk={t} />
+          <ArrowRight size={17} className="text-soft" />
+          <kbd
+            className={
+              "rounded-xl px-3 py-2 font-sans text-sm font-medium " +
+              (t.active ? "bg-accent text-white" : "bg-tile")
+            }
+          >
+            {binding}
+          </kbd>
+        </div>
+        {d.status !== "live" ? (
+          <>
+            <p className="text-sm text-soft">
+              Connectez les Ear (3) pour détecter les appuis et les relâchements du bouton du boîtier.
+            </p>
+            <button
+              className="pill w-full bg-ink text-page"
+              disabled={d.status === "connecting"}
+              onClick={d.connect}
+            >
+              Connecter les Ear (3)
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-soft">
+              {t.pair
+                ? "Deux cycles identiques reçus. Vérifiez le voyant avant d’associer une application."
+                : "Lancez la détection, puis appuyez et relâchez TALK deux fois. Certains boîtiers changent uniquement de micro."}
+            </p>
+            <button
+              className="pill w-full bg-ink text-page"
+              onClick={t.learning ? t.reset : t.calibrate}
+            >
+              {t.learning
+                ? "Détection (" + t.samples.length + "/4) · Annuler"
+                : t.pair
+                  ? "Recommencer"
+                  : "Détecter les appuis"}
+            </button>
+            {t.message && (
+              <p role="status" className="text-sm">
+                {t.message}
+              </p>
+            )}
+            {t.pair && (
+              <Switch
+                label="Utiliser ce signal pour TALK"
+                value={t.armed}
+                toggle={(v) => {
+                  t.release()
+                  t.arm(v)
+                }}
+              />
+            )}
+          </>
+        )}
+      </div>
+      <MicOptions device={d} />
+      <div className="space-y-3 border-t border-soft/20 pt-5">
+        <h3 className="flex items-center gap-2 font-medium">
+          <Keyboard size={20} />
+          Raccourci envoyé
+        </h3>
+        {!t.bridge && (
+          <Options
+            options={["Discord", "Teams"]}
+            current={t.target}
+            select={(s) => t.setTarget(s as Target)}
+          />
+        )}
+        {t.target === "Discord" ? (
+          <>
+            {!t.bridge && (
+              <div className="grid grid-cols-5 gap-2">
+                {keys.map((k) => (
+                  <button
+                    key={k}
+                    className="rounded-xl bg-tile py-3 text-sm font-medium aria-pressed:bg-ink aria-pressed:text-page"
+                    aria-pressed={t.key === k}
+                    onClick={() => t.setKey(k)}
+                  >
+                    {k}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="text-sm text-soft">
+              Dans Discord, choisissez « Appuyer-pour-parler » et affectez la touche {t.key}. Elle sera
+              maintenue tant que vous appuyez sur TALK.
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-soft">
+            Teams utilise {binding} pour réactiver temporairement le micro. Activez le raccourci dans
+            Teams et gardez la réunion au premier plan.
+          </p>
+        )}
+        {!t.bridge && (
+          <p className="text-sm text-soft">Test visuel uniquement tant que le relais est déconnecté.</p>
+        )}
+        <Pairing talk={t} />
+      </div>
     </>
   )
 }

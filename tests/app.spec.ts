@@ -126,3 +126,77 @@ test("mock Web Serial reads, writes, learns an unknown push and disconnects", as
   await page.getByText("Déconnecter").click()
   await expect(page.getByText("Mode démo")).toBeVisible()
 })
+
+test("mini-window shares device state with main controls", async ({ page, context }) => {
+  await page.goto("/")
+  test.skip(
+    !(await page.evaluate(() => "documentPictureInPicture" in window)),
+    "Document PiP unavailable",
+  )
+  const opened = context.waitForEvent("page")
+  await page.getByLabel("Mini-fenêtre").click()
+  const mini = await opened
+  await mini.setViewportSize({ width: 370, height: 265 })
+  await expect(mini.getByText("Transparence")).toBeVisible()
+  await mini.evaluate(() => document.fonts.ready)
+  await mini.getByText("Transparence").click()
+  await expect(page.getByText("Transparence")).toHaveAttribute("aria-pressed", "true")
+  await page.getByText("Désactivé").click()
+  await expect(mini.getByText("Désactivé")).toHaveAttribute("aria-pressed", "true")
+  expect(await mini.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(265)
+  await mini.close()
+  await expect(page.getByLabel("Mini-fenêtre")).toHaveAttribute("aria-pressed", "false")
+})
+
+test("TALK is exclusive to Ear (3) and remembers the outgoing key", async ({ page }) => {
+  await page.goto("/#talk")
+  await page.getByText("F9", { exact: true }).click()
+  await expect(page.locator("kbd")).toHaveText("F9")
+  await page.reload()
+  await expect(page.getByRole("button", { name: "F9", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: /Appareil/ }).click()
+  await page.getByLabel("Modèle").selectOption("B155")
+  await page.keyboard.press("Escape")
+  await expect(page.getByText("Push-to-talk")).toHaveCount(0)
+  await page.goto("/#talk")
+  await expect(page.getByRole("dialog", { name: "Appareil" })).toBeVisible()
+})
+
+test("watch reads only standard battery and firmware services, then disconnects", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "bluetooth", {
+      value: {
+        requestDevice: async () => ({
+          name: "CMF Watch Pro 2",
+          gatt: {
+            connect: async () => ({
+              getPrimaryService: async (service: number) => ({
+                getCharacteristic: async (id: number) => ({
+                  readValue: async () => {
+                    if (service === 0x180f && id === 0x2a19)
+                      return new DataView(Uint8Array.of(74).buffer)
+                    if (service === 0x180a && id === 0x2a26)
+                      return new DataView(new TextEncoder().encode("1.2.3").buffer)
+                    throw Error()
+                  },
+                }),
+              }),
+              disconnect: () => {
+                document.body.dataset.disconnected = "yes"
+              },
+            }),
+          },
+        }),
+      },
+    })
+  })
+  await page.goto("/#model")
+  await page.getByText(/Montres CMF/).click()
+  await page.getByText("Choisir une montre").click()
+  await expect(page.getByText("CMF Watch Pro 2 · 74% · Firmware 1.2.3")).toBeVisible()
+  await expect(page.locator("body")).toHaveAttribute("data-disconnected", "yes")
+})

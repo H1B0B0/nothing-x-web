@@ -4,6 +4,34 @@ import type { Device } from "../device/useDevice"
 import { Wave } from "./Graphics"
 import { Switch } from "./Controls"
 
+export function NoiseModes({ device: { state, change } }: { device: Device }) {
+  const active = (state.anc ?? 5) < 5
+  return (
+    <div className="grid grid-cols-3 gap-1">
+      {(
+        [
+          ["Réduction", AudioLines, 1],
+          ["Transparence", Ear, 7],
+          ["Désactivé", CircleOff, 5],
+        ] as const
+      ).map(([label, Icon, n]) => (
+        <button
+          key={n}
+          disabled={!state.anc}
+          className="group flex flex-col items-center gap-2 text-xs sm:text-sm"
+          aria-pressed={n === 1 ? active : n === state.anc}
+          onClick={() => change({ anc: n })}
+        >
+          <span className="grid size-16 place-items-center rounded-full bg-tile transition group-hover:brightness-125 group-aria-pressed:bg-accent group-aria-pressed:text-white sm:size-[72px]">
+            <Icon size={28} strokeWidth={1.6} />
+          </span>
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function Sound({ device: d }: { device: Device }) {
   const { state, profile: p, change } = d
   const active = (state.anc ?? 5) < 5
@@ -15,28 +43,7 @@ export function Sound({ device: d }: { device: Device }) {
             <Waves size={22} />
             Contrôle du bruit
           </h2>
-          <div className="grid grid-cols-3 gap-1">
-            {(
-              [
-                ["Réduction", AudioLines, 1],
-                ["Transparence", Ear, 7],
-                ["Désactivé", CircleOff, 5],
-              ] as const
-            ).map(([label, Icon, n]) => (
-              <button
-                key={n}
-                disabled={!state.anc}
-                className="group flex flex-col items-center gap-2 text-xs sm:text-sm"
-                aria-pressed={n === 1 ? active : n === state.anc}
-                onClick={() => change({ anc: n })}
-              >
-                <span className="grid size-16 place-items-center rounded-full bg-tile transition group-hover:brightness-125 group-aria-pressed:bg-accent group-aria-pressed:text-white sm:size-[72px]">
-                  <Icon size={28} strokeWidth={1.6} />
-                </span>
-                {label}
-              </button>
-            ))}
-          </div>
+          <NoiseModes device={d} />
           {active && p.levels.length > 1 ? (
             <div className="flex rounded-full bg-page p-1">
               {p.levels.map((n) => (

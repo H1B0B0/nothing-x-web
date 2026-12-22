@@ -1,4 +1,4 @@
-"""Opt-in loopback bridge. Only two predefined shortcuts are supported."""
+"""Opt-in loopback bridge. Only allowlisted shortcuts are supported."""
 import argparse
 import ctypes
 import hmac
@@ -9,6 +9,16 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
+
+
+windows_bindings = {
+    "Discord/F8": [0x77], "Discord/F9": [0x78], "Discord/F13": [0x7C],
+    "Discord/F14": [0x7D], "Discord/F15": [0x7E], "Teams": [0x11, 0x20],
+}
+mac_bindings = {
+    "Discord/F8": [100], "Discord/F9": [101], "Discord/F13": [105],
+    "Discord/F14": [107], "Discord/F15": [113], "Teams": [58, 49],
+}
 
 
 def native_keys():
@@ -41,7 +51,7 @@ def native_keys():
         def key(code, pressed):
             user.keybd_event(code, 0, 0 if pressed else 2, 0)
 
-        return {"Discord": [0x7C], "Teams": [0x11, 0x20]}, key, teams_active
+        return windows_bindings, key, teams_active
 
     if sys.platform == "darwin":
         lib = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
@@ -70,7 +80,7 @@ def native_keys():
             finally:
                 lib.CFRelease(event)
 
-        return {"Discord": [105], "Teams": [58, 49]}, key, teams_active
+        return mac_bindings, key, teams_active
     sys.exit("Le relais prend en charge Windows et macOS.")
 
 
@@ -121,7 +131,7 @@ def handler(origin, token, shortcut):
             super().setup()
 
         def dispatch(self, preflight=False):
-            match = re.fullmatch(r"/(Discord|Teams)/(check|down|up)", self.path)
+            match = re.fullmatch(r"/(Discord/F(?:8|9|13|14|15)|Teams)/(check|down|up)", self.path)
             if (not match or self.headers.get("Origin") != origin or
                     self.headers.get("Host") != "127.0.0.1:39173"):
                 return self.send_error(403)

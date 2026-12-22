@@ -8,7 +8,7 @@ from bridge import Shortcut, handler
 class BridgeTest(unittest.TestCase):
     def setUp(self):
         self.events = []
-        self.shortcut = Shortcut({"Teams": [17, 32], "Discord": [124]},
+        self.shortcut = Shortcut({"Teams": [17, 32], "Discord/F13": [124]},
                                  lambda key, down: self.events.append((key, down)), lambda: True)
 
     def test_release(self):
@@ -36,14 +36,15 @@ class BridgeTest(unittest.TestCase):
                     status = client.getresponse().status
                     client.close()
                     return status
-                self.assertEqual(post("/Discord/down", site="https://example.com"), 403)
-                self.assertEqual(post("/Discord/down", token="wrong"), 403)
-                self.assertEqual(post("/Discord/down", host="example.org"), 403)
+                self.assertEqual(post("/Discord/F13/down", site="https://example.com"), 403)
+                self.assertEqual(post("/Discord/F13/down", token="wrong"), 403)
+                self.assertEqual(post("/Discord/F13/down", host="example.org"), 403)
                 self.assertEqual(post("/arbitrary/down"), 403)
-                self.assertEqual(post("/Discord/check"), 204)
+                self.assertEqual(post("/Discord/F2/down"), 403)
+                self.assertEqual(post("/Discord/F13/check"), 204)
                 self.assertFalse(self.events)
-                self.assertEqual(post("/Discord/down"), 204)
-                self.assertEqual(post("/Discord/up"), 204)
+                self.assertEqual(post("/Discord/F13/down"), 204)
+                self.assertEqual(post("/Discord/F13/up"), 204)
                 self.assertEqual(self.events, [(124, True), (124, False)])
             finally:
                 server.shutdown()
