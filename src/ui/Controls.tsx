@@ -4,16 +4,19 @@ import { X, Check, ChevronDown } from "lucide-react"
 export function Modal({
   title,
   children,
+  wide,
   close,
 }: {
   title: string
   children: ReactNode
+  wide?: boolean
   close: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
+    dialog.querySelector("h2")?.focus({ preventScroll: true })
     return () => dialog.close()
   }, [])
   return (
@@ -24,11 +27,16 @@ export function Modal({
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}
-      className="m-auto max-h-[88dvh] w-[min(94vw,480px)] rounded-[32px] bg-panel text-ink backdrop:bg-black/65 backdrop:backdrop-blur-sm"
+      className={
+        "m-auto max-h-[90dvh] w-[94vw] rounded-[32px] bg-panel text-ink backdrop:bg-black/65 backdrop:backdrop-blur-sm " +
+        (wide ? "max-w-[550px]" : "max-w-[480px]")
+      }
     >
       <section className="space-y-5 p-6 sm:p-8">
         <div className="row">
-          <h2 className="text-2xl font-medium tracking-tight">{title}</h2>
+          <h2 tabIndex={-1} className="text-2xl font-medium tracking-tight outline-none!">
+            {title}
+          </h2>
           <button className="round shrink-0 bg-tile" aria-label="Fermer" onClick={close}>
             <X size={20} />
           </button>

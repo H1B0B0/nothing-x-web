@@ -2,15 +2,28 @@ import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { PictureInPicture2 } from "lucide-react"
 import type { Device } from "../device/useDevice"
-import { devices } from "../device/models"
-import type { Talk } from "../talk/useTalk"
-import { MeterButton } from "../talk/MicroIndicator"
-import { TalkButton } from "../talk/Talk"
+import { devices, batteryLabels } from "../device/models"
 import { NoiseModes } from "./Sound"
 
-import { canFloat, floatingWindow } from "./floating"
+type FloatingApi = { requestWindow: (options: { width: number; height: number }) => Promise<Window> }
+const pip = (window as Window & { documentPictureInPicture?: FloatingApi }).documentPictureInPicture
+const canFloat = Boolean(pip && window.top === window)
 
-export function MiniPlayer({ device: d, talk, light }: { device: Device; talk: Talk; light: boolean }) {
+async function floatingWindow(anc: boolean) {
+  const view = await pip!.requestWindow({ width: 370, height: anc ? 260 : 135 })
+  view.document.title = "Nothing X Web"
+  view.document.documentElement.lang = "fr"
+  view.document.documentElement.classList.toggle(
+    "light",
+    document.documentElement.classList.contains("light"),
+  )
+  document
+    .querySelectorAll('style, link[rel="stylesheet"]')
+    .forEach((node) => view.document.head.append(node.cloneNode(true)))
+  return view
+}
+
+export function MiniPlayer({ device: d, light }: { device: Device; light: boolean }) {
   const [view, setView] = useState<Window | null>(null)
   useEffect(() => () => view?.close(), [view])
   useEffect(() => {
@@ -23,15 +36,8 @@ export function MiniPlayer({ device: d, talk, light }: { device: Device; talk: T
       return
     }
     try {
-      const next = await floatingWindow(370, 265, "Nothing X Web")
-      next.addEventListener(
-        "pagehide",
-        () => {
-          talk.release("Bouton")
-          setView(null)
-        },
-        { once: true },
-      )
+      const next = await floatingWindow(d.profile.anc)
+      next.addEventListener("pagehide", () => setView(null), { once: true })
       setView(next)
     } catch {
       d.warn("La mini-fenêtre n’est pas disponible dans ce navigateur.")
@@ -54,35 +60,16 @@ export function MiniPlayer({ device: d, talk, light }: { device: Device; talk: T
           <main className="space-y-4 p-4">
             <div className="row">
               <strong className="font-medium">{devices[d.model]}</strong>
-              <span className="text-sm text-soft">
-                {d.status === "live" ? "Connecté" : d.status === "demo" ? "Démo" : "Connexion…"}
-              </span>
+              <span className="text-sm text-soft">{d.status === "live" ? "Connecté" : "Démo"}</span>
             </div>
-            <div className="row justify-start rounded-3xl bg-panel p-3">
-              {d.profile.talk && (talk.meter.level === null || talk.active) && (
-                <TalkButton talk={talk} />
-              )}
-              <div>
-                {d.profile.talk && talk.meter.level !== null && !talk.active ? (
-                  <MeterButton meter={talk.meter} />
-                ) : d.profile.talk ? (
-                  <p>
-                    {talk.active ? "TALK actif" : "Push-to-talk"} ·{" "}
-                    {talk.bridge?.target ?? "Test visuel"}
-                  </p>
-                ) : (
-                  <p>Batterie</p>
-                )}
-                <div className="mt-1 flex gap-3 text-xs text-soft">
-                  {(d.profile.stereo ? [6] : [2, 3, 4]).map((id) => (
-                    <span key={id}>
-                      {{ 2: "G", 3: "D", 4: "Boîtier", 6: "Batterie" }[id]}{" "}
-                      {battery?.[id] ? battery[id].percent + "%" : "—"}
-                    </span>
-                  ))}
+            <dl className="flex justify-around rounded-3xl bg-panel px-2 py-3 text-center text-sm tabular-nums">
+              {d.profile.batteryIds.map((id) => (
+                <div key={id}>
+                  <dt className="text-xs text-soft">{batteryLabels[id]}</dt>
+                  <dd>{battery?.[id] ? battery[id].percent + "%" : "—"}</dd>
                 </div>
-              </div>
-            </div>
+              ))}
+            </dl>
             {d.profile.anc && <NoiseModes device={d} />}
           </main>,
           view.document.body,

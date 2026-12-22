@@ -22,17 +22,17 @@ function ProductIllustration() {
       </svg>
       <img
         alt=""
-        src={photo("B170", false)}
+        src={photo("B170")}
         className="absolute top-[8%] left-[28%] h-[82%] w-[44%] rotate-[-12deg] object-contain drop-shadow-2xl"
       />
       <img
         alt=""
-        src={photo("B172", false)}
+        src={photo("B172")}
         className="absolute top-[38%] left-[11%] h-[38%] w-[22%] rotate-[-18deg] object-contain drop-shadow-xl"
       />
       <img
         alt=""
-        src={photo("B155", false)}
+        src={photo("B155")}
         className="absolute top-[23%] right-[11%] h-[43%] w-[20%] rotate-[23deg] object-contain drop-shadow-xl"
       />
     </div>
@@ -43,15 +43,32 @@ export function Disconnected({
   installed,
   device,
   add,
-  black,
 }: {
   installed: boolean
   device: Device
   add: () => void
-  black: boolean
 }) {
   const pending = device.status === "connecting"
-  const available = !!navigator.serial
+  const detected = device.detected
+  const progress = device.progress
+  const heading = device.choosing
+    ? "Choix de l’appareil…"
+    : pending
+      ? "Connexion en cours…"
+      : detected
+        ? "Appareil Bluetooth détecté"
+        : "Aucun appareil connecté"
+  const description = device.choosing
+    ? "Sélectionnez " + devices[device.model] + " dans la fenêtre du navigateur."
+    : pending
+      ? progress?.opened
+        ? "En attente d’une réponse de " + devices[device.model] + "…"
+        : "Ouverture du port Bluetooth de " + devices[device.model] + "…"
+      : detected
+        ? "Un appareil Nothing ou CMF déjà autorisé est disponible. Confirmez son modèle."
+        : navigator.serial
+          ? "Ajoutez vos écouteurs ou votre casque Nothing ou CMF pour accéder à vos réglages."
+          : "Pour connecter un appareil audio, essayez Chrome sur Android ou sur ordinateur."
   return (
     <section
       data-welcome
@@ -61,7 +78,7 @@ export function Disconnected({
         <div className="grid aspect-[2/1] w-full max-w-[min(680px,77svh)] place-items-center">
           <img
             alt=""
-            src={photo(device.model, black)}
+            src={device.product?.image ?? photo(device.model)}
             className="h-[min(40vw,25svh)] object-contain motion-safe:animate-pulse"
           />
         </div>
@@ -72,17 +89,39 @@ export function Disconnected({
         className="mt-6 text-[clamp(2rem,4vw,3rem)] leading-[1.08] font-medium tracking-[-.045em] text-balance"
         aria-live="polite"
       >
-        {pending ? "Connexion en cours…" : "Aucun appareil connecté"}
+        {heading}
       </h1>
-      <p className="mt-4 max-w-md text-base leading-relaxed text-balance text-soft">
-        {pending
-          ? "Sélectionnez " +
-            devices[device.model] +
-            " dans le navigateur, puis attendez la réponse de l’appareil."
-          : available
-            ? "Ajoutez vos écouteurs ou votre casque Nothing ou CMF pour accéder à vos réglages."
-            : "Pour connecter un appareil audio, essayez Chrome sur Android ou sur ordinateur."}
-      </p>
+      <p className="mt-4 max-w-md text-base leading-relaxed text-balance text-soft">{description}</p>
+      {(progress || device.failure) && (
+        <div className="mt-4 max-w-md rounded-3xl bg-panel px-5 py-3 text-sm text-soft">
+          {device.failure && (
+            <p role="alert" className="mb-1 font-medium text-ink">
+              {device.failure}
+            </p>
+          )}
+          {progress && (
+            <p className="tabular-nums">
+              {progress.opened ? "Port ouvert" : "Port non ouvert"} · {progress.sent} envois ·{" "}
+              {progress.bytes} octets reçus · {progress.frames} trames
+            </p>
+          )}
+          {device.failure && (
+            <>
+              <p className="mt-2">
+                Fermez les autres applications de contrôle, y compris sur le téléphone. Reconnectez les
+                écouteurs en Bluetooth puis sélectionnez-les à nouveau.
+              </p>
+              <button
+                type="button"
+                className="pill mt-3 bg-ink text-page"
+                onClick={device.chooseAnother}
+              >
+                Resélectionner dans le navigateur
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {pending ? (
         <button className="pill mt-8 flex items-center gap-2" onClick={device.disconnect}>
           <LoaderCircle size={18} className="animate-spin" />
@@ -95,7 +134,7 @@ export function Disconnected({
             onClick={add}
           >
             <Plus size={21} strokeWidth={2} />
-            Ajouter un appareil
+            {detected ? "Confirmer le modèle" : "Ajouter un appareil"}
           </button>
           {!installed && (
             <button

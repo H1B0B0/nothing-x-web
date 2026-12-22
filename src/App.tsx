@@ -1,104 +1,40 @@
-import { Disconnected } from "./ui/Disconnected"
-import { MiniPlayer } from "./ui/MiniPlayer"
-import { useEffect, useRef, useState } from "react"
-import { Ear, Sun, Moon, Settings2, Download, Hand, Zap, X, ArrowUpRight } from "lucide-react"
-import { Matrix } from "./ui/Matrix"
+import { useEffect } from "react"
+import { Sun, Moon, Settings2, Download, X } from "lucide-react"
+import { useWatches } from "./device/useWatches"
+import { WatchDashboard } from "./ui/Watch"
+import { DeviceSwitcher } from "./ui/DeviceSwitcher"
 import { useDevice } from "./device/useDevice"
-import { Modal, Toggle } from "./ui/Controls"
-import { DeviceCard } from "./ui/DeviceCard"
-import { Sound } from "./ui/Sound"
-import { Models, Settings, Gestures } from "./ui/Settings"
+import { Modal } from "./ui/Controls"
+import { Dashboard } from "./ui/Dashboard"
+import { Disconnected } from "./ui/Disconnected"
 import { Install, useInstallation } from "./ui/Install"
-import { AppTitle } from "./talk/MicroIndicator"
-import { useTalk } from "./talk/useTalk"
-import { TalkCard, TalkPanel } from "./talk/Talk"
-const titles = {
-  model: "Appareil",
-  settings: "Réglages",
-  gestures: "Commandes",
-  talk: "Push-to-talk",
-  install: "Installation",
-}
-type Panel = keyof typeof titles
-function shortcut() {
-  const key = location.hash.slice(1)
-  return Object.hasOwn(titles, key) ? (key as Panel) : null
-}
+import { Matrix } from "./ui/Matrix"
+import { MiniPlayer } from "./ui/MiniPlayer"
+import { DevicePicker } from "./ui/DevicePicker"
+import { Gestures } from "./ui/Gestures"
+import { Settings } from "./ui/Settings"
+import { useAppearance } from "./ui/useAppearance"
+import { usePanels } from "./ui/usePanels"
+
 export function App() {
   const app = useInstallation()
-  const device = useDevice()
-  const ear3 = device.profile.talk
-  const quickSetting = device.profile.inEar ? "inEar" : "dual"
-  const [black, color] = useState(localStorage.getItem("color") === "black")
-  const [theme, setTheme] = useState(localStorage.getItem("theme") || "Sombre")
-  const [light, setLight] = useState(false)
-  const [requested, show] = useState<Panel | null>(shortcut)
-  const needsDevice = requested === "talk" || requested === "gestures"
-  const panel =
-    device.status === "connecting"
-      ? null
-      : (needsDevice && !device.hasControls) || (requested === "talk" && !ear3)
-        ? "model"
-        : requested
-  const talk = useTalk(device, !!panel)
-  const { state, notice, status } = device
+  const watches = useWatches()
+  const device = useDevice(() => watches.select(null))
+  const watch = watches.active
+  const canSwitch = !!(device.audio.length || watches.list.length) && device.status !== "connecting"
+  const { notice, status } = device
+  const { light, theme, setTheme } = useAppearance()
+  const { panel, title, show, close } = usePanels(device)
   useEffect(() => {
-    const media = matchMedia("(prefers-color-scheme:light)")
-    function paint() {
-      const value = theme === "Clair" || (theme === "Système" && media.matches)
-      setLight(value)
-      document.documentElement.classList.toggle("light", value)
-      document
-        .querySelector("meta[name=theme-color]")
-        ?.setAttribute("content", value ? "#eeeeef" : "#0b0b0c")
-    }
-    paint()
-    localStorage.setItem("theme", theme)
-    media.addEventListener("change", paint)
-    return () => media.removeEventListener("change", paint)
-  }, [theme])
-  useEffect(() => {
-    localStorage.setItem("color", black ? "black" : "white")
-  }, [black])
-  useEffect(() => {
-    const navigate = () => show(shortcut())
-    const launches = (
-      window as Window & {
-        launchQueue?: { setConsumer: (consume: (params: { targetURL?: string }) => void) => void }
-      }
-    ).launchQueue
-    launches?.setConsumer(({ targetURL }) => {
-      if (!targetURL) return
-      const url = new URL(targetURL)
-      if (
-        url.origin !== location.origin ||
-        url.pathname !== "/" ||
-        !Object.hasOwn(titles, url.hash.slice(1))
-      )
-        return
-      history.replaceState(null, "", url.hash)
-      navigate()
-    })
-    window.addEventListener("hashchange", navigate)
-    return () => window.removeEventListener("hashchange", navigate)
-  }, [])
-  function close() {
-    show(null)
-    if (location.hash) history.replaceState(null, "", location.pathname)
-  }
+    if (status === "disconnected" && !watch && watches.list.length)
+      watches.select(watches.list[0].source)
+  }, [status, watch, watches.list, watches.select])
   useEffect(() => {
     if (app.installed && status === "demo") device.disconnect()
   }, [app.installed, status])
-  const previousStatus = useRef(status)
-  useEffect(() => {
-    if (previousStatus.current !== status) {
-      if (status === "disconnected" || (status === "connecting" && !needsDevice)) close()
-      previousStatus.current = status
-    }
-  }, [status, needsDevice])
   return (
     <main className="mx-auto max-w-[1192px] px-4 pb-8 sm:px-8">
-      <AppTitle meter={talk.meter} />
+      <div className="app-title items-center justify-center text-xs text-soft">Nothing X Web</div>
       <header className="row h-22 sm:h-28">
         <div className="flex items-center gap-3 max-[370px]:gap-1 max-[370px]:[&>svg]:h-4 max-[370px]:[&>svg]:w-auto">
           <Matrix text="NOTHING X" height={20} />
@@ -120,7 +56,7 @@ export function App() {
               <span className="hidden text-sm font-medium sm:block">Installer</span>
             </button>
           )}
-          {device.hasControls && <MiniPlayer device={device} talk={talk} light={light} />}
+          {!watch && device.hasControls && <MiniPlayer device={device} light={light} />}
           <button
             aria-label={light ? "Thème sombre" : "Thème clair"}
             className="round"
@@ -133,82 +69,31 @@ export function App() {
           </button>
         </div>
       </header>
-      {!device.hasControls ? (
-        <Disconnected
-          installed={app.installed}
-          device={device}
-          add={() => show("model")}
-          black={black}
-        />
+      {canSwitch && <DeviceSwitcher device={device} watches={watches} add={() => show("model")} />}
+      {watch && status !== "connecting" ? (
+        <WatchDashboard key={watch.source.id} watch={watch} watches={watches} />
+      ) : !device.hasControls ? (
+        <Disconnected installed={app.installed} device={device} add={() => show("model")} />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1.14fr_1fr] lg:gap-5">
-          <DeviceCard device={device} black={black} open={() => show("model")} />
-          <Sound device={device} />
-          {ear3 ? (
-            <TalkCard talk={talk} open={() => show("talk")} />
-          ) : (
-            <button
-              className="card row hover:bg-tile text-left"
-              role="switch"
-              aria-checked={!!state[quickSetting]}
-              disabled={state[quickSetting] === undefined}
-              onClick={() => device.change({ [quickSetting]: !state[quickSetting] })}
-            >
-              <div className="flex items-center gap-4">
-                <span className="grid size-14 shrink-0 place-items-center rounded-full bg-page">
-                  <Ear size={26} />
-                </span>
-                <div>
-                  <h2 className="title">
-                    {quickSetting === "inEar" ? "Détection intra-auriculaire" : "Double connexion"}
-                  </h2>
-                  <p className="mt-1 text-sm text-soft">
-                    {quickSetting === "inEar"
-                      ? "Pause automatique au retrait"
-                      : "Utiliser deux appareils"}
-                  </p>
-                </div>
-              </div>
-              <Toggle on={!!state[quickSetting]} />
-            </button>
-          )}
-          <section className="grid grid-cols-2 gap-4">
-            <button
-              onClick={() => show("gestures")}
-              className="card flex flex-col gap-4 text-left hover:bg-tile max-sm:p-5"
-            >
-              <span className="row w-full">
-                <Hand />
-                <ArrowUpRight size={20} className="text-soft" />
-              </span>
-              Commandes
-            </button>
-            <button
-              role="switch"
-              aria-checked={!!state.latency}
-              disabled={state.latency === undefined}
-              onClick={() => device.change({ latency: !state.latency })}
-              className="card flex flex-col gap-4 text-left hover:bg-tile max-sm:p-5"
-            >
-              <span className="row w-full">
-                <Zap />
-                <Toggle on={!!state.latency} />
-              </span>
-              Faible latence
-            </button>
-          </section>
-        </div>
+        <Dashboard key={device.active?.id} device={device} show={show} />
       )}
       {panel && (
-        <Modal
-          key={panel}
-          title={panel === "model" && !device.hasControls ? "Ajouter un appareil" : titles[panel]}
-          close={close}
-        >
-          {panel === "model" && <Models device={device} black={black} color={color} />}
+        <Modal wide={panel === "model"} key={panel} title={title} close={close}>
+          {panel === "model" && (
+            <DevicePicker
+              device={device}
+              addWatch={async (signal) => {
+                await watches.add(signal)
+                if (!signal.aborted) {
+                  if (device.status === "demo") device.disconnect()
+                  close()
+                }
+              }}
+            />
+          )}
           {panel === "settings" && (
             <>
-              <Settings device={device} theme={theme} setTheme={setTheme} />
+              <Settings audioVisible={!watch} device={device} theme={theme} setTheme={setTheme} />
               <button className="pill w-full" onClick={() => show("install")}>
                 {app.installed ? "État de l’application" : "Installation et accès hors ligne"}
               </button>
@@ -216,7 +101,6 @@ export function App() {
           )}
           {panel === "gestures" && <Gestures device={device} />}
           {panel === "install" && <Install app={app} />}
-          {panel === "talk" && <TalkPanel device={device} talk={talk} />}
           {notice && (
             <p role="alert" className="text-sm">
               {notice}

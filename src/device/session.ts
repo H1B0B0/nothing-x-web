@@ -1,19 +1,10 @@
-import { Decoder, encode, type Request, type Frame } from "./protocol.ts"
+import { Decoder, encode, type Request } from "./protocol.ts"
 import type { Model } from "./models.ts"
 import { decode, queries, update, type State, type Change } from "./settings.ts"
 
-const service = "aeac4a03-dff5-498f-843a-34487cf133eb"
 type Preview = Pick<State, "anc" | "eq">
 
-export async function choosePort() {
-  if (!navigator.serial)
-    throw Error("Utilisez Chrome sur Android ou sur ordinateur en HTTPS ou sur localhost.")
-  const options = {
-    allowedBluetoothServiceClassIds: [service],
-    filters: [{ bluetoothServiceClassId: service }],
-  }
-  return navigator.serial.requestPort(options)
-}
+export type Progress = { opened: boolean; sent: number; bytes: number; frames: number }
 
 export type Timings = {
   connection?: number
@@ -43,10 +34,13 @@ export class Session {
   private timer?: number
   private timeout?: number
   private ready = false
+  private progress: Progress = { opened: false, sent: 0, bytes: 0, frames: 0 }
+  private retry?: number
+  private writer?: WritableStreamDefaultWriter<Uint8Array>
+  onProgress: (progress: Progress) => void = () => {}
   private handleDisconnect = () => this.lost()
   onData: (state: State, pending: Preview, timings: Timings) => void = () => {}
   onLost: () => void = () => {}
-  onEvent: (frame: Frame) => void = () => {}
   onWarning: (message: string) => void = () => {}
 
   constructor(port: SerialPort, model: Model) {
@@ -57,14 +51,26 @@ export class Session {
     this.started = performance.now()
     this.port.addEventListener("disconnect", this.handleDisconnect)
     this.timeout = window.setTimeout(() => this.lost(), 10000)
-    await this.port.open({ baudRate: 9600, bufferSize: 4096 })
+    if (this.port.readable?.locked || this.port.writable?.locked)
+      throw new DOMException("Port déjà ouvert", "InvalidStateError")
+    await this.port.open({ baudRate: 9600, bufferSize: 2048 })
     if (this.closed) {
       await this.port.close()
       return
     }
+    this.progress.opened = true
+    this.onProgress({ ...this.progress })
     this.reader = this.port.readable!.getReader()
     this.reading = this.listen(this.reader)
     this.refresh()
+    // A freshly paired device can miss the first messages while waking up.
+    // Retry only read-only identification requests, never user actions.
+    this.retry = window.setInterval(() => {
+      if (this.closed || this.ready) return
+      this.reads.add(0xc042)
+      this.reads.add(0xc007)
+      this.pump()
+    }, 2000)
     // A silent Bluetooth drop doesn't always close the stream.
     this.timer = window.setInterval(() => {
       this.timeout = window.setTimeout(() => this.lost(), 10000)
@@ -72,7 +78,7 @@ export class Session {
     }, 60000)
   }
 
-  checkLink() {
+  private checkLink() {
     this.reads.add(this.state.firmware ? 0xc042 : 0xc007)
     this.pump()
   }
@@ -176,6 +182,7 @@ export class Session {
 
   private async exchange(request: Request, timeout = 120) {
     const writer = this.port.writable!.getWriter()
+    this.writer = writer
     const id = (this.id = (this.id % 255) + 1)
     const command = request[0]
     this.issued.set(id, command)
@@ -192,8 +199,13 @@ export class Session {
     })
     try {
       await writer.write(encode(id, request))
+      if (!this.closed && !this.ready) {
+        this.progress.sent++
+        this.onProgress({ ...this.progress })
+      }
     } finally {
       writer.releaseLock()
+      this.writer = undefined
     }
     await response
   }
@@ -204,7 +216,13 @@ export class Session {
       while (!this.closed) {
         const { value, done } = await reader.read()
         if (done) break
-        for (const frame of decoder.push(value)) {
+        const frames = decoder.push(value)
+        if (!this.ready && !this.closed) {
+          this.progress.bytes += value.length
+          this.progress.frames += frames.length
+          this.onProgress({ ...this.progress })
+        }
+        for (const frame of frames) {
           if (this.closed) break
           const command = frame.command | 0x8000
           // Ignore a late reply to an older request for the same property.
@@ -229,13 +247,13 @@ export class Session {
             this.state = { ...this.state, ...patch }
             if (patch.firmware || (patch.battery && Object.keys(patch.battery).length > 0)) {
               clearTimeout(this.timeout)
+              clearInterval(this.retry)
               if (!this.ready)
                 this.timings = { connection: Math.round(performance.now() - this.started) }
               this.ready = true
             }
             this.publish()
           }
-          this.onEvent(frame)
         }
       }
     } catch {
@@ -255,10 +273,12 @@ export class Session {
     this.closed = true
     this.port.removeEventListener("disconnect", this.handleDisconnect)
     clearInterval(this.timer)
+    clearInterval(this.retry)
+    void this.writer?.abort().catch(() => {})
     clearTimeout(this.timeout)
     this.waiting?.finish()
     await this.reader?.cancel().catch(() => {})
     await Promise.all([this.reading, this.running])
-    await this.port.close().catch(() => {})
+    if (this.progress.opened) await this.port.close().catch(() => {})
   }
 }

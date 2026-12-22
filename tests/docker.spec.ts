@@ -10,7 +10,7 @@ test("container health, security headers, cache rules and private files", async 
     "x-content-type-options": "nosniff",
     "cache-control": "no-cache",
   })
-  expect(index.headers()["permissions-policy"]).toContain("microphone=(self)")
+  expect(index.headers()["permissions-policy"]).toContain("microphone=()")
   const worker = await request.get("/sw.js")
   expect(worker.headers()["content-type"]).toContain("javascript")
   expect(worker.headers()["cache-control"]).toBe("no-cache")
@@ -19,7 +19,7 @@ test("container health, security headers, cache rules and private files", async 
   const script = await request.get(entry!)
   expect(script.status()).toBe(200)
   expect(script.headers()["cache-control"]).toContain("immutable")
-  for (const path of ["/sws.toml", "/.env", "/assets/", "/src/main.tsx", "/companion/bridge.py"]) {
+  for (const path of ["/sws.toml", "/.env", "/assets/", "/src/main.tsx", "/tests/app.spec.ts"]) {
     expect((await request.get(path)).status()).toBe(404)
   }
 })

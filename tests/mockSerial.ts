@@ -1,0 +1,75 @@
+import type { Page } from "@playwright/test"
+
+// Model the short, unchecksummed replies with the request ID echoed by Ear (3).
+export async function mockSerial(page: Page, initial = true) {
+  await page.addInitScript((initial) => {
+    const serial = {
+      requestPort: async (options: SerialPortRequestOptions) => {
+        if (!options.filters?.length) throw Error("Missing Bluetooth filter")
+        let input: ReadableStreamDefaultController<Uint8Array>
+        let batteryId = 1
+        let anc = 1
+        let mic = 0
+        let walkie = 0
+        function reply(command: number, id: number, data: number[]) {
+          input.enqueue(
+            Uint8Array.of(
+              0x55,
+              0x40,
+              1,
+              command & 255,
+              (command >> 8) & 127,
+              data.length,
+              0,
+              id,
+              ...data,
+            ),
+          )
+        }
+        const battery = () => reply(0xc007, batteryId, [3, 2, 79, 3, 83, 4, 45])
+        const port = Object.assign(new EventTarget(), {
+          open: async () => {},
+          close: async () => {},
+          readable: new ReadableStream<Uint8Array>({
+            start(controller) {
+              input = controller
+            },
+          }),
+          writable: new WritableStream<Uint8Array>({
+            write(bytes) {
+              const command = bytes[3] + bytes[4] * 256
+              const id = bytes[7]
+              switch (command) {
+                case 0xc007:
+                  batteryId = id
+                  if (initial) battery()
+                  return
+                case 0xc01e:
+                  return reply(command, id, [1, anc, 0])
+                case 0xc05e:
+                  return reply(command, id, [mic])
+                case 0xc060:
+                  return reply(command, id, [walkie])
+                case 0xf00f:
+                  anc = bytes[9]
+                  break
+                case 0xf05f:
+                  mic = bytes[8]
+                  break
+                case 0xf061:
+                  if (mic) walkie = bytes[8]
+                  break
+              }
+              reply(command, id, [])
+            },
+          }),
+        })
+        window.addEventListener("battery-test", battery)
+        window.addEventListener("drop-test", () => port.dispatchEvent(new Event("disconnect")))
+        return port
+      },
+    }
+    Object.defineProperty(navigator, "serial", { value: serial })
+  }, initial)
+  await page.goto("/")
+}

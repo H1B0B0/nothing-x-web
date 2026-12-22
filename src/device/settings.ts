@@ -20,14 +20,16 @@ export function demo(model: Model): State {
   const p = profile(model)
   const cell = (percent: number) => ({ percent, charging: false })
   return {
-    battery: p.stereo ? { 6: cell(85) } : { 2: cell(90), 3: cell(85), 4: cell(65) },
+    battery: Object.fromEntries(
+      p.batteryIds.map((id) => [id, cell(id === 4 ? 65 : id === 2 ? 90 : 85)]),
+    ),
     anc: p.anc ? 1 : undefined,
     eq: 0,
     dual: p.dual ? false : undefined,
     latency: false,
     inEar: p.inEar ? true : undefined,
-    mic: p.talk ? true : undefined,
-    walkie: p.talk ? false : undefined,
+    mic: p.superMic ? true : undefined,
+    walkie: p.superMic ? false : undefined,
     gestures: [2, 3, 4].flatMap((side) =>
       Object.entries(side === 4 ? p.caseSlots : p.slots).map(([type, list]) => ({
         side,
@@ -51,7 +53,7 @@ export function queries(model: Model) {
     ...(p.inEar ? [0xc00e] : []),
     ...(p.dual ? [0xc027] : []),
     ...(Object.keys(p.slots).length || Object.keys(p.caseSlots).length ? [0xc018] : []),
-    ...(p.talk ? [0xc05e, 0xc060] : []),
+    ...(p.superMic ? [0xc05e, 0xc060] : []),
     ...(model === "B181" ? [0xc017] : []),
   ]
 }
@@ -141,9 +143,9 @@ export function update(
     return setting([0xf004, [1, 1, +inEar]], 0xc00e, { inEar })
   if (p.dual && dual !== undefined && state.dual !== undefined)
     return setting([0xf01a, [+dual]], 0xc027, { dual })
-  if (p.talk && mic !== undefined && state.mic !== undefined)
+  if (p.superMic && mic !== undefined && state.mic !== undefined)
     return setting([0xf05f, [+mic]], 0xc05e, { mic })
-  if (p.talk && walkie !== undefined && state.mic && state.walkie !== undefined)
+  if (p.superMic && walkie !== undefined && state.mic && state.walkie !== undefined)
     return setting([0xf061, [+walkie]], 0xc060, { walkie })
   if (
     g &&

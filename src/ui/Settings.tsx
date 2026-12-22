@@ -1,76 +1,8 @@
-import { Watch } from "./Watch"
 import { useState } from "react"
 import { RefreshCw } from "lucide-react"
-import { actions, devices, gestures, type Model } from "../device/models"
+import { devices } from "../device/models"
 import type { Device } from "../device/useDevice"
-import { Options, Select, Switch } from "./Controls"
-
-export function Models({
-  device: d,
-  black,
-  color,
-}: {
-  device: Device
-  black: boolean
-  color: (v: boolean) => void
-}) {
-  return (
-    <>
-      {d.status !== "live" ? (
-        <>
-          <p className="text-sm text-soft">
-            Choisissez le modèle exact, jumelez-le dans les réglages Bluetooth, puis cliquez sur
-            Connecter.
-          </p>
-          <label className="block space-y-2">
-            <span className="block text-sm text-soft">Modèle</span>
-            <Select
-              aria-label="Modèle"
-              value={d.model}
-              onChange={(e) => d.select(e.target.value as Model)}
-            >
-              {Object.entries(devices).map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name} · {id}
-                </option>
-              ))}
-            </Select>
-          </label>
-        </>
-      ) : (
-        <p>
-          {devices[d.model]} · {d.model}
-        </p>
-      )}
-      {d.profile.talk && (
-        <Options
-          options={["Blanc", "Noir"]}
-          current={black ? "Noir" : "Blanc"}
-          select={(v) => color(v === "Noir")}
-        />
-      )}
-      {d.status === "demo" && (
-        <p className="text-sm text-soft">
-          La démo simule les mesures et les réglages. Cliquez sur Connecter pour utiliser le véritable
-          appareil.
-        </p>
-      )}
-      <button
-        disabled={d.status === "connecting" || (d.status !== "live" && !navigator.serial)}
-        className="pill w-full bg-ink text-page"
-        onClick={d.status === "live" ? d.disconnect : d.connect}
-      >
-        {d.status === "live" ? "Déconnecter" : "Connecter"}
-      </button>
-      {d.status !== "live" && !navigator.serial && (
-        <p className="text-sm text-soft">
-          Web Serial indisponible. Essayez Chrome sur Android ou sur ordinateur.
-        </p>
-      )}
-      <Watch />
-    </>
-  )
-}
+import { Options, Switch } from "./Controls"
 
 function Leds({ device: d }: { device: Device }) {
   const [leds, set] = useState(d.state.leds!)
@@ -132,18 +64,28 @@ function BluetoothTimings({ connection, sound }: Device["timings"]) {
 }
 
 export function Settings({
+  audioVisible,
   device: d,
   theme,
   setTheme,
 }: {
   device: Device
+  audioVisible: boolean
   theme: string
   setTheme: (v: string) => void
 }) {
   return (
     <>
       <Options options={["Sombre", "Clair", "Système"]} current={theme} select={setTheme} />
-      {d.hasControls && (
+      {typeof navigator.serial?.getPorts === "function" && d.status !== "demo" && (
+        <div>
+          <Switch label="Reconnexion automatique" value={d.automatic} toggle={d.enableReconnect} />
+          <p className="mt-1 text-sm text-soft">
+            À l’ouverture ou au retour du Bluetooth, si un seul appareil compatible est autorisé.
+          </p>
+        </div>
+      )}
+      {audioVisible && d.hasControls && (
         <>
           <div className="row">
             <div>
@@ -179,7 +121,7 @@ export function Settings({
               toggle={(dual) => d.change({ dual })}
             />
           )}
-          {d.profile.talk && <MicOptions device={d} />}
+          {d.profile.superMic && <MicOptions device={d} />}
           {d.state.leds && <Leds device={d} />}
           {d.status === "live" && <BluetoothTimings {...d.timings} />}
         </>
@@ -200,7 +142,7 @@ export function Settings({
   )
 }
 
-export function MicOptions({ device: d }: { device: Device }) {
+function MicOptions({ device: d }: { device: Device }) {
   return (
     <>
       <Switch label="Super Mic du boîtier" value={d.state.mic} toggle={(mic) => d.change({ mic })} />
@@ -211,48 +153,6 @@ export function MicOptions({ device: d }: { device: Device }) {
           toggle={(walkie) => d.change({ walkie })}
         />
       )}
-    </>
-  )
-}
-
-export function Gestures({ device: d }: { device: Device }) {
-  const sides = Object.keys(d.profile.slots).length ? ["Gauche", "Droite"] : []
-  if (Object.keys(d.profile.caseSlots).length) sides.push("Boîtier")
-  const [side, set] = useState(sides[0])
-  const slots = side === "Boîtier" ? d.profile.caseSlots : d.profile.slots
-  const sideId = side === "Boîtier" ? 4 : side === "Droite" ? 3 : 2
-  const rows = d.state.gestures?.filter((g) => g.side === sideId && g.common === 1 && slots[g.type])
-  return (
-    <>
-      <Options options={sides} current={side} select={set} />
-      {rows?.length ? (
-        rows.map((g) => (
-          <label
-            key={g.type}
-            className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between"
-          >
-            <span className="sm:max-w-[40%]">{gestures[g.type]}</span>
-            <Select
-              compact
-              value={g.action}
-              onChange={(e) => d.change({ gesture: { ...g, action: Number(e.target.value) } })}
-            >
-              {[...new Set([...slots[g.type], g.action])].map((a) => (
-                <option key={a} value={a}>
-                  {actions[a] ?? "Autre action"}
-                </option>
-              ))}
-            </Select>
-          </label>
-        ))
-      ) : (
-        <p>Aucun geste configurable reçu pour ce profil.</p>
-      )}
-      <p className="text-sm text-soft">
-        {d.status === "demo"
-          ? "Ces changements sont simulés."
-          : "Les changements sont envoyés directement à l’appareil sélectionné."}
-      </p>
     </>
   )
 }

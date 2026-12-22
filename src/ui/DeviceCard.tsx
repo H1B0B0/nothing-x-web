@@ -5,15 +5,7 @@ import type { Device } from "../device/useDevice"
 import { Gauge } from "./Graphics"
 import { Matrix } from "./Matrix"
 
-export function DeviceCard({
-  device: d,
-  black,
-  open,
-}: {
-  device: Device
-  black: boolean
-  open: () => void
-}) {
+export function DeviceCard({ device: d, open }: { device: Device; open: () => void }) {
   const { model, state, status } = d
   const live = status === "live"
   const name = devices[model]
@@ -42,6 +34,7 @@ export function DeviceCard({
           <p className="mt-2 flex items-center gap-2 text-sm text-black/65" role="status">
             <span className={"size-2 rounded-full " + (live ? "bg-green-700" : "bg-accent")} />
             {live ? "Connecté" : "Mode démo"}
+            {live && d.product && " · " + d.product.color}
           </p>
         </div>
         <button
@@ -54,15 +47,12 @@ export function DeviceCard({
         </button>
       </div>
       <img
-        src={photo(model, black)}
-        alt={model === "B173" ? "Ear (3) " + (black ? "noirs" : "blancs") + " dans leur boîtier" : name}
-        className={
-          "mx-auto my-6 h-[235px] max-w-full object-contain sm:h-[310px] " +
-          (["B164", "B163"].includes(model) ? "mix-blend-multiply" : "drop-shadow-[0_20px_16px_#0003]")
-        }
+        src={d.product?.image ?? photo(model)}
+        alt={d.product ? name + " · " + d.product.color : name}
+        className="mx-auto my-6 h-[235px] max-w-full object-contain drop-shadow-[0_20px_16px_#0003] sm:h-[310px]"
       />
       <div className="flex justify-around border-t border-black/10 pt-5">
-        {(d.profile.stereo ? [6] : [2, 3, 4]).map((id) => (
+        {d.profile.batteryIds.map((id) => (
           <Gauge key={id} id={id} cell={state.battery?.[id]} />
         ))}
       </div>

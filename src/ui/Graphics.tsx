@@ -1,5 +1,6 @@
 import { memo } from "react"
 import { Zap } from "lucide-react"
+import { batteryLabels } from "../device/models"
 import type { Battery } from "../device/settings"
 
 export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
@@ -41,9 +42,7 @@ export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
         </g>
       </svg>
       <div className="flex flex-col text-center sm:text-left">
-        <span className="text-[13px] text-black/60">
-          {{ 2: "Gauche", 3: "Droite", 4: "Boîtier", 6: "Batterie" }[id]}
-        </span>
+        <span className="text-[13px] text-black/60">{batteryLabels[id]}</span>
         <b className="flex items-center justify-center gap-1 text-[21px] font-medium tracking-tight sm:justify-start">
           {cell ? cell.percent + "%" : "—"}
           {cell?.charging && <Zap size={14} fill="currentColor" aria-label="En charge" />}

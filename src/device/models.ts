@@ -10,9 +10,9 @@ export const devices = {
   B168: "CMF Buds",
   B163: "CMF Buds Pro",
   B172: "CMF Buds Pro 2",
-  B195: "CMF Buds Pro 2 (B195)",
+  B195: "CMF Buds Pro 2",
   B179: "CMF Buds 2",
-  B197: "CMF Buds 2 (B197)",
+  B197: "CMF Buds 2",
   B184: "CMF Buds 2 Plus",
   B185: "CMF Buds 2a",
   B189: "CMF Clip Pro",
@@ -23,6 +23,20 @@ export const devices = {
   B192: "Headphone (1) Pro",
 }
 export type Model = keyof typeof devices
+// Revisions with the same commercial name share one card. Keep their exact
+// codes for Fast Pair and direct model searches.
+const modelIds = Object.keys(devices) as Model[]
+export const catalogue = Array.from(new Set(Object.values(devices)), (name) => ({
+  name,
+  models: modelIds.filter((id) => devices[id] === name),
+}))
+
+export const batteryLabels: Record<number, string> = {
+  2: "Gauche",
+  3: "Droite",
+  4: "Boîtier",
+  6: "Batterie",
+}
 export const strengths: Record<number, string> = { 3: "Faible", 2: "Moyen", 1: "Élevé", 4: "Adaptatif" }
 export const actions: Record<number, string> = {
   1: "Aucune action",
@@ -92,10 +106,10 @@ export function profile(model: Model) {
   const modes = ["B172", "B195", "B168", "B179", "B197", "B184", "B185", "B175", "B189"].includes(model)
   const stereo = ["B164", "B175", "B170", "B186", "B192"].includes(model)
   return {
-    stereo,
+    batteryIds: stereo ? [6] : [2, 3, 4],
     dual: !["B181", "B157", "B163"].includes(model),
     caseSlots: caseSlots(model),
-    talk: model === "B173",
+    superMic: model === "B173",
     slots: slots(model),
     inEar: !["B164", "B174", "B185", "B175", "B189", "B186"].includes(model),
     anc: !["B174", "B189", "B157"].includes(model),
