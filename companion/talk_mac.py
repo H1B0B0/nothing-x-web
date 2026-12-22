@@ -65,13 +65,13 @@ class Mac:
         n = U32()
         if self.size(device, address, 0, None, c.byref(n)) or not 0 < n.value <= 65536:
             return None
-        kind = {"lnam": Ptr, "volm": c.c_float}.get(key, U32)
+        kind = {"lnam": Ptr, "uid ": Ptr, "volm": c.c_float}.get(key, U32)
         buf = (kind * (n.value // c.sizeof(kind)))()
         if c.sizeof(buf) != n.value or self.read(device, address, 0, None, c.byref(n), buf):
             return None
         if key in ("dev#", "stm#"):
             return buf[:n.value // 4]
-        if key == "lnam" and buf[0]:
+        if key in ("lnam", "uid ") and buf[0]:
             try:
                 return self.text(buf[0])
             finally:

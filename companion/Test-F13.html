@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+  />
+  <title>Ear (3) · Test F13</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      background: #0b0b0c;
+      color: #fafafa;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(480px, 92vw);
+      text-align: center;
+      padding: 24px 0;
+    }
+    header,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header {
+      font: 14px monospace;
+      letter-spacing: 1.6px;
+    }
+    small,
+    p,
+    footer {
+      color: #bbbcc2;
+    }
+    section {
+      margin: 22px 0 16px;
+      padding: 24px;
+      background: #1b1b1d;
+      border-radius: 32px;
+    }
+    .key {
+      display: grid;
+      place-items: center;
+      margin: auto;
+      width: min(200px, 55vw);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #fafafa;
+      color: #151516;
+      font: 600 68px monospace;
+      letter-spacing: -0.07em;
+      padding-right: 6px;
+      outline: 1px dashed #888;
+      outline-offset: 9px;
+    }
+    section > div:first-child {
+      background-image: radial-gradient(#ffffff24 1px, transparent 1px);
+      background-size: 9px 9px;
+      padding: 28px 0;
+      border-radius: 20px;
+    }
+    [data-held] .key {
+      background: #ff4031;
+      color: white;
+    }
+    h1 {
+      font-size: 23px;
+      margin: 18px 0 8px;
+      letter-spacing: -0.7px;
+    }
+    p {
+      margin: 0 auto 22px;
+      max-width: 340px;
+      font-size: 15px;
+    }
+    .row {
+      border-top: 1px solid #ffffff20;
+      padding: 12px 0;
+      gap: 8px;
+    }
+    .row:last-child {
+      padding-bottom: 0;
+    }
+    b {
+      font: 20px monospace;
+    }
+    footer {
+      font-size: 13px;
+      text-align: left;
+      gap: 10px;
+    }
+    button {
+      color: white;
+      background: #2b2b2e;
+      border: 0;
+      border-radius: 40px;
+      padding: 12px 16px;
+      cursor: pointer;
+      font: inherit;
+      white-space: nowrap;
+    }
+    button:focus-visible {
+      outline: 2px solid #ff4031;
+    }
+  </style>
+  <main>
+    <header><span>EAR (3)</span><small>TEST LOCAL · V3</small></header>
+    <section>
+      <div><div class="key">F13</div></div>
+      <h1 aria-live="polite" id="status">En attente de F13</h1>
+      <p>
+        Garde cette page au premier plan. Après la calibration du mode micro, maintiens TALK 3 secondes
+        en silence, puis relâche.
+      </p>
+      <div class="row">Appuis sur F13 <b id="down">0</b></div>
+      <div class="row">Relâchements de F13 <b id="up">0</b></div>
+      <div class="row">Durée du maintien <b id="duration">—</b></div>
+    </section>
+    <footer>
+      Seule F13 est testée. Aucune donnée envoyée.<button id="reset">Réinitialiser</button>
+    </footer>
+  </main>
+  <script>
+    const statusText = document.getElementById("status")
+    const down = document.getElementById("down")
+    const up = document.getElementById("up")
+    const duration = document.getElementById("duration")
+    let start = null,
+      interrupted = false
+    function elapsed() {
+      if (start === null) return
+      duration.textContent = Math.max(0, Math.round(performance.now() - start)) + " ms"
+      requestAnimationFrame(elapsed)
+    }
+    function finish() {
+      start = null
+      document.body.removeAttribute("data-held")
+    }
+    function idle() {
+      statusText.textContent = interrupted
+        ? "Test interrompu · réinitialise"
+        : Number(up.textContent)
+          ? "F13 reçue et relâchée"
+          : "En attente de F13"
+    }
+    function isF13(e) {
+      return e.code === "F13" || e.key === "F13"
+    }
+    window.addEventListener("keydown", (e) => {
+      if (!isF13(e) || e.repeat || start !== null) return
+      e.preventDefault()
+      start = e.timeStamp
+      elapsed()
+      down.textContent = Number(down.textContent) + 1
+      document.body.setAttribute("data-held", "")
+      statusText.textContent = "F13 enfoncée"
+    })
+    window.addEventListener("keyup", (e) => {
+      if (!isF13(e) || start === null) return
+      e.preventDefault()
+      up.textContent = Number(up.textContent) + 1
+      duration.textContent = Math.round(e.timeStamp - start) + " ms"
+      finish()
+      idle()
+    })
+    window.addEventListener("blur", () => {
+      if (start !== null) interrupted = true
+      finish()
+      statusText.textContent = "Clique ici pour reprendre"
+    })
+    window.addEventListener("focus", idle)
+    document.getElementById("reset").addEventListener("click", () => {
+      finish()
+      interrupted = false
+      down.textContent = up.textContent = "0"
+      duration.textContent = "—"
+      idle()
+    })
+    if (!document.hasFocus()) statusText.textContent = "Clique ici pour commencer"
+  </script>
+</html>

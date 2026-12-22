@@ -107,6 +107,10 @@ Le panneau Réglages propose aussi la faible latence, la détection intra-auricu
 
 Le voyant indique l’état de l’appui. Il ne confirme pas que votre correspondant vous entend. Faites un essai hors réunion. En démo, la barre d’espace permet également de simuler le bouton quand le focus est sur le fond du tableau de bord.
 
+### Maintien expérimental sur Mac
+
+Avec les Ear (3) en mode talkie-walkie, `python3 companion/talk_direct.py --mode micro` teste si la coupure du micro permet d’estimer la durée des appuis. Le son reste en mémoire sur le Mac. L’ajout de `--touche F13` active la touche globale après calibration. Consultez le [guide de test et ses limites](companion/TALK-macOS.md) avant de l’utiliser en appel.
+
 ### Diagnostic local de TALK
 
 Depuis la PWA ou [le serveur Vite local](http://localhost:5173/#talk), ouvrez **Push-to-talk** et lancez **Détecter les appuis**. Le relais clavier est inutile pour ce test. Gardez la page au premier plan. La détection s’arrête après quatre signaux candidats ou douze secondes.

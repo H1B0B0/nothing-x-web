@@ -1,14 +1,15 @@
-"""Experimental, one-shot macOS shortcut for an Ear (3) assistant request."""
+"""Raccourcis macOS expérimentaux pour les Ear (3)."""
 import argparse
 import os
 import platform
 import plistlib
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import time
-from threading import Thread, Timer
+from threading import RLock, Thread, Timer
 
 from talk_packetlogger import records, short_message
 
@@ -104,7 +105,56 @@ def tap(key, code):
         key(code, False)
 
 
-def watch(lines, press=None, on_ready=None):
+class KeyOutput:
+    """A second activation can end a hold even if no assistant-off ever arrives."""
+
+    def __init__(self, key, code, name, mode="impulsion", limit=10):
+        self.key = key
+        self.code = code
+        self.name = name
+        self.mode = mode
+        self.limit = limit
+        self.lock = RLock()
+        self.timer = None
+
+    def press(self):
+        if self.mode == "impulsion":
+            tap(self.key, self.code)
+            return
+        with self.lock:
+            if self.timer is not None:
+                if self.mode == "bascule":
+                    self.release("second appui")
+                return
+
+            def expire():
+                with self.lock:
+                    if self.timer is timer:
+                        self.release("limite de sécurité")
+
+            timer = Timer(self.limit, expire)
+            timer.daemon = True
+            self.timer = timer
+            try:
+                self.key(self.code, True)
+                timer.start()
+            except BaseException:
+                self.release("interruption")
+                raise
+            hint = "micro ouvert" if self.mode == "micro" else "nouvel appui pour relâcher"
+            print(f"{self.name} maintenue · {hint}", flush=True)
+
+    def release(self, reason="arrêt du flux"):
+        with self.lock:
+            if self.timer is None:
+                return
+            self.timer.cancel()
+            self.key(self.code, False)
+            self.timer = None
+            print(f"{self.name} relâchée · {reason}", flush=True)
+
+
+def watch(lines, press=None, on_ready=None, release=None):
     session = EarSession()
     last = -float("inf")
     count = 0
@@ -127,6 +177,8 @@ def watch(lines, press=None, on_ready=None):
                     on_ready()
                 print("Ear (3) identifiés. Maintenez TALK une seconde hors appel.", flush=True)
         if action == "off":
+            if release:
+                release("assistant désactivé")
             print("Demande de désactivation de l’assistant reçue.", flush=True)
         if action != "on":
             continue
@@ -211,10 +263,10 @@ def versions():
                 version = value
     except (OSError, ValueError, plistlib.InvalidFileException):
         pass
-    print(f"TALK Mac v2 · macOS {platform.mac_ver()[0]} · PacketLogger {version}")
+    print(f"TALK Mac v3 · macOS {platform.mac_ver()[0]} · PacketLogger {version}")
 
 
-def capture(press, admin=False):
+def capture(output, admin=False):
     if not LOGGER.is_file():
         sys.exit("Copiez PacketLogger.app depuis Hardware dans /Applications puis réessayez.")
     if subprocess.run(["/usr/bin/codesign", "--verify", "-R=anchor apple", str(LOGGER)],
@@ -242,7 +294,12 @@ def capture(press, admin=False):
         timer = Timer(20, hint)
         timer.start()
         try:
-            watch(diagnostics.lines(process.stdout), press, ready)
+            try:
+                watch(diagnostics.lines(process.stdout), output.press if output else None,
+                      ready, output.release if output else None)
+            finally:
+                if output:
+                    output.release()
             # Do not overwrite an exit code by terminating at the first EOF.
             try:
                 process.wait(timeout=1)
@@ -262,11 +319,12 @@ def capture(press, admin=False):
     return process.returncode, diagnostics
 
 
-def live(key_name, admin=False):
+def live(key_name, admin=False, mode="impulsion", limit=10):
     if sys.platform != "darwin" or os.geteuid() == 0:
         sys.exit("Utilisez le Terminal sur Mac avec un compte standard, sans sudo devant Python.")
-    versions()
-    press = None
+    if mode != "micro":
+        versions()
+    output = None
     if key_name:
         from bridge import native_keys
         bindings, key, _ = native_keys()
@@ -274,21 +332,27 @@ def live(key_name, admin=False):
         if len(code) != 1:
             sys.exit("Touche non prise en charge.")
 
-        def press():
-            tap(key, code[0])
-
-        print(f"Une impulsion {key_name} par demande d’assistant, quelle que soit la fenêtre active.")
+        output = KeyOutput(key, code[0], key_name, mode, limit)
+    if mode == "micro":
+        from talk_micro import run
+        return run(output, limit)
+    if key_name:
+        if mode == "bascule":
+            print(f"Bascule globale {key_name} · premier appui pour maintenir, second pour relâcher.")
+            print(f"Lever le doigt ne libère pas la touche. Limite de sécurité de {limit} s.")
+        else:
+            print(f"Une impulsion {key_name} par demande d’assistant, quelle que soit la fenêtre active.")
     else:
         print("Test visuel uniquement. Aucune touche envoyée.")
     print("Reconnectez les Ear (3) après le démarrage du flux. Ctrl+C pour arrêter.", flush=True)
-    status, diagnostics = capture(press, admin)
+    status, diagnostics = capture(output, admin)
     if not admin and diagnostics.can_retry(status):
         print("La capture en direct peut nécessiter les droits administrateur.")
         print("Seul PacketLogger signé par Apple sera lancé via sudo. Python reste en mode utilisateur.")
         if sys.stdin.isatty():
             answer = input("Réessayer ainsi pour ce test ? [o/N] ").strip().lower()
             if answer in ("o", "oui"):
-                status, _ = capture(press, admin=True)
+                status, _ = capture(output, admin=True)
     if status > 0:
         sys.exit(status)
 
@@ -297,10 +361,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--lecture", type=Path, help="Fichier .pklg hors ligne, aucune touche envoyée")
-    mode.add_argument("--touche", choices=KEYS, help="Impulsion clavier globale de 80 ms en direct")
+    mode.add_argument("--touche", choices=KEYS, help="Touche globale à envoyer en direct")
+    parser.add_argument("--mode", choices=("impulsion", "bascule", "micro"), default="impulsion",
+                        help="Impulsion de 80 ms, bascule ou suivi expérimental du micro")
+    parser.add_argument("--limite", type=int, default=None, metavar="SECONDES",
+                        help="Durée maximale en bascule ou micro, de 1 à 30 s (10 par défaut)")
     parser.add_argument("--capture-admin", action="store_true",
                         help="Autoriser sudo uniquement pour la capture Apple signée")
     args = parser.parse_args()
+    if args.mode == "micro" and (args.capture_admin or args.lecture):
+        parser.error("Le mode micro fonctionne sans PacketLogger, sans capture et sans sudo.")
+    if args.mode == "bascule" and not args.touche:
+        parser.error("Le mode bascule nécessite --touche.")
+    if args.limite is not None and (args.mode == "impulsion" or not 1 <= args.limite <= 30):
+        parser.error("--limite nécessite le mode bascule ou micro et une durée de 1 à 30 secondes.")
     if args.lecture and args.capture_admin:
         parser.error("La lecture hors ligne ne nécessite aucune autorisation de capture.")
     try:
@@ -313,9 +387,17 @@ def main():
             if not events:
                 print("Aucune commande reconnue. Incluez la reconnexion Bluetooth dans la capture.")
         else:
-            live(args.touche, args.capture_admin)
+            def stop(_signal, _frame):
+                raise KeyboardInterrupt
+
+            if sys.platform == "darwin":
+                signal.signal(signal.SIGTERM, stop)
+                signal.signal(signal.SIGHUP, stop)
+            live(args.touche, args.capture_admin, args.mode, args.limite or 10)
     except (EOFError, KeyboardInterrupt):
         print("Test arrêté.")
+    except RuntimeError as error:
+        sys.exit(f"Test arrêté · {error}")
     except (OSError, ValueError) as error:
         sys.exit(f"Diagnostic impossible ({type(error).__name__}). Vérifiez le fichier et PacketLogger.")
 

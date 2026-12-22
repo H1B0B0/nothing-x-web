@@ -149,3 +149,67 @@ class CaptureTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             direct.live(None, True)
         capture.assert_not_called()
+
+
+class HoldTest(unittest.TestCase):
+    def setUp(self):
+        self.events = []
+        self.output = direct.KeyOutput(
+            lambda code, pressed: self.events.append((code, pressed)), 105, "F13", mode="bascule")
+        self.addCleanup(self.output.release)
+        self.quiet = redirect_stdout(io.StringIO())
+        self.quiet.__enter__()
+        self.addCleanup(self.quiet.__exit__, None, None, None)
+
+    def test_second_request_releases_once(self):
+        packets = [NAME, NEGOTIATE, ON, ON, ON]
+        with patch("talk_direct.time.monotonic", side_effect=[1.0, 1.1, 4.0]):
+            direct.watch(map(line, packets), self.output.press, release=self.output.release)
+        self.assertEqual(self.events, [(105, True), (105, False)])
+        self.assertIsNone(self.output.timer)
+
+    def test_assistant_off_releases_immediately(self):
+        direct.watch(map(line, [NEGOTIATE, NAME, ON, OFF, OFF]),
+                     self.output.press, release=self.output.release)
+        self.assertEqual(self.events, [(105, True), (105, False)])
+
+    def test_expiry_and_stale_timer(self):
+        self.output.press()
+        first = self.output.timer
+        self.assertEqual(first.interval, 10)
+        self.output.press()
+        self.output.press()
+        first.function()
+        self.assertEqual(self.events[-1], (105, True))
+        self.output.timer.function()
+        self.assertEqual(self.events, [(105, True), (105, False)] * 2)
+
+    def test_timeout_without_incoming_data(self):
+        self.output.limit = 0.25
+        self.output.press()
+        timer = self.output.timer
+        self.assertEqual(self.events, [(105, True)])
+        timer.join(2)
+        self.assertEqual(self.events, [(105, True), (105, False)])
+
+    @patch("talk_direct.subprocess.Popen")
+    @patch("talk_direct.subprocess.run")
+    @patch("talk_direct.Path.is_file", return_value=True)
+    def test_stop_and_interruption_release(self, _exists, verify, start):
+        verify.return_value.returncode = 0
+        process = start.return_value.__enter__.return_value
+        process.returncode = 0
+
+        def interrupted():
+            yield from map(line, [NAME, NEGOTIATE, ON])
+            raise KeyboardInterrupt
+
+        process.stdout = interrupted()
+        process.stderr = io.BytesIO()
+        with self.assertRaises(KeyboardInterrupt):
+            direct.capture(self.output)
+        self.assertEqual(self.events, [(105, True), (105, False)])
+        process.stdout = map(line, [NAME, NEGOTIATE, ON, ON])
+        process.stderr = io.BytesIO()
+        direct.capture(self.output)
+        self.assertEqual(self.events, [(105, True), (105, False)] * 2)

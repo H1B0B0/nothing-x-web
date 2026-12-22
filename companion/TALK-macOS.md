@@ -2,6 +2,31 @@
 
 Ce diagnostic expérimental vérifie si macOS signale les appuis que la PWA ne reçoit pas sur le port série Bluetooth. Il fonctionne indépendamment du relais clavier. Il nécessite Python 3, sans paquet supplémentaire.
 
+## Estimer le maintien avec le micro
+
+Cette option expérimentale utilise la coupure du micro en mode talkie-walkie. Elle peut fonctionner même si le Bluetooth ne signale aucun relâchement au Mac. Le programme ouvre uniquement l’entrée Bluetooth Ear (3) après confirmation. Il calcule un niveau toutes les 20 ms en mémoire, sans sauvegarder ni transmettre de son. Ce mode fonctionne sans PacketLogger, sans profil de diagnostic et sans droits administrateur.
+
+1. Sélectionnez les **Ear (3)** dans **Réglages Système → Son → Entrée**. Activez **Super Mic** et **Talkie-walkie**. Faites le premier essai hors d’un salon vocal. Une autre application en appel peut transmettre votre voix.
+2. Depuis le dépôt, exécutez la commande suivante pour un test visuel. Avec l’archive autonome, remplacez `companion/talk_direct.py` par `~/Downloads/TALK-Mac-v3.pyz`.
+
+```sh
+python3 companion/talk_direct.py --mode micro
+```
+
+3. Appuyez sur Entrée et autorisez le micro dans macOS si demandé. Suivez les cinq consignes **en silence**. Le test exige deux maintiens distincts et trois coupures proches du silence numérique. Une calibration refusée bloque tout envoi de touche. Pour diagnostiquer un échec, partagez uniquement les niveaux min–max et le message du test.
+4. Si la calibration passe, maintenez TALK trois secondes sans parler, puis relâchez. Vérifiez que le Terminal affiche un unique maintien proche de 3 000 ms et reste inactif une fois le bouton relâché. Faites aussi un essai en parlant, avec des pauses.
+5. Arrêtez avec **Ctrl+C**. Pour envoyer F13 à la place du simple affichage, relancez avec la commande ci-dessous. L’autorisation **Accessibilité** du Terminal est nécessaire. F13 est globale dès que la calibration réussit. Vérifiez d’abord le résultat dans [le testeur local](Test-F13.html) au premier plan.
+
+```sh
+python3 companion/talk_direct.py --mode micro --touche F13
+```
+
+L’estimation exige environ 60 ms de signal pour enfoncer la touche et 80 ms de coupure pour la libérer, auxquels s’ajoute la latence Bluetooth. Un traitement audio, un changement de mode ou un bruit résiduel peuvent causer un faux appui ou un relâchement anticipé. La touche est libérée si le flux s’interrompt, si l’entrée change ou après 10 secondes de maintien continu. La limite arrête le test et se règle avec `--limite` entre 1 et 30 secondes. Ne comptez pas sur ce détecteur pour assurer la confidentialité d’une conversation.
+
+Pour générer l’archive autonome depuis la racine du dépôt, lancez `python3 companion/build_mac.py`. Elle ne contient aucune capture.
+
+## Diagnostic HID et propriétés audio
+
 1. Connectez les Ear (3) au Mac. Dans **Réglages Système → Son → Entrée**, sélectionnez les Ear (3). Si vous avez renommé les écouteurs, conservez « Ear (3) » dans le nom.
 2. Activez le Super Mic et le mode talkie-walkie. Démarrez un appel de test avec les Ear (3) comme micro et gardez le Terminal visible. Le bouton peut transmettre votre voix pendant les appuis.
 3. Depuis la racine du dépôt, lancez la commande suivante.
@@ -54,7 +79,7 @@ Le script utilise uniquement Python 3 et ne communique pas sur le réseau. Il re
 
 Dans les tests sur Ear (3), plusieurs appuis hors appel ont coïncidé avec la commande mains libres `AT+BVRA=1`. Elle demande l’activation de l’assistant vocal. Le Mac répond `OK`. Cette réponse ne correspond pas à un relâchement. Aucun signal répétable de relâchement n’a été identifié. En appel, aucun couple appui et relâchement exploitable n’a été observé.
 
-Le prototype [talk_direct.py](talk_direct.py) propose une impulsion unique, utilisable par exemple pour un raccourci de bascule. Il ne maintient pas la touche pendant l’appui. Il ne désactive pas Siri. Un autre geste des Ear (3) qui appelle l’assistant pourrait déclencher la même action.
+Le mode PacketLogger de [talk_direct.py](talk_direct.py) propose une impulsion ou une bascule entre deux activations. Lever le doigt ne libère pas la touche dans ce mode. Il ne désactive pas Siri. Un autre geste des Ear (3) qui appelle l’assistant pourrait déclencher la même action.
 
 ### Test sur Mac
 
@@ -74,7 +99,15 @@ Si le compteur fonctionne, choisissez une touche libre parmi F8, F9, F13, F14 et
 python3 companion/talk_direct.py --touche F13
 ```
 
-Le prototype envoie une pression de 80 ms par activation, avec un délai minimal de 600 ms entre deux pressions. Le programme utilise le flux local de diagnostic de PacketLogger (`convert -s -f nhdr`). Ce flux peut contenir des données d’autres périphériques. Le programme ne l’enregistre pas et ne le transmet pas. La disponibilité du flux dépend de la version et des autorisations de macOS. Si le flux est refusé, ne lancez pas Python avec sudo. Ce mode reste à valider sur matériel.
+Par défaut, chaque activation déclenche une pression de 80 ms. Les activations espacées de moins de 600 ms sont filtrées. Pour maintenir F13 entre deux demandes d’assistant, utilisez cette variante.
+
+```sh
+python3 companion/talk_direct.py --mode bascule --touche F13
+```
+
+La première activation enfonce F13. La deuxième la libère. Une désactivation de l’assistant, un arrêt du flux ou **Ctrl+C** libèrent aussi la touche. La limite automatique est de 10 secondes, réglable de 1 à 30 secondes avec `--limite`.
+
+Le programme utilise le flux local de diagnostic de PacketLogger (`convert -s -f nhdr`). Ce flux peut contenir des données d’autres périphériques. Le programme ne l’enregistre pas et ne le transmet pas. La disponibilité du flux dépend de la version et des autorisations de macOS. Si le flux est refusé, ne lancez pas Python avec sudo. Ce mode reste à valider sur matériel.
 
 ### Diagnostiquer un arrêt de PacketLogger
 
