@@ -67,3 +67,85 @@ class DirectTest(unittest.TestCase):
         summary = run(rows)
         self.assertIn("AT+BVRA=1", summary)
         self.assertIn("AT+BVRA=0", summary)
+
+
+class CaptureTest(unittest.TestCase):
+    def test_error_categories_and_redaction(self):
+        for raw, category in [
+            (b"packetlogger must run as root", "ADMIN"),
+            (b"Operation not permitted", "ACCES"),
+            (b"Bluetooth Profile Required", "PROFIL"),
+            (b"unknown option -f", "OPTIONS"),
+            (b"Device busy", "OCCUPE"),
+            (b"Disconnected from OS X Device", "SOURCE"),
+            (b"Unexpected error", "INCONNU"),
+        ]:
+            with self.subTest(category=category), redirect_stdout(io.StringIO()) as output:
+                details = direct.Diagnostics()
+                details.errors([raw + b" private text 11:22:33:44:55:66"])
+                details.explain(1)
+                self.assertIn(f"[{category}]", output.getvalue())
+                self.assertNotIn("private", output.getvalue())
+                self.assertNotIn("11:22", output.getvalue())
+                self.assertEqual(details.can_retry(1), category in ("ADMIN", "ACCES", "INCONNU"))
+
+    def test_traffic_prevents_privilege_retry(self):
+        details = direct.Diagnostics()
+        with redirect_stdout(io.StringIO()):
+            list(details.lines([line(NAME)]))
+        self.assertFalse(details.can_retry(1))
+
+    @patch("talk_direct.subprocess.Popen")
+    @patch("talk_direct.subprocess.run")
+    @patch("talk_direct.Path.is_file", return_value=True)
+    def test_bad_signature_stops_capture(self, _exists, verify, start):
+        verify.return_value.returncode = 1
+        with self.assertRaises(SystemExit):
+            direct.capture(None, admin=True)
+        start.assert_not_called()
+
+    @patch("talk_direct.subprocess.Popen")
+    @patch("talk_direct.subprocess.run")
+    @patch("talk_direct.Path.is_file", return_value=True)
+    def test_capture_commands_and_error_streams(self, _exists, verify, start):
+        verify.return_value.returncode = 0
+        process = start.return_value.__enter__.return_value
+        process.returncode = 1
+        for admin in (False, True):
+            process.stdout = io.BytesIO()
+            process.stderr = io.BytesIO(b"requires root\n")
+            with redirect_stdout(io.StringIO()):
+                code, details = direct.capture(None, admin)
+            self.assertEqual(code, 1)
+            self.assertEqual(details.reasons, {"ADMIN"})
+            expected = [str(direct.LOGGER), "convert", "-s", "-f", "nhdr"]
+            if admin:
+                expected = ["/usr/bin/sudo", "-k", "--", *expected]
+            self.assertEqual(start.call_args.args[0], expected)
+        self.assertEqual(verify.call_count, 2)
+
+    @patch("talk_direct.versions")
+    @patch("talk_direct.sys.platform", "darwin")
+    @patch("talk_direct.os.geteuid", return_value=501)
+    @patch("talk_direct.sys.stdin.isatty", return_value=True)
+    @patch("talk_direct.capture")
+    def test_retry_requires_explicit_consent(self, capture, _tty, _uid, _version):
+        for answer in ("", "non", "o"):
+            capture.reset_mock()
+            capture.side_effect = [(1, direct.Diagnostics()), (0, direct.Diagnostics())]
+            with redirect_stdout(io.StringIO()), patch("builtins.input", return_value=answer):
+                if answer == "o":
+                    direct.live(None)
+                    capture.assert_called_with(None, admin=True)
+                else:
+                    with self.assertRaises(SystemExit):
+                        direct.live(None)
+                    capture.assert_called_once_with(None, False)
+
+    @patch("talk_direct.sys.platform", "darwin")
+    @patch("talk_direct.os.geteuid", return_value=0)
+    @patch("talk_direct.capture")
+    def test_no_privileged_python(self, capture, _uid):
+        with self.assertRaises(SystemExit):
+            direct.live(None, True)
+        capture.assert_not_called()

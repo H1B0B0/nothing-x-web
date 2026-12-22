@@ -58,11 +58,13 @@ Le prototype [talk_direct.py](talk_direct.py) propose une impulsion unique, util
 
 ### Test sur Mac
 
-Copiez l’application Apple **PacketLogger.app** dans **Applications** et fermez sa fenêtre. Conservez le profil Bluetooth pendant le test. Sous macOS, dans le dossier du dépôt, lancez le compteur visuel sans émission de touche.
+Copiez l’application Apple **PacketLogger.app** dans **Applications** puis quittez-la avec **Cmd+Q**. Conservez le profil Bluetooth pendant le test. Sous macOS, dans le dossier du dépôt, lancez le compteur visuel sans émission de touche.
 
 ```sh
 python3 companion/talk_direct.py
 ```
+
+En cas d’arrêt immédiat, consultez le diagnostic entre crochets. Le code de sortie 1 seul ne précise pas la cause. Si une autorisation est proposée, consultez la section ci-dessous avant de répondre.
 
 Reconnectez les Ear (3) après le lancement. Le prototype recherche le nom du modèle et la négociation du profil mains libres sur la même liaison. Attendez la confirmation dans le Terminal puis maintenez TALK une seconde hors appel. Vérifiez qu’une nouvelle demande apparaît à chaque essai. Arrêtez le test avec **Ctrl+C**.
 
@@ -73,6 +75,20 @@ python3 companion/talk_direct.py --touche F13
 ```
 
 Le prototype envoie une pression de 80 ms par activation, avec un délai minimal de 600 ms entre deux pressions. Le programme utilise le flux local de diagnostic de PacketLogger (`convert -s -f nhdr`). Ce flux peut contenir des données d’autres périphériques. Le programme ne l’enregistre pas et ne le transmet pas. La disponibilité du flux dépend de la version et des autorisations de macOS. Si le flux est refusé, ne lancez pas Python avec sudo. Ce mode reste à valider sur matériel.
+
+### Diagnostiquer un arrêt de PacketLogger
+
+Le compteur classe les messages de démarrage et affiche la version de macOS et de PacketLogger. Il ne recopie ni les paquets ni les messages bruts. Partagez seulement les lignes de diagnostic de TALK Mac.
+
+- **[PROFIL]** ou **[SOURCE]** — vérifiez que le profil de journalisation Bluetooth pour macOS est installé et actif.
+- **[OCCUPE]** — quittez PacketLogger avec Cmd+Q et arrêtez les autres captures.
+- **[OPTIONS]** — vérifiez la version des outils additionnels pour Xcode et la compatibilité avec `convert -s -f nhdr`.
+- **[ADMIN]**, **[ACCES]** ou **[INCONNU]** — le dernier cas signifie que le motif reste indéterminé. Si la capture échoue avant de recevoir du trafic, un second essai peut être proposé. Entrée refuse par défaut.
+- **[IDENTIFICATION]** — le flux est ouvert. Déconnectez puis reconnectez les Ear (3) pendant le test pour inclure la négociation du profil mains libres.
+
+Si vous répondez **o**, le programme vérifie à nouveau la signature Apple et lance uniquement le binaire PacketLogger avec `sudo -k` pour ce test. L’autorisation concerne la capture Bluetooth du Mac, qui peut inclure d’autres appareils. macOS peut demander le mot de passe dans le Terminal. Python ne le lit pas et ne doit jamais être lancé avec sudo. La touche reste désactivée sans `--touche`. Arrêtez la capture avec **Ctrl+C**.
+
+Si vous avez déjà confirmé que votre version nécessite les droits administrateur, l’option explicite `--capture-admin` permet de demander cette autorisation dès le premier essai. Elle est incompatible avec `--lecture`.
 
 ### Relire une capture existante
 

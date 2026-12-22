@@ -1,12 +1,14 @@
 """Experimental, one-shot macOS shortcut for an Ear (3) assistant request."""
 import argparse
 import os
+import platform
+import plistlib
 from pathlib import Path
 import re
 import subprocess
 import sys
 import time
-from threading import Timer
+from threading import Thread, Timer
 
 from talk_packetlogger import records, short_message
 
@@ -139,36 +141,113 @@ def watch(lines, press=None, on_ready=None):
     return count
 
 
-def live(key_name):
-    if sys.platform != "darwin" or os.geteuid() == 0:
-        sys.exit("Utilisez le Terminal sur Mac avec un compte standard, sans sudo.")
+# Only translate recognized status messages. Neither stream is ever echoed:
+# PacketLogger can include device names, Bluetooth addresses or raw packets.
+DIAGNOSTICS = {
+    "PROFIL": (rb"bluetooth profile required|(?:logging|diagnostic|bluetooth) profile|profile (?:is )?(?:required|missing|not installed)",
+               "Vérifiez le profil Bluetooth pour macOS dans Réglages Système."),
+    "OPTIONS": (rb"usage:|(?:invalid|unknown|unrecognized|illegal|unsupported) (?:argument|command|format|option|flag|subcommand)",
+                "La commande convert -s -f nhdr est peut-être incompatible avec cette version."),
+    "OCCUPE": (rb"already (?:running|in use|connected|capturing)|device busy|resource busy",
+               "Quittez PacketLogger avec Cmd+Q puis relancez le test."),
+    "ADMIN": (rb"\broot\b|\bsudo\b|(?:admin(?:istrator|istrative)?|elevated|superuser) (?:rights|privileges)|insufficient privileges|must be (?:an )?admin",
+              "L’outil de capture signale un problème de droits administrateur."),
+    "ACCES": (rb"not (?:permitted|authorized|allowed)|permission denied|access denied|insufficient permissions",
+              "Accès à la capture refusé. Vérifiez les autorisations de PacketLogger."),
+    "SOURCE": (rb"disconnected from os x device|unable to connect|failed to connect|no controller",
+               "La source Bluetooth du Mac est indisponible. Vérifiez le profil et la capture Mac."),
+}
+
+
+class Diagnostics:
+    def __init__(self):
+        self.reasons = set()
+        self.traffic = False
+        self.ready = False
+
+    def inspect(self, line):
+        for name, (pattern, _) in DIAGNOSTICS.items():
+            if re.search(pattern, line, re.I):
+                self.reasons.add(name)
+
+    def errors(self, stream):
+        for line in stream:
+            self.inspect(line)
+
+    def lines(self, stream):
+        for line in stream:
+            if re.search(rb"\b(?:RECV|SEND)\b", line):
+                if not self.traffic:
+                    self.traffic = True
+                    print("Trafic Bluetooth reçu.", flush=True)
+            elif not self.traffic:
+                self.inspect(line)
+            yield line
+
+    def explain(self, status):
+        print(f"Flux PacketLogger arrêté (code {status}).")
+        if self.ready:
+            return
+        if self.traffic:
+            print("[IDENTIFICATION] Trafic reçu. Reconnectez les Ear (3) après le lancement.")
+        elif self.reasons:
+            for name in DIAGNOSTICS:
+                if name in self.reasons:
+                    print(f"[{name}] {DIAGNOSTICS[name][1]}")
+        else:
+            print("[INCONNU] Aucun paquet reconnu. Aucun motif exploitable fourni par PacketLogger.")
+
+    def can_retry(self, status):
+        return (not self.traffic and not self.ready and status > 0
+                and self.reasons <= {"ADMIN", "ACCES"} and ("ADMIN" in self.reasons or status == 1))
+
+
+def versions():
+    version = "?"
+    try:
+        with (LOGGER.parents[1] / "Info.plist").open("rb") as stream:
+            value = plistlib.load(stream).get("CFBundleShortVersionString", "")
+            if isinstance(value, str) and re.fullmatch(r"[0-9.]{1,24}", value):
+                version = value
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        pass
+    print(f"TALK Mac v2 · macOS {platform.mac_ver()[0]} · PacketLogger {version}")
+
+
+def capture(press, admin=False):
     if not LOGGER.is_file():
         sys.exit("Copiez PacketLogger.app depuis Hardware dans /Applications puis réessayez.")
     if subprocess.run(["/usr/bin/codesign", "--verify", "-R=anchor apple", str(LOGGER)],
                       capture_output=True).returncode:
         sys.exit("Signature Apple de PacketLogger non vérifiée. Test annulé.")
-    press = None
-    if key_name:
-        from bridge import native_keys
-        bindings, key, _ = native_keys()
-        code = bindings["Discord/" + key_name]
-        if len(code) != 1:
-            sys.exit("Touche non prise en charge.")
-        def press():
-            tap(key, code[0])
-        print(f"Une impulsion {key_name} par demande d’assistant, quelle que soit la fenêtre active.")
-    else:
-        print("Test visuel uniquement. Aucune touche envoyée.")
-    print("Reconnectez les Ear (3) au Mac. Attendez la confirmation. Ctrl+C pour arrêter.", flush=True)
-    with subprocess.Popen([str(LOGGER), "convert", "-s", "-f", "nhdr"],
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+    command = [str(LOGGER), "convert", "-s", "-f", "nhdr"]
+    if admin:
+        # Fixed Apple executable and arguments only. sudo reads directly from
+        # the controlling terminal; -k avoids using or renewing cached credentials.
+        command = ["/usr/bin/sudo", "-k", "--", *command]
+        print("Autorisation macOS pour PacketLogger uniquement. Ctrl+C pour annuler.", flush=True)
+    diagnostics = Diagnostics()
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          stdin=subprocess.DEVNULL) as process:
+        reader = Thread(target=diagnostics.errors, args=(process.stderr,), daemon=True)
+        reader.start()
+
         def hint():
-            print("Si les Ear (3) ne sont pas identifiés, vérifiez la reconnexion et le profil Apple.", flush=True)
+            print("Toujours en attente. Vérifiez la reconnexion des Ear (3) et le profil Apple.", flush=True)
+
+        def ready():
+            timer.cancel()
+            diagnostics.ready = True
 
         timer = Timer(20, hint)
         timer.start()
         try:
-            watch(process.stdout, press, timer.cancel)
+            watch(diagnostics.lines(process.stdout), press, ready)
+            # Do not overwrite an exit code by terminating at the first EOF.
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
         finally:
             timer.cancel()
             if process.poll() is None:
@@ -177,8 +256,41 @@ def live(key_name):
                     process.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     process.kill()
-    print(f"Flux PacketLogger arrêté (code {process.returncode}).")
-    print("Si le flux est indisponible, vérifiez le profil Apple et les droits de PacketLogger. Aucun sudo.")
+                    process.wait()
+            reader.join(timeout=1)
+    diagnostics.explain(process.returncode)
+    return process.returncode, diagnostics
+
+
+def live(key_name, admin=False):
+    if sys.platform != "darwin" or os.geteuid() == 0:
+        sys.exit("Utilisez le Terminal sur Mac avec un compte standard, sans sudo devant Python.")
+    versions()
+    press = None
+    if key_name:
+        from bridge import native_keys
+        bindings, key, _ = native_keys()
+        code = bindings["Discord/" + key_name]
+        if len(code) != 1:
+            sys.exit("Touche non prise en charge.")
+
+        def press():
+            tap(key, code[0])
+
+        print(f"Une impulsion {key_name} par demande d’assistant, quelle que soit la fenêtre active.")
+    else:
+        print("Test visuel uniquement. Aucune touche envoyée.")
+    print("Reconnectez les Ear (3) après le démarrage du flux. Ctrl+C pour arrêter.", flush=True)
+    status, diagnostics = capture(press, admin)
+    if not admin and diagnostics.can_retry(status):
+        print("La capture en direct peut nécessiter les droits administrateur.")
+        print("Seul PacketLogger signé par Apple sera lancé via sudo. Python reste en mode utilisateur.")
+        if sys.stdin.isatty():
+            answer = input("Réessayer ainsi pour ce test ? [o/N] ").strip().lower()
+            if answer in ("o", "oui"):
+                status, _ = capture(press, admin=True)
+    if status > 0:
+        sys.exit(status)
 
 
 def main():
@@ -186,7 +298,11 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--lecture", type=Path, help="Fichier .pklg hors ligne, aucune touche envoyée")
     mode.add_argument("--touche", choices=KEYS, help="Impulsion clavier globale de 80 ms en direct")
+    parser.add_argument("--capture-admin", action="store_true",
+                        help="Autoriser sudo uniquement pour la capture Apple signée")
     args = parser.parse_args()
+    if args.lecture and args.capture_admin:
+        parser.error("La lecture hors ligne ne nécessite aucune autorisation de capture.")
     try:
         if args.lecture:
             events = replay(args.lecture)
@@ -197,8 +313,8 @@ def main():
             if not events:
                 print("Aucune commande reconnue. Incluez la reconnexion Bluetooth dans la capture.")
         else:
-            live(args.touche)
-    except KeyboardInterrupt:
+            live(args.touche, args.capture_admin)
+    except (EOFError, KeyboardInterrupt):
         print("Test arrêté.")
     except (OSError, ValueError) as error:
         sys.exit(f"Diagnostic impossible ({type(error).__name__}). Vérifiez le fichier et PacketLogger.")
