@@ -29,7 +29,39 @@ npm run preview
 
 Le contrôle audio utilise [Web Serial sur Bluetooth Classic RFCOMM](https://developer.chrome.com/blog/serial-over-bluetooth/) sur une origine sécurisée ou localhost. Chrome prend en charge ce transport depuis la version 117 sur ordinateur. Firefox, Safari et les navigateurs mobiles ne sont pas ciblés pour la connexion audio. L’interface de démonstration reste accessible sans matériel.
 
-### Mini-fenêtre
+## Déploiement avec Dokploy
+
+Le [Dockerfile](Dockerfile) compile la PWA avec Node.js 24 sous l’utilisateur `node`. L’image finale part de `scratch` et contient le binaire [Static Web Server](https://static-web-server.net/), sa [configuration](docker/sws.toml), les licences et la PWA. Elle ne contient ni shell, ni Node.js, ni le relais clavier. Les deux images sources sont épinglées par digest.
+
+Dans Dokploy, créez une application à partir du dépôt GitHub et sélectionnez le [type de build Dockerfile](https://docs.dokploy.com/docs/core/applications/build-type).
+
+| Champ | Valeur |
+| --- | --- |
+| Branche | `main` |
+| Build Path | `/` |
+| Dockerfile Path | `Dockerfile` |
+| Docker Context Path | `.` |
+| Docker Build Stage | Laisser vide pour utiliser la dernière étape |
+| Domaine | Racine `/` d’un domaine dédié avec HTTPS |
+| Container Port | `8080` en HTTP interne, TLS terminé par Traefik |
+| Contrôle de santé HTTP | `GET /health` renvoie `200 OK` |
+
+Aucun volume, secret de build ou accès au Bluetooth du serveur n’est nécessaire. Le navigateur du visiteur communique avec les écouteurs. Le relais clavier actuel accepte uniquement une PWA lancée sur localhost ou 127.0.0.1. La version hébergée conserve le retour visuel de TALK.
+
+Le processus s’exécute avec l’UID et le GID `65532`. L’image fonctionne aussi avec un moteur Docker [rootless](https://docs.docker.com/engine/security/rootless/). Ce dernier se configure sur l’hôte, indépendamment du Dockerfile.
+
+### Vérification locale de l’image
+
+Depuis la racine du dépôt avec Docker et BuildKit, lancez le conteneur avec les restrictions suivantes.
+
+```sh
+docker build -t nothing-x-web:local .
+docker run --rm --name nothing-x-web --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:4210:8080 nothing-x-web:local
+```
+
+Ouvrez [127.0.0.1:4210](http://127.0.0.1:4210/). Dans un second terminal, après installation des dépendances de test, lancez `TEST_DOCKER=1 npm run test:e2e` sous Linux ou macOS. Sous PowerShell, définissez `$env:TEST_DOCKER = "1"` puis exécutez `npm run test:e2e`.
+
+## Mini-fenêtre
 
 Dans un navigateur compatible avec [Document Picture-in-Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture), cliquez sur l’icône à côté du thème. La fenêtre flottante partage l’état du tableau de bord. Gardez celui-ci ouvert.
 
@@ -91,7 +123,7 @@ Les tests Playwright utilisent le Chromium installé dans /usr/bin/chromium si d
 
 Pas de compte, de télémétrie ni de capture du micro. Les préférences sont stockées dans le navigateur. Les trames, les signaux appris et le code du relais restent en mémoire. Le cache hors ligne se limite à une liste d’assets statiques. Le relais écoute sur 127.0.0.1 et vérifie l’origine, le code de session et une liste de raccourcis autorisés. Ne communiquez jamais ce code.
 
-Le build est prévu à la racine d’une origine dédiée. Avant tout déploiement, configurez HTTPS et reprenez les en-têtes de sécurité de `vite.config.ts` sur l’hébergeur. Vérifiez les droits sur les visuels de produit.
+L’image Docker applique les en-têtes de sécurité et la compression. Si vous hébergez directement le dossier `dist`, reprenez les règles de `docker/sws.toml` sur votre serveur HTTPS. Vérifiez les droits de diffusion des visuels de produit.
 
 ## Remerciements et licence
 

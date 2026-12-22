@@ -1,0 +1,18 @@
+# Only send the files required to type-check, build and serve the PWA.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!playwright.config.ts
+!index.html
+!public/
+!src/
+!scripts/
+!tests/
+!docker/sws.toml
+!docker/static-web-server.LICENSE
+!LICENSE
+**/.env*
+**/*.pem
+**/*.key
