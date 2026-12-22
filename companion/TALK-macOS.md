@@ -22,3 +22,30 @@ Si vous avez téléchargé uniquement [talk_mac.py](talk_mac.py), lancez `python
 - Deux cycles concordants sont une piste à confirmer. Un changement de gain isolé peut venir d’une application. Aucun changement visible ne permet de conclure sur ce qui se passe à l’intérieur du boîtier.
 
 Le script ne modifie aucun réglage. Il n’ouvre aucun flux audio, n’envoie rien sur le réseau et n’écrit aucun rapport sur disque. Il limite les événements HID aux pages boutons, téléphonie et commandes multimédias des périphériques Bluetooth identifiés comme Ear (3), en excluant les claviers et pavés numériques. Le rapport affiche au maximum 60 événements et ne contient ni adresse Bluetooth ni nom personnalisé.
+
+## Si le micro bascule sans événement visible, essayer PacketLogger
+
+[PacketLogger d’Apple](https://developer.apple.com/bluetooth/) montre les échanges entre le Mac et son contrôleur Bluetooth. Un message répétable à chaque appui et à chaque relâchement serait une piste pour le mappage. Il faudrait encore vérifier qu’une API utilisable au quotidien permet de le recevoir en direct.
+
+**Confidentialité.** Une capture peut contenir de l’audio, des identifiants et les échanges d’autres périphériques. Utilisez votre propre Mac avec vos Ear (3) déjà jumelés. Faites un test de micro en solo. Déconnectez si possible les autres périphériques Bluetooth, surtout les claviers. Ne saisissez aucun mot de passe pendant la capture. Gardez le fichier local et ne le publiez pas dans une issue.
+
+1. Téléchargez [Additional Tools for Xcode](https://developer.apple.com/download/all/?q=Additional%20Tools%20for%20Xcode) pour votre version de macOS. Ouvrez **Hardware → PacketLogger**. Sur les versions récentes de macOS, le [profil Bluetooth pour macOS fourni par Apple](https://developer.apple.com/bug-reporting/profiles-and-logs/) peut être nécessaire. Vérifiez le profil dans Réglages Système et suivez les instructions d’Apple, y compris le redémarrage si demandé.
+2. Téléchargez [talk_packetlogger.py](talk_packetlogger.py). Dans le Terminal, lancez la commande suivante avant la capture.
+
+```sh
+python3 ~/Downloads/talk_packetlogger.py
+```
+
+3. Laissez le Terminal ouvert. Démarrez une capture du **Mac** dans PacketLogger. Reconnectez les Ear (3) déjà jumelés pour inclure la création de la liaison. Activez Super Mic et le mode talkie-walkie. Dans Discord, lancez le test micro avec les Ear (3) en entrée. Vérifiez que PacketLogger affiche du trafic.
+4. Appuyez sur Entrée dans le Terminal. Suivez les trois consignes de maintien et de relâchement en silence, sans toucher un autre bouton. Après environ 18 secondes, arrêtez le test micro puis cliquez sur **Stop** dans PacketLogger.
+5. Enregistrez en format PacketLogger `.pklg`. Glissez ce fichier depuis le Finder dans le même Terminal puis appuyez sur Entrée. Le script compare les horaires de capture aux consignes conservées en mémoire. Si le script est fermé, recommencez avec une nouvelle capture.
+6. Partagez uniquement le bloc **Ear (3) · TALK · PacketLogger**. Supprimez la trace quand vous n’en avez plus besoin et retirez le profil de journalisation temporaire si vous l’avez installé pour ce test.
+
+### Interprétation et limites
+
+Le script utilise uniquement Python 3 et ne communique pas sur le réseau. Il recherche des messages ACL entrants courts et complets (L2CAP de 1 à 128 octets, sans réassemblage). Les données audio SCO, les notes et les commandes sortantes sont ignorées. Format de référence dans le [lecteur PacketLogger de Wireshark](https://gitlab.com/wireshark/wireshark/-/blob/master/wiretap/packetlogger.c).
+
+- `L1`, `L2` sont des identifiants locaux. La mention `(audio)` indique une liaison Bluetooth classique associée à une connexion audio synchrone observée dans la trace. Elle ne confirme pas le modèle.
+- Pour chaque groupe, les six colonnes alternent appui et relâchement. `#1` et `#2` désignent des contenus différents au sein du groupe. Seuls les labels et délais relatifs sont affichés. Un tiret indique une absence de message.
+- Le script cherche les événements de 150 ms avant à 1,15 s après chaque consigne. Les messages en dehors de ces fenêtres comptent dans **hors gestes**. Des résultats à 3/3 dans les deux sens et peu de messages hors gestes justifient un deuxième test de confirmation.
+- Des messages réguliers peuvent coïncider avec les gestes. Une absence de résultat ne prouve pas l’absence de tout événement Bluetooth. Le script écarte notamment les paquets fragmentés, les gros messages et les communications internes entre le boîtier et les écouteurs qui n’atteignent jamais le Mac.
