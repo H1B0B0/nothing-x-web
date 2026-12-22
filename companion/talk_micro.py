@@ -130,6 +130,26 @@ def describe(values):
             f"zéro {values.count(0)/len(values):.0%} · suite {longest*20} ms")
 
 
+def level_rises(rest, voice):
+    return percentile(voice, 90) >= max(64, 4 * percentile(rest, 90))
+
+
+def check_released(rest, voice):
+    # This first trial is already a necessary condition in evaluate().
+    # Fail before requesting any holds. Levels alone cannot identify call status.
+    if min(len(rest), len(voice)) < 40:
+        raise RuntimeError("Mesures incomplètes. Vérifiez la liaison Bluetooth.")
+    if not level_rises(rest, voice):
+        return
+    print("Ear (3) · TALK · bilan local (PCM 16 bits)")
+    print(f"1 relâché · silence {describe(rest)}")
+    print(f"           · parole  {describe(voice)}")
+    raise RuntimeError("Le niveau monte bouton relâché. Aucune touche envoyée. "
+                       "Vérifiez que l’appel est actif sur ce Mac, que les Ear (3) servent de micro "
+                       "et que le mode talkie-walkie était activé avant l’appel. "
+                       "Si tout est correct, la coupure reste à confirmer sur cette liaison.")
+
+
 def evaluate(quiet, speech):
     if any(len(group) != 5 or any(len(w) < 40 for w in group) for group in (quiet, speech)):
         raise RuntimeError("Mesures incomplètes. Recommencez avec une liaison Bluetooth stable.")
@@ -141,8 +161,7 @@ def evaluate(quiet, speech):
 
     # A rise in level during the spoken prompt verifies the direction only.
     # It must never be used as evidence of a hold in a quiet room.
-    rises = [percentile(voice, 90) >= max(64, 4*percentile(rest, 90))
-             for rest, voice in zip(quiet, speech)]
+    rises = [level_rises(rest, voice) for rest, voice in zip(quiet, speech)]
     held, released = sum(rises[1::2]), sum(rises[::2])
     print(f"Hausse pendant la parole · maintenu {held}/2 · relâché {released}/3")
     if not any(map(max, quiet + speech)):
@@ -193,6 +212,8 @@ def calibrate(read):
         quiet.append(sample(read, 1.3, 2.5))
         print(f"      TALK toujours {state} · dites « un, deux, trois » près du boîtier", flush=True)
         speech.append(sample(read, 0.4, 2.5))
+        if i == 0:
+            check_released(quiet[0], speech[0])
     return evaluate(quiet, speech)
 
 
@@ -248,14 +269,16 @@ def monitor(read, valid, output, limit):
 def run(output, limit):
     mac = Mac()
     device = mac.input_device()
-    print("TALK Mac v4 · détection expérimentale par le micro des Ear (3).")
-    print("Activez Super Mic et le mode talkie-walkie. Faites ce test hors appel.")
-    print("Aucun son enregistré ou transmis par le test.")
+    print("TALK Mac v4.1 · détection expérimentale par le micro des Ear (3).")
+    print("Activez Super Mic et le mode talkie-walkie avant de rejoindre l’appel sur ce Mac.")
+    print("Choisissez les Ear (3) comme micro et rejoignez un salon vocal privé vide. "
+          "Gardez l’appel actif pendant le test.")
+    print("Le script ne sauvegarde ni ne transmet le son. L’application d’appel peut transmettre votre voix.")
     if output:
         print(f"Après calibration, {output.name} sera globale. Limite de sécurité de {limit} s.")
     else:
         print("Test visuel uniquement. Aucune touche envoyée.")
-    input("Relâchez TALK puis appuyez sur Entrée pour ouvrir le micro. Ctrl+C pour annuler. ")
+    input("Une fois en appel, relâchez TALK puis appuyez sur Entrée pour ouvrir le micro. Ctrl+C pour annuler. ")
 
     def valid():
         return mac.property(SYSTEM, "dIn ") == device and mac.property(device, "livn") == 1

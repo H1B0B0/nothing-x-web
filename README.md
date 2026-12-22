@@ -109,7 +109,7 @@ Le voyant indique l’état de l’appui. Il ne confirme pas que votre correspon
 
 ### Maintien expérimental sur Mac
 
-Avec les Ear (3) en mode talkie-walkie, `python3 companion/talk_direct.py --mode micro` teste si la coupure du micro permet d’estimer la durée des appuis. Le son reste en mémoire sur le Mac. L’ajout de `--touche F13` active la touche globale après calibration. Consultez le [guide de test et ses limites](companion/TALK-macOS.md) avant de l’utiliser en appel.
+Activez le mode talkie-walkie avant de rejoindre un appel de test privé sur le Mac avec les Ear (3) comme entrée. Pendant l’appel, `python3 companion/talk_direct.py --mode micro` teste si la coupure du micro permet d’estimer la durée des appuis. Le son reste en mémoire sur le Mac. L’ajout de `--touche F13` active la touche globale après calibration. Consultez le [guide de test et ses limites](companion/TALK-macOS.md) avant le premier essai.
 
 ### Diagnostic local de TALK
 

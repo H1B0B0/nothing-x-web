@@ -5,7 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 def build():
     source = Path(__file__).resolve().parent
-    with ZipFile("TALK-Mac-v4.pyz", "w", compression=ZIP_DEFLATED) as archive:
+    with ZipFile("TALK-Mac-v4.1.pyz", "w", compression=ZIP_DEFLATED) as archive:
         for name in ("talk_direct.py", "talk_mac.py", "talk_micro.py", "talk_packetlogger.py", "bridge.py"):
             archive.write(source / name, name)
         archive.write(source.parent / "LICENSE", "LICENSE")

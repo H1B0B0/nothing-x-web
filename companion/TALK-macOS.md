@@ -6,14 +6,16 @@ Ce diagnostic expérimental vérifie si macOS signale les appuis que la PWA ne r
 
 Cette option expérimentale utilise la coupure du micro en mode talkie-walkie. Elle peut fonctionner même si le Bluetooth ne signale aucun relâchement au Mac. Le programme ouvre uniquement l’entrée Bluetooth Ear (3) après confirmation. Il calcule un niveau toutes les 20 ms en mémoire, sans sauvegarder ni transmettre de son. Ce mode fonctionne sans PacketLogger, sans profil de diagnostic et sans droits administrateur.
 
-1. Sélectionnez les **Ear (3)** dans **Réglages Système → Son → Entrée**. Activez **Super Mic** et **Talkie-walkie**. Faites le premier essai hors d’un salon vocal. Une autre application en appel peut transmettre votre voix.
-2. Depuis le dépôt, exécutez la commande suivante pour un test visuel. Avec l’archive autonome, remplacez `companion/talk_direct.py` par `~/Downloads/TALK-Mac-v4.pyz`.
+[Nothing décrit la coupure des deux micros pendant un appel](https://support.nothing.tech/hc/en-us/articles/38937909284881-What-is-Walkie-Talkie-Mode). Ouvrir le micro localement ne garantit pas que les écouteurs passent dans cet état. La reconnaissance d’un salon Discord comme appel par les Ear (3) reste à vérifier sur votre Mac.
+
+1. Activez **Super Mic** et **Talkie-walkie** avant l’appel. Sélectionnez les **Ear (3)** dans **Réglages Système → Son → Entrée** et comme entrée dans Discord sur le même Mac. Rejoignez un salon vocal privé vide et restez connecté pendant le test. Discord peut transmettre votre voix. Le script ne vérifie pas le statut de l’appel.
+2. Depuis le dépôt, exécutez la commande suivante pour un test visuel. Avec l’archive autonome, remplacez `companion/talk_direct.py` par `~/Downloads/TALK-Mac-v4.1.pyz`.
 
 ```sh
 python3 companion/talk_direct.py --mode micro
 ```
 
-3. Appuyez sur Entrée et autorisez le micro dans macOS si demandé. Les cinq étapes durent environ 25 secondes. À chaque étape, prenez la position demandée, attendez en silence puis dites « un, deux, trois » près du boîtier au signal **sans changer la position de TALK**. Parlez aussi quand le bouton est relâché. Surveillez le voyant.
+3. Appuyez sur Entrée et autorisez le micro dans macOS si demandé. Les cinq étapes durent environ 25 secondes. À chaque étape, prenez la position demandée, attendez en silence puis dites « un, deux, trois » près du boîtier au signal **sans changer la position de TALK**. Parlez aussi quand le bouton est relâché. Surveillez le voyant. Si le niveau monte quand vous parlez dès la première étape, le test s’arrête après environ cinq secondes. Vérifiez les réglages ci-dessus avant tout nouvel essai. Si le problème persiste, cette connexion ne présente pas la coupure attendue.
 4. Si la calibration passe, maintenez TALK trois secondes sans parler, puis relâchez. Vérifiez que le Terminal affiche un unique maintien proche de 3 000 ms et reste inactif une fois le bouton relâché. Faites aussi un essai en parlant, avec des pauses.
 5. Arrêtez avec **Ctrl+C**. Pour envoyer F13 à la place du simple affichage, relancez avec la commande ci-dessous. L’autorisation **Accessibilité** du Terminal est nécessaire. F13 est globale dès que la calibration réussit. Vérifiez d’abord le résultat dans [le testeur local](Test-F13.html) au premier plan.
 

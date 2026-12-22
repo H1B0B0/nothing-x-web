@@ -41,6 +41,24 @@ class MicroTest(unittest.TestCase):
             self.assertEqual(micro.calibrate(Mock(side_effect=stream)), 5)
         self.assertIn("maintenu 2/2 · relâché 0/3", text.getvalue())
 
+    def test_released_speech_stops_before_requesting_a_hold(self):
+        # Synthetic blocks matching the first reported 90th percentiles.
+        rest = [0]*18 + [15]*41 + [23]
+        voice = [0]*6 + [11898]*93 + [17054]
+        text = io.StringIO()
+        with patch("talk_micro.sample", side_effect=[rest, voice]) as sample, redirect_stdout(text):
+            with self.assertRaisesRegex(RuntimeError, "bouton relâché"):
+                micro.monitor(Mock(), lambda: True, self.output, 10)
+        self.assertEqual(self.events, [])
+        self.assertEqual(sample.call_count, 2)
+        self.assertNotIn("MAINTENEZ", text.getvalue())
+        self.assertIn("P90 11898", text.getvalue())
+
+    def test_first_trial_requires_enough_blocks_and_ignores_isolated_peaks(self):
+        with self.assertRaisesRegex(RuntimeError, "incomplètes"):
+            micro.check_released([], [0]*100)
+        micro.check_released([0]*60, [0]*98 + [2000]*2)
+
     def test_min_max_is_not_enough(self):
         # Both sets have the same extrema as the reported test. Neither proves
         # that a zero sample denotes an intentional press.
