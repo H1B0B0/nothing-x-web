@@ -2,9 +2,14 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Device } from "../device/useDevice"
 import { candidate, createProbe, matchingPair } from "./events"
 import { keys, signal, type Target, type Bridge } from "./bridge"
+import { useMeter } from "./useMeter"
+import { useWalkie } from "./useWalkie"
 
 type Source = "Boîtier" | "Clavier" | "Bouton"
 export function useTalk(d: Device, dialogOpen: boolean) {
+  const live = d.status === "live"
+  const walkie = useWalkie(d)
+  const meter = useMeter(live && walkie.on, d.warn)
   const [active, setActive] = useState<Source | null>(null)
   const [bridge, setBridge] = useState<Bridge | null>(null)
   const [samples, record] = useState<string[]>([])
@@ -191,6 +196,9 @@ export function useTalk(d: Device, dialogOpen: boolean) {
     }
   }, [active, bridge])
   return {
+    live,
+    walkie,
+    meter,
     active,
     hold,
     release,

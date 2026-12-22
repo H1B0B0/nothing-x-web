@@ -9,6 +9,7 @@ import { DeviceCard } from "./ui/DeviceCard"
 import { Sound } from "./ui/Sound"
 import { Models, Settings, Gestures, Install } from "./ui/Settings"
 
+import { AppTitle } from "./talk/MicroIndicator"
 import { useTalk } from "./talk/useTalk"
 import { TalkCard, TalkPanel } from "./talk/Talk"
 const titles = {
@@ -76,6 +77,7 @@ export function App() {
   }, [status, needsDevice])
   return (
     <main className="mx-auto max-w-[1192px] px-4 pb-8 sm:px-8">
+      <AppTitle meter={talk.meter} />
       <header className="row h-22 sm:h-28">
         <div className="flex items-center gap-3 max-[370px]:gap-1 max-[370px]:[&>svg]:h-4 max-[370px]:[&>svg]:w-auto">
           <Matrix text="NOTHING X" height={20} />
@@ -84,7 +86,7 @@ export function App() {
           </span>
         </div>
         <div className="flex items-center gap-2 max-[370px]:gap-1">
-          {!matchMedia("(display-mode:standalone)").matches && (
+          {!matchMedia("(display-mode:standalone), (display-mode:window-controls-overlay)").matches && (
             <button
               aria-label="Installer"
               onClick={() => show("install")}

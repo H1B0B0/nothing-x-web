@@ -1,8 +1,9 @@
 import { useState } from "react"
-import { Mic, ChevronRight, AudioLines, ArrowRight, Keyboard, CircleHelp } from "lucide-react"
+import { Mic, MicOff, ChevronRight, AudioLines, ArrowRight, Keyboard, CircleHelp } from "lucide-react"
+import { MicroIndicator, MeterButton, Wave } from "./MicroIndicator"
 import type { Talk } from "./useTalk"
 import type { Device } from "../device/useDevice"
-import { Options, Switch } from "../ui/Controls"
+import { Options, Switch, Toggle } from "../ui/Controls"
 import { MicOptions } from "../ui/Settings"
 import { signal, keys, shortcut, type Target } from "./bridge"
 
@@ -37,25 +38,65 @@ export function TalkButton({ talk: t }: { talk: Talk }) {
 }
 
 export function TalkCard({ talk: t, open }: { talk: Talk; open: () => void }) {
+  const w = t.walkie
+  const { level } = t.meter
+  const monitoring = level !== null && !t.active
   return (
-    <section className={"card row gap-4 max-sm:px-5 " + (t.active ? "bg-accent text-white" : "")}>
-      <TalkButton talk={t} />
-      <button onClick={open} aria-label="Configurer le push-to-talk" className="row flex-1 text-left">
-        <span>
-          <b className="title">Push-to-talk</b>
-          <span aria-live="polite" className={"mt-1 block text-sm " + (!t.active ? "text-soft" : "")}>
-            {t.active ? (
-              t.active + " actif · " + (t.bridge?.target ?? "Test visuel")
-            ) : (
-              <>
-                {t.armed ? "Boîtier associé" : "Bouton TALK"} ·{" "}
-                {t.bridge ? t.target + " " + shortcut(t.target, t.key) : "Test visuel"}
-              </>
-            )}
+    <section
+      className={
+        "card flex flex-col justify-center gap-4 max-sm:px-5 " + (t.active ? "bg-accent text-white" : "")
+      }
+    >
+      <div className="row gap-4">
+        {monitoring ? (
+          <span
+            className={
+              "grid size-16 shrink-0 place-items-center rounded-full " +
+              (level ? "bg-emerald-400 text-black" : "bg-accent text-white")
+            }
+          >
+            {level ? <Mic size={27} /> : <MicOff size={27} />}
           </span>
-        </span>
-        <ChevronRight size={20} />
-      </button>
+        ) : (
+          <TalkButton talk={t} />
+        )}
+        <button onClick={open} aria-label="Configurer le push-to-talk" className="row flex-1 text-left">
+          <span>
+            <b className="title">{monitoring ? (level ? "Micro actif" : "Silence") : "Push-to-talk"}</b>
+            <span aria-live="polite" className={"mt-1 block text-sm " + (!t.active ? "text-soft" : "")}>
+              {monitoring
+                ? "Ear (3) · Niveau local"
+                : t.active
+                  ? t.active + " actif · " + (t.bridge?.target ?? "Test visuel")
+                  : (t.armed ? "Boîtier associé" : "Bouton à l’écran") +
+                    " · " +
+                    (t.bridge ? t.target + " " + shortcut(t.target, t.key) : "Test visuel")}
+            </span>
+          </span>
+          {monitoring && (
+            <span className="ml-auto max-[430px]:hidden">
+              <Wave level={level} />
+            </span>
+          )}
+          <ChevronRight className="shrink-0" size={20} />
+        </button>
+      </div>
+      {w.ready && (
+        <div className="row flex-wrap border-t border-soft/25 pt-3">
+          <button
+            role="switch"
+            aria-label="Talkie-walkie du boîtier"
+            aria-checked={w.on}
+            disabled={!!w.pending}
+            className="flex min-h-10 items-center gap-3 text-sm font-medium"
+            onClick={w.toggle}
+          >
+            <Toggle on={w.on} />
+            {w.pending ? "Réglage…" : "Talkie-walkie"}
+          </button>
+          {w.on && t.live && <MicroIndicator meter={t.meter} />}
+        </div>
+      )}
     </section>
   )
 }
@@ -102,7 +143,7 @@ function Pairing({ talk: t }: { talk: Talk }) {
       <div className="space-y-3 pb-4">
         <p>
           Le navigateur ne peut pas appuyer sur une touche dans une autre application. Le relais local le
-          fait tant que vous maintenez TALK. Il ne capte aucun son.
+          fait avec le bouton à l’écran ou un appui du boîtier reconnu. Il ne capte aucun son.
         </p>
         {local ? (
           <>
@@ -287,6 +328,24 @@ export function TalkPanel({ device: d, talk: t }: { device: Device; talk: Talk }
         )}
       </div>
       <MicOptions device={d} />
+      {t.live && t.walkie.ready && (
+        <div className="space-y-2">
+          <Switch label="Activer à la connexion" value={t.walkie.auto} toggle={t.walkie.remember} />
+          <p className="text-sm text-soft">
+            Active le Super Mic et le talkie-walkie pour les Ear (3) à chaque connexion dans ce
+            navigateur.
+          </p>
+          {t.walkie.on && (
+            <>
+              <MeterButton meter={t.meter} />
+              <p className="text-sm text-soft">
+                Le voyant indique le son reçu des Ear (3). Il ne confirme ni l’appui ni l’état de Discord
+                ou Teams. Accès au micro sur demande, sans enregistrement ni envoi.
+              </p>
+            </>
+          )}
+        </div>
+      )}
       <div className="space-y-3 border-t border-soft/20 pt-5">
         <h3 className="flex items-center gap-2 font-medium">
           <Keyboard size={20} />
@@ -316,8 +375,8 @@ export function TalkPanel({ device: d, talk: t }: { device: Device; talk: Talk }
               </div>
             )}
             <p className="text-sm text-soft">
-              Dans Discord, choisissez « Appuyer-pour-parler » et affectez la touche {t.key}. Elle sera
-              maintenue tant que vous appuyez sur TALK.
+              Dans Discord, choisissez « Appuyer-pour-parler » et affectez la touche {t.key}. Le relais
+              la maintient pendant l’appui à l’écran ou un appui reconnu du boîtier.
             </p>
           </>
         ) : (

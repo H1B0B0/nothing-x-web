@@ -4,11 +4,11 @@ import { PictureInPicture2 } from "lucide-react"
 import type { Device } from "../device/useDevice"
 import { devices } from "../device/models"
 import type { Talk } from "../talk/useTalk"
+import { MeterButton } from "../talk/MicroIndicator"
 import { TalkButton } from "../talk/Talk"
 import { NoiseModes } from "./Sound"
 
-type FloatingApi = { requestWindow: (options: { width: number; height: number }) => Promise<Window> }
-const pip = (window as Window & { documentPictureInPicture?: FloatingApi }).documentPictureInPicture
+import { canFloat, floatingWindow } from "./floating"
 
 export function MiniPlayer({ device: d, talk, light }: { device: Device; talk: Talk; light: boolean }) {
   const [view, setView] = useState<Window | null>(null)
@@ -16,19 +16,14 @@ export function MiniPlayer({ device: d, talk, light }: { device: Device; talk: T
   useEffect(() => {
     view?.document.documentElement.classList.toggle("light", light)
   }, [view, light])
-  if (!pip || window.top !== window) return null
+  if (!canFloat) return null
   async function toggle() {
     if (view) {
       view.close()
       return
     }
     try {
-      const next = await pip!.requestWindow({ width: 370, height: 265 })
-      next.document.title = "Nothing X Web"
-      next.document.documentElement.lang = "fr"
-      document
-        .querySelectorAll('style, link[rel="stylesheet"]')
-        .forEach((node) => next.document.head.append(node.cloneNode(true)))
+      const next = await floatingWindow(370, 265, "Nothing X Web")
       next.addEventListener(
         "pagehide",
         () => {
@@ -64,9 +59,13 @@ export function MiniPlayer({ device: d, talk, light }: { device: Device; talk: T
               </span>
             </div>
             <div className="row justify-start rounded-3xl bg-panel p-3">
-              {d.profile.talk && <TalkButton talk={talk} />}
+              {d.profile.talk && (talk.meter.level === null || talk.active) && (
+                <TalkButton talk={talk} />
+              )}
               <div>
-                {d.profile.talk ? (
+                {d.profile.talk && talk.meter.level !== null && !talk.active ? (
+                  <MeterButton meter={talk.meter} />
+                ) : d.profile.talk ? (
                   <p>
                     {talk.active ? "TALK actif" : "Push-to-talk"} ·{" "}
                     {talk.bridge?.target ?? "Test visuel"}

@@ -27,7 +27,7 @@ export default defineConfig({
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
-      "Permissions-Policy": "camera=(), microphone=(), geolocation=(), serial=(self)",
+      "Permissions-Policy": "camera=(), microphone=(self), geolocation=(), serial=(self)",
     },
   },
 })

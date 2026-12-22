@@ -29,6 +29,10 @@ Chaque ligne résume des blocs de 20 ms. **P90** est le niveau que 90 % des bloc
 
 Le programme vérifie que le niveau monte pendant la parole sur les deux maintiens et sur aucune des trois étapes relâchées. Il vérifie aussi que le signal distingue les deux états en silence, et que parler ne crée aucun changement de touche. Un pic isolé est toléré si le détecteur ne se déclenche pas. Un niveau nul pendant un maintien ne suffit jamais à inverser la détection. Si seul le fait de parler est repérable, le programme refuse la calibration et F13 reste inactive.
 
+**Si le bilan indique « maintenu 2/2 · relâché 0/3 » et refuse le maintien**, le micro transmet bien un signal pendant les essais parlés avec TALK enfoncé. Vérifiez les lignes de silence. Si elles restent à zéro dans les deux positions, le niveau audio ne permet pas de dater le relâchement. Inutile de répéter la calibration dans les mêmes conditions. Une temporisation après la dernière syllabe ne donnerait qu’une estimation de la fin de la parole.
+
+Pour utiliser simplement la coupure du boîtier dans Discord, choisissez les Ear (3) en entrée et essayez **Activité vocale** dans un salon privé. Vérifiez la coupure en parlant bouton relâché. Ce réglage ne produit aucune touche et une perte du mode talkie-walkie peut laisser passer la voix.
+
 L’estimation exige environ 60 ms de signal pour enfoncer la touche et 80 ms de coupure pour la libérer, auxquels s’ajoute la latence Bluetooth. Un traitement audio, un changement de mode ou un bruit résiduel peuvent causer un faux appui ou un relâchement anticipé. La touche est libérée si le flux s’interrompt, si l’entrée change ou après 10 secondes de maintien continu. La limite arrête le test et se règle avec `--limite` entre 1 et 30 secondes. Ne comptez pas sur ce détecteur pour assurer la confidentialité d’une conversation.
 
 Pour générer l’archive autonome depuis la racine du dépôt, lancez `python3 companion/build_mac.py`. Elle ne contient aucune capture.

@@ -93,6 +93,18 @@ Le panneau Réglages propose aussi la faible latence, la détection intra-auricu
 
 **Montres CMF** — Ouvrez **Ajouter un appareil** ou cliquez sur le nom de l’appareil, puis sur **Montres CMF**. Ce test ponctuel utilise Web Bluetooth pour lire uniquement la batterie et le firmware standard (services GATT 0x180F et 0x180A). Une montre qui n’expose que des services propriétaires peut ne renvoyer aucune mesure. Aucune synchronisation de santé ou écriture sur la montre.
 
+## Voyant micro des Ear (3)
+
+![Silence sur le micro des Ear (3)](docs/micro-silent.png) ![Son détecté sur le micro des Ear (3)](docs/micro-active.png)
+
+Le boîtier gère le talkie-walkie. Le voyant affiche le niveau audio local sans touche clavier ni programme supplémentaire. Les captures ci-dessus utilisent une entrée simulée.
+
+1. Connectez les Ear (3) à la PWA. Activez **Talkie-walkie** sur la carte principale avant l’appel. Si besoin, la PWA active d’abord le Super Mic et attend la confirmation des écouteurs. Pour conserver ce choix, ouvrez **Push-to-talk → Activer à la connexion**. Cette option s’applique aux Ear (3) connectés depuis ce navigateur et ne donne aucun accès au micro.
+2. Sélectionnez les Ear (3) comme entrée dans le navigateur et dans l’application d’appel. Cliquez sur **Voyant micro** puis autorisez le micro. Si l’entrée du navigateur ne porte pas le nom « Ear (3) », la PWA ferme aussitôt le flux. Un appel Bluetooth peut réduire la qualité de lecture audio.
+3. **Micro actif** indique un son au-dessus du seuil local. **Silence** peut correspondre à un micro coupé ou à une pause pendant un appui. Le voyant ne lit ni le bouton physique ni l’état de Discord ou Teams. Il ne garantit pas la confidentialité de l’appel.
+4. Cliquez sur **Détacher le voyant** pour le garder au-dessus des autres fenêtres dans un [navigateur compatible](https://developer.chrome.com/docs/web-platform/document-picture-in-picture). Déplacez-le où vous voulez. La PWA doit rester ouverte. Le titre de la page suit aussi le niveau du micro. Une fois installée, la PWA peut afficher son propre voyant dans la [barre de titre de sa fenêtre](https://developer.mozilla.org/en-US/docs/Web/API/Window_Controls_Overlay_API). Cette barre est distincte du menu système macOS et de la zone de notification Windows.
+5. Le carré **Arrêter** ferme le flux du navigateur. Fermer uniquement la fenêtre flottante conserve le voyant dans la PWA. La désactivation du talkie-walkie, la perte de la connexion ou le changement de périphérique arrêtent la mesure.
+
 ## Du bouton TALK au raccourci
 
 ![Choix de la touche de sortie dans le panneau TALK](docs/talk.png)
@@ -105,7 +117,7 @@ Le panneau Réglages propose aussi la faible latence, la détection intra-auricu
 4. Choisissez **Discord** et une touche, par exemple F9. Configurez la même touche dans Discord. Pour **Teams**, activez le raccourci de réactivation temporaire et laissez la réunion au premier plan.
 5. Pour envoyer de vraies touches à ces applications, suivez le [guide du relais local](companion/README.md). La PWA seule affiche les appuis. Le relais optionnel fonctionne sur le même ordinateur et maintient le raccourci jusqu’au relâchement, au maximum 30 secondes par appui. Les limitations d’arrière-plan du navigateur peuvent interrompre le signal.
 
-Le voyant indique l’état de l’appui. Il ne confirme pas que votre correspondant vous entend. Faites un essai hors réunion. En démo, la barre d’espace permet également de simuler le bouton quand le focus est sur le fond du tableau de bord.
+Le bouton de test indique l’état de l’appui. Il ne confirme pas que votre correspondant vous entend. Faites un essai hors réunion. En démo, la barre d’espace permet également de simuler le bouton quand le focus est sur le fond du tableau de bord.
 
 ### Maintien expérimental sur Mac
 
@@ -144,7 +156,7 @@ Les tests Playwright utilisent le Chromium installé dans /usr/bin/chromium si d
 
 ### Confidentialité et sécurité
 
-Pas de compte, de télémétrie ni de capture du micro. Les préférences sont stockées dans le navigateur. Les trames, les signaux appris et le code du relais restent en mémoire. Le cache hors ligne se limite à une liste d’assets statiques. Le relais écoute sur 127.0.0.1 et vérifie l’origine, le code de session et une liste de raccourcis autorisés. Ne communiquez jamais ce code.
+Pas de compte ni de télémétrie. Seul le voyant micro optionnel de la PWA demande un accès audio, après un clic explicite. Le navigateur analyse le niveau en mémoire, sans sauvegarde, lecture ni transmission du son par la PWA. Les préférences sont stockées dans le navigateur. Les trames, les signaux appris et le code du relais restent en mémoire. Le cache hors ligne se limite à une liste d’assets statiques. Le relais écoute sur 127.0.0.1 et vérifie l’origine, le code de session et une liste de raccourcis autorisés. Ne communiquez jamais ce code.
 
 L’image Docker applique les en-têtes de sécurité et la compression. Si vous hébergez directement le dossier `dist`, reprenez les règles de `docker/sws.toml` sur votre serveur HTTPS. Vérifiez les droits de diffusion des visuels de produit.
 

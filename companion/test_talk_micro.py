@@ -68,6 +68,21 @@ class MicroTest(unittest.TestCase):
             with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "suivre le doigt"):
                 micro.evaluate(quiet, [[level]*60 for level in (0, 700, 0, 800, 0)])
 
+    def test_speech_only_does_not_arm_physical_hold(self):
+        # Simulated digital mute while released, but also while held in silence.
+        quiet = [[0]*60 for _ in range(5)]
+        quiet[1][49] = 2
+        speech = [[0]*100 for _ in range(5)]
+        speech[1][61:91] = [3600]*30
+        speech[3][34:87] = [7200]*53
+        windows = [window for pair in zip(quiet, speech) for window in pair]
+        log = io.StringIO()
+        with patch("talk_micro.sample", side_effect=windows), redirect_stdout(log):
+            with self.assertRaisesRegex(RuntimeError, "suivre le doigt"):
+                micro.monitor(Mock(), lambda: True, self.output, 10)
+        self.assertIn("maintenu 2/2 · relâché 0/3", log.getvalue())
+        self.assertEqual(self.events, [])
+
     def test_ignore_only_isolated_spikes(self):
         held = [12]*60
         for n, result in ((1, 5), (2, 5), (3, None)):

@@ -86,3 +86,23 @@ button:enabled:active {
     animation: none !important;
   }
 }
+
+.app-title {
+  display: none;
+}
+@media (display-mode: window-controls-overlay) {
+  body {
+    padding-top: env(titlebar-area-height, 0px);
+  }
+  .app-title {
+    display: flex;
+    position: fixed;
+    z-index: 20;
+    top: env(titlebar-area-y);
+    left: env(titlebar-area-x);
+    width: env(titlebar-area-width);
+    height: env(titlebar-area-height);
+    background: var(--page);
+    -webkit-app-region: drag;
+  }
+}

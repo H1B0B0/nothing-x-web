@@ -135,11 +135,17 @@ async function mockSerial(page: Page, initial = true) {
     encode(3, [0x401e, [1, 7, 0]]),
     encode(4, [0x60ab, [1]]),
     encode(5, [0x60ab, [0]]),
+    encode(6, [0x405e, [0]]),
+    encode(7, [0x405e, [1]]),
+    encode(8, [0x4060, [0]]),
+    encode(9, [0x4060, [1]]),
   ].map((x) => [...x])
   await page.addInitScript(
     ({ frames, initial }) => {
       let controller: ReadableStreamDefaultController
       let anc = 1
+      let mic = 0
+      let walkie = 0
       let reads = 0
       const send = (n: number) => controller.enqueue(Uint8Array.from(frames[n]))
       const serial = {
@@ -160,6 +166,10 @@ async function mockSerial(page: Page, initial = true) {
                   send(0)
                   if (++reads === 2) document.body.dataset.checked = "yes"
                 }
+                if (cmd === 0xc05e) send(5 + mic)
+                if (cmd === 0xc060) send(7 + walkie)
+                if (cmd === 0xf05f) mic = bytes[8]
+                if (cmd === 0xf061 && mic) walkie = bytes[8]
                 if (cmd === 0xc01e) send(anc)
                 if (cmd === 0xf00f && bytes[9] === 7) anc = 2
               },
@@ -373,4 +383,110 @@ test("watch reads only standard battery and firmware services, then disconnects"
   await page.getByText("Choisir une montre").click()
   await expect(page.getByText("CMF Watch Pro 2 · 74% · Firmware 1.2.3")).toBeVisible()
   await expect(page.locator("body")).toHaveAttribute("data-disconnected", "yes")
+})
+
+async function meterSetup(page: Page, name = "Nothing Ear (3)") {
+  await page.addInitScript((label) => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: async () => {
+        document.body.dataset.mic = "opened"
+        const ctx = new AudioContext()
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        const sink = ctx.createMediaStreamDestination()
+        gain.gain.value = 0
+        osc.connect(gain).connect(sink)
+        osc.start()
+        const track = sink.stream.getAudioTracks()[0]
+        Object.defineProperty(track, "label", { value: label })
+        const stop = track.stop.bind(track)
+        track.stop = () => {
+          stop()
+          void ctx.close()
+          document.body.dataset.mic = "stopped"
+        }
+        window.addEventListener("sound-test", () => {
+          gain.gain.value = 0.4
+        })
+        window.addEventListener("quiet-test", () => {
+          gain.gain.value = 0
+        })
+        return sink.stream
+      },
+    })
+  }, name)
+  await mockSerial(page)
+  await connect(page)
+  const toggle = page.getByRole("switch", { name: "Talkie-walkie du boîtier" })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-checked", "true")
+  await expect(page.locator("body")).not.toHaveAttribute("data-mic", "opened")
+  await page.getByLabel("Activer le voyant micro").click()
+}
+
+test("microphone indicator follows local audio without simulating TALK and closes on disconnect", async ({
+  page,
+}) => {
+  await meterSetup(page)
+  await expect(page).toHaveTitle("Silence · Nothing X Web")
+  await page.evaluate(() => window.dispatchEvent(new Event("sound-test")))
+  await expect(page).toHaveTitle("Micro actif · Nothing X Web")
+  await expect(page.getByLabel("Maintenir pour parler")).toHaveCount(0)
+  await expect(page.getByText("Ear (3) · Niveau local")).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 760 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.evaluate(() => window.dispatchEvent(new Event("drop-test")))
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "stopped")
+  await expect(page).toHaveTitle("Nothing X Web")
+})
+
+test("wrong mic is immediately released", async ({ page }) => {
+  await meterSetup(page, "Built-in Microphone")
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "stopped")
+  await expect(page.getByRole("alert")).toContainText("Choisissez les Ear")
+})
+
+test("walkie automatic activation is opt-in and does not request the browser microphone", async ({
+  page,
+}) => {
+  await mockSerial(page)
+  await connect(page)
+  const toggle = page.getByRole("switch", { name: "Talkie-walkie du boîtier" })
+  await expect(toggle).toHaveAttribute("aria-checked", "false")
+  await page.getByLabel("Configurer le push-to-talk").click()
+  await page.getByRole("switch", { name: "Activer à la connexion" }).click()
+  await page.keyboard.press("Escape")
+  await expect(toggle).toHaveAttribute("aria-checked", "true")
+  await page.reload()
+  await connect(page)
+  await expect(toggle).toHaveAttribute("aria-checked", "true")
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-checked", "false")
+  await expect(page.getByLabel("Activer le voyant micro")).toHaveCount(0)
+})
+
+test("floating microphone shows sound, then silence, then stops the track", async ({
+  page,
+  context,
+}) => {
+  await meterSetup(page)
+  test.skip(
+    !(await page.evaluate(() => "documentPictureInPicture" in window)),
+    "Document PiP unavailable",
+  )
+  const opened = context.waitForEvent("page")
+  await page.getByLabel("Détacher le voyant").click()
+  const hud = await opened
+  await hud.setViewportSize({ width: 290, height: 86 })
+  await expect(hud.getByRole("status")).toHaveText("Silence")
+  await hud.evaluate(() => document.fonts.ready)
+  expect(await hud.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(290)
+  expect(await hud.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(86)
+  await page.evaluate(() => window.dispatchEvent(new Event("sound-test")))
+  await expect(hud.getByRole("status")).toHaveText("Micro actif")
+  await page.evaluate(() => window.dispatchEvent(new Event("quiet-test")))
+  await expect(hud.getByRole("status")).toHaveText("Silence")
+  await hud.getByLabel("Arrêter le voyant micro").click()
+  await expect(page.locator("body")).toHaveAttribute("data-mic", "stopped")
+  await expect.poll(() => hud.isClosed()).toBe(true)
 })
