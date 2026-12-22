@@ -36,7 +36,7 @@ Le script ne modifie aucun réglage. Il n’ouvre aucun flux audio, n’envoie r
 python3 ~/Downloads/talk_packetlogger.py
 ```
 
-3. Laissez le Terminal ouvert. Démarrez une capture du **Mac** dans PacketLogger. Reconnectez les Ear (3) déjà jumelés pour inclure la création de la liaison. Activez Super Mic et le mode talkie-walkie. Dans Discord, lancez le test micro avec les Ear (3) en entrée. Vérifiez que PacketLogger affiche du trafic.
+3. Sélectionnez **hors appel** ou **en appel** dans le Terminal. Démarrez une capture du **Mac** dans PacketLogger puis reconnectez les Ear (3) déjà jumelés. Pour le test hors appel, fermez Discord et les applications utilisant le micro. Pour le test en appel, activez Super Mic et le mode talkie-walkie puis lancez le test micro Discord avec les Ear (3). Vérifiez que PacketLogger affiche du trafic.
 4. Appuyez sur Entrée dans le Terminal. Suivez les trois consignes de maintien et de relâchement en silence, sans toucher un autre bouton. Après environ 18 secondes, arrêtez le test micro puis cliquez sur **Stop** dans PacketLogger.
 5. Enregistrez en format PacketLogger `.pklg`. Glissez ce fichier depuis le Finder dans le même Terminal puis appuyez sur Entrée. Le script compare les horaires de capture aux consignes conservées en mémoire. Si le script est fermé, recommencez avec une nouvelle capture.
 6. Partagez uniquement le bloc **Ear (3) · TALK · PacketLogger**. Supprimez la trace quand vous n’en avez plus besoin et retirez le profil de journalisation temporaire si vous l’avez installé pour ce test.
@@ -49,3 +49,37 @@ Le script utilise uniquement Python 3 et ne communique pas sur le réseau. Il re
 - Pour chaque groupe, les six colonnes alternent appui et relâchement. `#1` et `#2` désignent des contenus différents au sein du groupe. Seuls les labels et délais relatifs sont affichés. Un tiret indique une absence de message.
 - Le script cherche les événements de 150 ms avant à 1,15 s après chaque consigne. Les messages en dehors de ces fenêtres comptent dans **hors gestes**. Des résultats à 3/3 dans les deux sens et peu de messages hors gestes justifient un deuxième test de confirmation.
 - Des messages réguliers peuvent coïncider avec les gestes. Une absence de résultat ne prouve pas l’absence de tout événement Bluetooth. Le script écarte notamment les paquets fragmentés, les gros messages et les communications internes entre le boîtier et les écouteurs qui n’atteignent jamais le Mac.
+
+## Raccourci expérimental hors appel
+
+Dans les tests sur Ear (3), plusieurs appuis hors appel ont coïncidé avec la commande mains libres `AT+BVRA=1`. Elle demande l’activation de l’assistant vocal. Le Mac répond `OK`. Cette réponse ne correspond pas à un relâchement. Aucun signal répétable de relâchement n’a été identifié. En appel, aucun couple appui et relâchement exploitable n’a été observé.
+
+Le prototype [talk_direct.py](talk_direct.py) propose une impulsion unique, utilisable par exemple pour un raccourci de bascule. Il ne maintient pas la touche pendant l’appui. Il ne désactive pas Siri. Un autre geste des Ear (3) qui appelle l’assistant pourrait déclencher la même action.
+
+### Test sur Mac
+
+Copiez l’application Apple **PacketLogger.app** dans **Applications** et fermez sa fenêtre. Conservez le profil Bluetooth pendant le test. Sous macOS, dans le dossier du dépôt, lancez le compteur visuel sans émission de touche.
+
+```sh
+python3 companion/talk_direct.py
+```
+
+Reconnectez les Ear (3) après le lancement. Le prototype recherche le nom du modèle et la négociation du profil mains libres sur la même liaison. Attendez la confirmation dans le Terminal puis maintenez TALK une seconde hors appel. Vérifiez qu’une nouvelle demande apparaît à chaque essai. Arrêtez le test avec **Ctrl+C**.
+
+Si le compteur fonctionne, choisissez une touche libre parmi F8, F9, F13, F14 et F15. L’envoi nécessite l’autorisation **Accessibilité** pour le Terminal et agit sur le système entier. Fermez les applications sensibles. Relancez le programme puis reconnectez les Ear (3).
+
+```sh
+python3 companion/talk_direct.py --touche F13
+```
+
+Le prototype envoie une pression de 80 ms par activation, avec un délai minimal de 600 ms entre deux pressions. Le programme utilise le flux local de diagnostic de PacketLogger (`convert -s -f nhdr`). Ce flux peut contenir des données d’autres périphériques. Le programme ne l’enregistre pas et ne le transmet pas. La disponibilité du flux dépend de la version et des autorisations de macOS. Si le flux est refusé, ne lancez pas Python avec sudo. Ce mode reste à valider sur matériel.
+
+### Relire une capture existante
+
+La lecture hors ligne n’émet jamais de touche. Elle ne dépend pas des heures des consignes du script guidé. La trace doit inclure la reconnexion des Ear (3).
+
+```sh
+python3 companion/talk_direct.py --lecture ~/Downloads/talk.pklg
+```
+
+Les temps sont relatifs à la détection du nom du modèle. La détection se limite aux demandes d’activation et de désactivation du profil mains libres. Elle ne permet pas à elle seule d’attribuer un événement au bouton TALK.

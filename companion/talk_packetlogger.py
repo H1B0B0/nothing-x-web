@@ -71,6 +71,11 @@ def short_message(packet):
         for code in (b"AT+VGM", b"AT+VGS", b"AT+CKPD", b"AT+BVRA", b"AT+XAPL"):
             if code in body:
                 category = code.decode("ascii")
+                if code == b"AT+BVRA":
+                    if b"AT+BVRA=1\r" in body:
+                        category += "=1"
+                    elif b"AT+BVRA=0\r" in body:
+                        category += "=0"
                 break
     return handle & 0xFFF, cid, category, body
 
@@ -121,10 +126,12 @@ def report(stream, cues):
 
     if not counts["hci"]:
         raise ValueError("Aucun événement HCI ni paquet ACL entrant. Vérifiez le profil Bluetooth du Mac.")
-    if not counts["during"]:
-        raise ValueError("Capture interrompue ou vide pendant les consignes. Test non concluant.")
+    if last < cue_start or first > cue_end:
+        raise ValueError("Capture hors du créneau du test. Vérifiez le fichier et son heure d’enregistrement.")
     if first > cue_start or last < cue_end:
         raise ValueError("La trace ne couvre pas tous les gestes. Vérifiez le fichier et les heures de capture.")
+    if not counts["during"]:
+        raise ValueError("Aucun paquet pendant les consignes. Test non concluant.")
     lines = ["Ear (3) · TALK · PacketLogger", f"ACL entrants {counts['acl']} · courts complets {counts['small']}"]
     if first > start or last < end:
         lines.append("Couverture partielle des pauses avant ou après les consignes.")
@@ -165,8 +172,12 @@ def report(stream, cues):
 
 def guide():
     print("Ouvrez PacketLogger, démarrez la capture Mac avant de reconnecter vos Ear (3).")
-    print("Lancez un test micro avec les Ear (3). Laissez le mode talkie-walkie activé.")
-    input("Quand la capture et le micro sont actifs, appuyez sur Entrée. ")
+    outside = input("Hors appel [Entrée] ou en appel [a] ? ").strip().lower() != "a"
+    if outside:
+        print("Fermez Discord et les applications utilisant le micro. Désactivez le mode talkie-walkie.")
+    else:
+        print("Lancez un test micro avec les Ear (3). Laissez le mode talkie-walkie activé.")
+    input("Quand la capture Mac est active et les écouteurs prêts, appuyez sur Entrée. ")
     print("Gardez le silence et attendez la première consigne.", flush=True)
     start, cues = time.monotonic(), []
     for i, offset in enumerate(CUES):
@@ -174,18 +185,23 @@ def guide():
         cues.append(time.time())
         print(f"{1+i//2}/3 · " + ("RELÂCHEZ" if i % 2 else "MAINTENEZ TALK"), flush=True)
     time.sleep(2.5)
-    print("Fin. Arrêtez le test micro, puis cliquez sur Stop dans PacketLogger.")
+    if not outside:
+        print("Arrêtez le test micro.")
+    print("Fin. Cliquez sur Stop dans PacketLogger.")
     print("Enregistrez la trace en .pklg. Gardez cette fenêtre ouverte.")
     while True:
-        raw = input("Glissez le fichier ici puis Entrée (par défaut ~/Downloads/talk.pklg) ").strip()
+        raw = input("Glissez la nouvelle capture depuis le Finder puis Entrée ").strip()
         try:
-            path = Path(shlex.split(raw)[0] if raw else "~/Downloads/talk.pklg").expanduser()
+            path = Path(shlex.split(raw)[0]).expanduser()
         except (ValueError, IndexError):
             print("Chemin illisible. Glissez le fichier depuis le Finder.")
             continue
         try:
             if not path.is_file() or path.stat().st_size > MAX_BYTES:
                 print("Fichier absent ou supérieur à 128 Mio. Vérifiez la capture.")
+                continue
+            if path.stat().st_mtime < cues[0] - 1:
+                print("Ce fichier a été enregistré avant le test. Choisissez la nouvelle capture.")
                 continue
             with path.open("rb") as stream:
                 text = report(stream, cues)
