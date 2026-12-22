@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react"
 import tailwind from "@tailwindcss/vite"
 
 const csp =
-  "default-src 'self'; connect-src 'self' ws://127.0.0.1:49735; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'"
+  "default-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'"
 export default defineConfig({
   plugins: [
     {
@@ -45,7 +45,7 @@ export default defineConfig({
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
-      "Permissions-Policy": "camera=(), microphone=(), geolocation=(), serial=(self)",
+      "Permissions-Policy": "camera=(), microphone=(self), geolocation=(), serial=(self)",
     },
   },
 })

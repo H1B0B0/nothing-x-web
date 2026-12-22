@@ -64,12 +64,14 @@ function BluetoothTimings({ connection, sound }: Device["timings"]) {
 }
 
 export function Settings({
+  floatMenu,
   audioVisible,
   device: d,
   theme,
   setTheme,
 }: {
   device: Device
+  floatMenu: () => void
   audioVisible: boolean
   theme: string
   setTheme: (v: string) => void
@@ -121,7 +123,7 @@ export function Settings({
               toggle={(dual) => d.change({ dual })}
             />
           )}
-          {d.profile.superMic && <MicOptions device={d} />}
+          {d.profile.superMic && <MicOptions device={d} floatMenu={floatMenu} />}
           {d.state.leds && <Leds device={d} />}
           {d.status === "live" && <BluetoothTimings {...d.timings} />}
         </>
@@ -142,7 +144,11 @@ export function Settings({
   )
 }
 
-function MicOptions({ device: d }: { device: Device }) {
+function MicOptions({ device: d, floatMenu }: { device: Device; floatMenu: () => void }) {
+  const [hints, setHints] = useState(localStorage.getItem("callHints") !== "off")
+  const [alert, setAlert] = useState(
+    localStorage.getItem("callAlert") === "on" && window.Notification?.permission === "granted",
+  )
   return (
     <>
       <Switch label="Super Mic du boîtier" value={d.state.mic} toggle={(mic) => d.change({ mic })} />
@@ -150,8 +156,45 @@ function MicOptions({ device: d }: { device: Device }) {
         <Switch
           label="Mode talkie-walkie"
           value={d.state.walkie}
-          toggle={(walkie) => d.change({ walkie })}
+          toggle={(walkie) => {
+            d.change({ walkie })
+            if (walkie && d.status === "live") floatMenu()
+          }}
         />
+      )}
+      {d.status === "live" && (
+        <div className="space-y-2">
+          <Switch
+            label="Suggestions d’appel"
+            value={hints}
+            toggle={(value) => {
+              localStorage.setItem("callHints", value ? "on" : "off")
+              setHints(value)
+              window.dispatchEvent(new Event("callhints"))
+            }}
+          />
+          <p className="text-sm text-soft">
+            Proposer le talkie-walkie si le navigateur signale un changement d’entrée vers les Ear (3) ou
+            leur profil mains libres. L’accès micro peut être nécessaire pour identifier le modèle. Teams
+            et Discord ne signalent pas leurs appels à la PWA.
+          </p>
+          {hints && "Notification" in window && (
+            <Switch
+              label="Alerte en arrière-plan"
+              value={alert}
+              toggle={async (value) => {
+                if (value && (await Notification.requestPermission()) !== "granted")
+                  return d.warn("Les notifications ne sont pas autorisées.")
+                localStorage.setItem("callAlert", value ? "on" : "off")
+                setAlert(value)
+              }}
+            />
+          )}
+          <p className="text-sm text-soft">
+            « Appel · suivi micro » active le Super Mic et le talkie-walkie. Le navigateur mesure le son
+            sur place, sans enregistrement ni envoi.
+          </p>
+        </div>
       )}
     </>
   )

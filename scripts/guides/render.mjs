@@ -332,9 +332,9 @@ export function renderGuide(path, styleTag) {
         ${
           platformCopy?.menu
             ? `<section class="card lg:col-span-2">
-           <h2 class="title">${local("Mac menu bar", "Barre des menus du Mac")}</h2>
+           <h2 class="title">${local("Floating controls", "Commandes flottantes")}</h2>
            <p class="mt-3 max-w-3xl leading-relaxed text-soft">${platformCopy.menu}</p>
-           <a class="pill mt-5 inline-block" href="/#settings">${local("Open settings", "Ouvrir les réglages")} ${arrow}</a></section>`
+           <a class="pill mt-5 inline-block" href="/#quick">${local("Quick controls", "Menu rapide")} ${arrow}</a></section>`
             : ""
         }
         ${device ? `<div class="lg:col-span-2">${faq()}</div>` : ""}

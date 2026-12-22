@@ -92,7 +92,13 @@ export function useDevice(onAudioSelected: () => void) {
     setAvailable(port)
     if (reconnected && paused.current === "failed") paused.current = null
     const last = savedModel("lastConnectedModel")
-    if (port && last && automatic && !paused.current && !document.querySelector("dialog[open]"))
+    if (
+      port &&
+      last &&
+      automatic &&
+      !paused.current &&
+      (!document.querySelector("dialog[open]") || location.hash === "#quick")
+    )
       void connect(port, last, variant(localStorage.getItem("lastProduct")))
   })
   useEffect(() => {

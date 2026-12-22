@@ -10,7 +10,7 @@ test("container health, security headers, cache rules and private files", async 
     "x-content-type-options": "nosniff",
     "cache-control": "no-cache",
   })
-  expect(index.headers()["permissions-policy"]).toContain("microphone=()")
+  expect(index.headers()["permissions-policy"]).toContain("microphone=(self)")
   const worker = await request.get("/sw.js")
   expect(worker.headers()["content-type"]).toContain("javascript")
   expect(worker.headers()["cache-control"]).toBe("no-cache")

@@ -1,0 +1,33 @@
+name: Desktop PWA
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', 'tests/**', '.github/workflows/desktop.yml']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  quick-controls:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            chrome: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+          - os: windows-latest
+            chrome: 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - name: Check floating controls and synthetic audio in Chrome
+        env:
+          CHROMIUM_PATH: ${{ matrix.chrome }}
+        run: npm run test:e2e -- tests/call.spec.ts tests/install.spec.ts --reporter=line

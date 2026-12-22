@@ -30,3 +30,5 @@ Les noms et visuels Nothing et CMF restent la propriété de leurs titulaires. L
 - [headphone-1-pro.webp](https://intl.nothing.tech/products/headphone-1-pro) · [image](https://cdn.shopify.com/s/files/1/0585/2479/5086/files/headphone-1-pro-white.webp?v=1790233844)
 - [headphone-1.webp](https://nothing.tech/products/headphone-1) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/headphone-1-white-3_4-view-thumbnail.webp?v=1788847549)
 - [headphone-a.webp](https://nothing.tech/products/headphone-a) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/headphone-a-white-3_4-view-thumbnail.webp?v=1788847550)
+
+Le symbole GitHub provient de [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) sous [licence MIT](public/Octicons-LICENSE.txt). GitHub et son logo restent des marques de GitHub, Inc.

@@ -45,10 +45,7 @@ test("browse static guides without scripts, switch languages and find the select
 }) => {
   const page = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 320, height: 780 } })
   await page.goto("/fr/mac/")
-  await expect(page.getByRole("link", { name: /Ouvrir les réglages/ })).toHaveAttribute(
-    "href",
-    "/#settings",
-  )
+  await expect(page.getByRole("link", { name: /Menu rapide/ })).toHaveAttribute("href", "/#quick")
   await page.getByRole("link", { name: /Nothing Ear \(3\) B173/ }).click()
   await expect(page.locator("h1")).toHaveText("Nothing Ear (3)")
   await page.getByRole("link", { name: "English" }).click()

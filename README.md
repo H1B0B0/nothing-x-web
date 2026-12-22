@@ -30,7 +30,15 @@ The dashboard opens once the device responds. A dash means the device hasn’t r
 
 **Installation** is optional. Choose **Installer** to pin the app to the Dock, taskbar or home screen. After the first successful load, the interface works offline. Bluetooth still needs to be on. On supported desktop browsers, the mini window keeps battery levels and noise controls visible over other apps.
 
-**Mac menu bar.** The optional [Nothing X Menu companion](mac/README.md) shows battery levels and quick controls for the selected device while the app stays open. Ear (3) users can opt in to a local audio activity indicator during calls. It reports a system mute when available. Silence alone does not establish that TALK has been released.
+### Quick controls and Ear (3) calls
+
+On Mac and Windows, use **Mini-fenêtre** to float the controls above your call in browsers with Document Picture-in-Picture. **Menu rapide** also opens inside the app from the PWA title bar or shortcut menu where supported. No additional software is required.
+
+With Ear (3) connected, choose **Appel · suivi micro** to enable Super Mic and walkie-talkie and show an audio activity indicator. If Chrome reports a switch to an Ear (3) default input or hands-free route, the app may offer this action automatically. You can turn suggestions off or enable background alerts in **Réglages**. Browsers can hide device labels until microphone permission is granted. They do not report the start or end of Teams or Discord calls.
+
+**Son détecté** means the browser received sound. **Silence** can occur with TALK held or released. Neither reading confirms whether a call app is muted. Choose **Fin d’appel** to restore your previous settings before disconnecting. Closing the mini window stops the meter and leaves the hardware settings in place to avoid unexpectedly opening your microphone.
+
+[Preview the floating call indicator with simulated input](docs/call.png)
 
 ## Device profiles
 
@@ -47,7 +55,7 @@ Audio controls use [Web Serial over Bluetooth Classic](https://developer.chrome.
 
 ## Privacy and troubleshooting
 
-Commands travel directly between your browser and your device. The web app has no accounts, analytics or microphone access. If paired, the Mac companion exchanges the selected device’s display values and commands over loopback. The optional native meter does not save or transmit audio. Preferences and the last confirmed product profile stay in your browser.
+Commands travel directly between your browser and your device. There are no accounts or analytics. Preferences and the last confirmed product profile stay in your browser. The optional Ear (3) meter requests microphone access only when you choose to start it. The browser may briefly open your default input to identify the available microphones. Only an identified Ear (3) input is analysed. The meter runs locally for up to 30 minutes and never records or transmits audio.
 
 If the connection stalls, close other control apps, reconnect in your system’s Bluetooth settings and choose **Resélectionner dans le navigateur**. Include your model, browser, OS, firmware if known, and the connection counters in [a bug report](https://github.com/H1B0B0/nothing-x-web/issues/new). Please leave out personal identifiers and raw Bluetooth captures.
 
@@ -73,6 +81,8 @@ Tests use simulated devices. For a new model, include the model code and which c
 
 ## Credits and licence
 
-Thanks to [@Lisra-git](https://github.com/Lisra-git), author of the [first Ear (web) commit](https://github.com/radiance-project/ear-web/commit/e512d8b079b937c9178109a45cf824ffd5eb7bf9), RapidZapper for the original idea and Bluetooth work, [Bendix (@mrbrickstar)](https://github.com/mrbrickstar) for the original interface, and the [Radiance contributors](https://github.com/radiance-project). Their work made this project possible.
+A huge thank you to the team behind [Ear (web)](https://github.com/radiance-project/ear-web). Their work on the original interface and Bluetooth connection flow gave us a starting point. Their reverse engineering of the protocol, device identifiers, model-specific commands and gestures made it possible to bring these controls to the web.
+
+Special thanks to [@Lisra-git](https://github.com/Lisra-git), who made the [first Ear (web) commit](https://github.com/radiance-project/ear-web/commit/e512d8b079b937c9178109a45cf824ffd5eb7bf9), RapidZapper for the original idea and backend work, [Bendix (@mrbrickstar)](https://github.com/mrbrickstar) for the original frontend, and everyone who contributed to [Ear (web)](https://github.com/radiance-project/ear-web/graphs/contributors). Please check out [their app](https://earweb.bttl.xyz/) and give the project a star if you find it useful.
 
 Code is licensed under [AGPL v3](LICENSE). Product imagery, trademarks, icons and fonts retain their respective rights. See [third-party sources and licences](THIRD_PARTY.md).

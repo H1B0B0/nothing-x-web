@@ -1,6 +1,4 @@
-import { onMac, useMacMenu } from "./mac/useMacMenu"
-import { MenuSettings } from "./mac/MenuSettings"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { Sun, Moon, Settings2, Download, X } from "lucide-react"
 import { useWatches } from "./device/useWatches"
 import { WatchDashboard } from "./ui/Watch"
@@ -23,7 +21,7 @@ export function App() {
   const watches = useWatches()
   const device = useDevice(() => watches.select(null))
   const watch = watches.active
-  const menu = useMacMenu(device, !watch)
+  const floatMenu = useRef<() => void>(null)
   const canSwitch = !!(device.audio.length || watches.list.length) && device.status !== "connecting"
   const { notice, status } = device
   const { light, theme, setTheme } = useAppearance()
@@ -37,7 +35,9 @@ export function App() {
   }, [app.installed, status])
   return (
     <main className="mx-auto max-w-[1192px] px-4 pb-8 sm:px-8">
-      <div className="app-title items-center justify-center text-xs text-soft">Nothing X Web</div>
+      {(watch || !device.hasControls) && (
+        <div className="app-title items-center justify-center text-xs text-soft">Nothing X Web</div>
+      )}
       <header className="row h-22 sm:h-28">
         <div className="flex items-center gap-3 max-[370px]:gap-1 max-[370px]:[&>svg]:h-4 max-[370px]:[&>svg]:w-auto">
           <Matrix text="NOTHING X" height={20} />
@@ -45,7 +45,7 @@ export function App() {
             WEB
           </span>
         </div>
-        <div className="flex items-center gap-2 max-[370px]:gap-1">
+        <div className="flex items-center gap-2 max-[420px]:gap-1 max-[420px]:[&>.round]:size-9">
           {!app.installed && (
             <button
               aria-label="Installer"
@@ -59,7 +59,17 @@ export function App() {
               <span className="hidden text-sm font-medium sm:block">Installer</span>
             </button>
           )}
-          {!watch && device.hasControls && <MiniPlayer device={device} light={light} />}
+          {!watch && device.hasControls && (
+            <MiniPlayer
+              floatMenu={floatMenu}
+              key={device.active?.id ?? device.model}
+              device={device}
+              light={light}
+              quick={panel === "quick"}
+              open={() => show("quick")}
+              close={close}
+            />
+          )}
           <button
             aria-label={light ? "Thème sombre" : "Thème clair"}
             className="round"
@@ -67,6 +77,16 @@ export function App() {
           >
             {light ? <Moon size={20} /> : <Sun size={20} />}
           </button>
+          <a
+            href="https://github.com/H1B0B0/nothing-x-web"
+            className="round bg-transparent hover:bg-panel"
+            aria-label="Nothing X Web sur GitHub"
+            title="Voir le dépôt GitHub"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <img src="/github.svg" alt="" width={20} height={20} className={light ? "" : "invert"} />
+          </a>
           <button aria-label="Réglages" onClick={() => show("settings")} className="round">
             <Settings2 size={20} />
           </button>
@@ -80,8 +100,19 @@ export function App() {
       ) : (
         <Dashboard key={device.active?.id} device={device} show={show} />
       )}
-      {panel && (
+      {panel && (panel !== "quick" || watch) && (
         <Modal wide={panel === "model"} key={modelLink ?? panel} title={title} close={close}>
+          {panel === "quick" && watch && (
+            <button
+              className="pill w-full"
+              onClick={() => {
+                void watches.refresh(watch.source)
+                close()
+              }}
+            >
+              Actualiser {watch.name}
+            </button>
+          )}
           {panel === "model" && (
             <DevicePicker
               modelLink={modelLink}
@@ -97,8 +128,13 @@ export function App() {
           )}
           {panel === "settings" && (
             <>
-              {onMac && <MenuSettings menu={menu} />}
-              <Settings audioVisible={!watch} device={device} theme={theme} setTheme={setTheme} />
+              <Settings
+                floatMenu={() => floatMenu.current?.()}
+                audioVisible={!watch}
+                device={device}
+                theme={theme}
+                setTheme={setTheme}
+              />
               <button className="pill w-full" onClick={() => show("install")}>
                 {app.installed ? "État de l’application" : "Installation et accès hors ligne"}
               </button>

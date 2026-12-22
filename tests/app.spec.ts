@@ -40,7 +40,7 @@ test("demo panel, theme and gestures", async ({ page }) => {
   await expect(page.getByLabel("Thème sombre")).toBeVisible()
   await home(page)
   await demo(page)
-  await expect(page.getByText("CMF Buds Pro 2")).toBeVisible()
+  await expect(page.getByText("CMF Buds Pro 2", { exact: true })).toBeVisible()
 })
 
 test("manifest, offline reload and shortcut", async ({ page, context }) => {
@@ -51,6 +51,7 @@ test("manifest, offline reload and shortcut", async ({ page, context }) => {
   const manifest = await page.evaluate(async () => await (await fetch("/manifest.webmanifest")).json())
   expect(manifest.display).toBe("standalone")
   expect(manifest.shortcuts.map((entry: { url: string }) => entry.url)).toEqual([
+    "/#quick",
     "/#gestures",
     "/#settings",
     "/#model",

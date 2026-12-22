@@ -25,8 +25,9 @@
     { "src": "/mobile.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "Connexion d’un appareil depuis un téléphone" }
   ],
   "shortcuts": [
+    { "name": "Menu rapide", "url": "/#quick", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Commandes", "url": "/#gestures", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Réglages rapides", "url": "/#settings", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Réglages", "url": "/#settings", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Appareil", "url": "/#model", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }

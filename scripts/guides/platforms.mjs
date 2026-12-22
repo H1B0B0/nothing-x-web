@@ -12,7 +12,7 @@ export const platforms = {
       question: "Can I use Safari’s Add to Dock?",
       answer:
         "Safari can open the interface, but it lacks Web Serial over Bluetooth Classic. Install from Chrome instead and use the same Chrome profile that you granted access to.",
-      menu: "For controls in the macOS menu bar, open Réglages to set up the optional native companion. The web app alone cannot add an icon there. The companion can indicate audio activity and macOS mute where available. Silence does not establish whether the Ear (3) TALK button is pressed.",
+      menu: "Open Mini-fenêtre in Chrome to keep the controls above your call. On Ear (3), choose Appel · suivi micro for a local sound indicator. A switch to a hands-free audio device may trigger a suggestion. The web app cannot detect every call or confirm mute from silence.",
     },
     fr: {
       intro:
@@ -25,7 +25,7 @@ export const platforms = {
       question: "Puis-je utiliser Ajouter au Dock depuis Safari ?",
       answer:
         "Safari ouvre l’interface, mais ne prend pas en charge Web Serial sur Bluetooth classique. Installez l’application depuis Chrome avec le profil auquel vous avez accordé l’accès.",
-      menu: "Pour la barre des menus de macOS, ouvrez Réglages et configurez le compagnon natif facultatif. La PWA seule ne peut pas y ajouter d’icône. Le compagnon peut indiquer l’activité sonore et la coupure du micro par macOS si elle est disponible. Un silence ne permet pas de savoir si le bouton TALK des Ear (3) est enfoncé.",
+      menu: "Ouvrez la mini-fenêtre dans Chrome pour garder les commandes au-dessus de votre appel. Sur Ear (3), choisissez Appel · suivi micro pour afficher l’activité sonore. Un changement de profil audio peut déclencher une suggestion. La PWA ne détecte pas tous les appels et le silence ne confirme pas une coupure.",
     },
   },
   windows: {
@@ -38,6 +38,7 @@ export const platforms = {
         "In a current Edge or Chrome window, select the paired Bluetooth device in the browser prompt. If you have a work PC, site permissions for serial ports may be managed by your organisation.",
       install:
         "Choose Installer or open the Apps menu in Edge to install this site. Find Nothing X Web in Start, right-click the app and choose Pin to taskbar.",
+      menu: "Use Mini-fenêtre in Edge or Chrome for floating controls. If the taskbar shortcut menu lists Menu rapide, use it to reopen the controls. On Ear (3), Appel · suivi micro starts walkie-talkie and a local sound indicator. Silence alone does not confirm mute.",
       question: "Why does Windows play music while the controls are offline?",
       answer:
         "Audio output and the control port are separate connections. Close any other Nothing X Web windows, select your device in Add a device and allow the Bluetooth port in Edge or Chrome.",
@@ -50,6 +51,7 @@ export const platforms = {
         "Dans Edge ou Chrome à jour, sélectionnez l’appareil associé dans la fenêtre du navigateur. Sur un PC professionnel, votre organisation peut gérer les autorisations des ports série.",
       install:
         "Choisissez Installer ou passez par le menu Applications d’Edge. Retrouvez Nothing X Web dans Démarrer, faites un clic droit et choisissez Épingler à la barre des tâches.",
+      menu: "Ouvrez la mini-fenêtre avec Edge ou Chrome. Si le menu de la barre des tâches propose Menu rapide, utilisez ce raccourci pour retrouver les commandes. Sur Ear (3), Appel · suivi micro active le talkie-walkie et affiche l’activité sonore. Le silence seul ne confirme pas la coupure.",
       question: "Pourquoi Windows diffuse-t-il la musique sans afficher les réglages ?",
       answer:
         "Le son et les commandes utilisent des connexions distinctes. Fermez les autres fenêtres de Nothing X Web, cliquez sur Ajouter un appareil et autorisez le port Bluetooth dans Edge ou Chrome.",

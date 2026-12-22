@@ -19,7 +19,7 @@ export function NoiseModes({ device: { state, change, pending } }: { device: Dev
           key={n}
           disabled={!state.anc}
           aria-busy={pending.anc !== undefined && (n === 1 ? active : n === state.anc)}
-          className="group flex flex-col items-center gap-2 text-xs sm:text-sm"
+          className="group flex flex-col items-center gap-2 bg-transparent text-xs sm:text-sm"
           aria-pressed={n === 1 ? active : n === state.anc}
           onClick={() => change({ anc: n })}
         >

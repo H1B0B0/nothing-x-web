@@ -3,6 +3,7 @@ import { devices, type Model } from "../device/models"
 import type { Device } from "../device/useDevice"
 
 const titles = {
+  quick: "Menu rapide",
   model: "Ajouter un appareil",
   settings: "Réglages",
   gestures: "Commandes",
@@ -21,7 +22,7 @@ function shortcut(hash = location.hash) {
 export function usePanels({ status, hasControls }: Device) {
   const [requested, show] = useState<Panel | null>(shortcut)
   const [modelLink, setModelLink] = useState(() => linkedModel(location.hash))
-  const needsDevice = requested === "gestures"
+  const needsDevice = requested === "gestures" || requested === "quick"
   const panel = status === "connecting" ? null : needsDevice && !hasControls ? "model" : requested
   useEffect(() => {
     const navigate = () => {
