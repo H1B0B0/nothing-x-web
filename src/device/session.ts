@@ -7,7 +7,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function choosePort() {
   if (!navigator.serial)
-    throw Error("Web Serial nécessite Chrome ou Edge sur ordinateur, en HTTPS ou sur localhost.")
+    throw Error("Utilisez Chrome sur Android ou sur ordinateur en HTTPS ou sur localhost.")
   const options = {
     allowedBluetoothServiceClassIds: [service],
     filters: [{ bluetoothServiceClassId: service }],
@@ -26,6 +26,8 @@ export class Session {
   private state: State = {}
   private timer?: number
   private timeout?: number
+  private ready = false
+  private handleDisconnect = () => this.lost()
   onData: (state: State) => void = () => {}
   onLost: () => void = () => {}
   onEvent: (frame: Frame) => void = () => {}
@@ -36,6 +38,8 @@ export class Session {
     this.model = model
   }
   async start() {
+    this.port.addEventListener("disconnect", this.handleDisconnect)
+    this.timeout = window.setTimeout(() => this.lost(), 10000)
     await this.port.open({ baudRate: 9600, bufferSize: 4096 })
     if (this.closed) {
       await this.port.close()
@@ -44,12 +48,16 @@ export class Session {
     this.reader = this.port.readable!.getReader()
     this.reading = this.listen(this.reader)
     this.refresh()
-    this.timer = window.setInterval(() => this.send([0xc007]), 60000)
-    this.timeout = window.setTimeout(() => {
-      if (!this.state.battery && !this.state.firmware) this.lost()
-    }, 6500)
+    // A silent Bluetooth drop doesn't always close the stream.
+    this.timer = window.setInterval(() => {
+      this.timeout = window.setTimeout(() => this.lost(), 10000)
+      this.checkLink()
+    }, 60000)
   }
 
+  checkLink() {
+    this.send([this.state.firmware ? 0xc042 : 0xc007])
+  }
   refresh() {
     for (const command of queries(this.model)) this.send([command])
   }
@@ -93,8 +101,13 @@ export class Session {
           const patch = decode(frame, this.state)
           if (Object.keys(patch).length) {
             this.state = { ...this.state, ...patch }
-            this.onData(this.state)
-          } else this.onEvent(frame)
+            if (patch.firmware || (patch.battery && Object.keys(patch.battery).length > 0)) {
+              clearTimeout(this.timeout)
+              this.ready = true
+            }
+            if (this.ready) this.onData(this.state)
+          }
+          this.onEvent(frame)
         }
       }
     } catch {
@@ -112,6 +125,7 @@ export class Session {
   async close() {
     if (this.closed) return
     this.closed = true
+    this.port.removeEventListener("disconnect", this.handleDisconnect)
     clearInterval(this.timer)
     clearTimeout(this.timeout)
     await this.reader?.cancel().catch(() => {})

@@ -163,6 +163,38 @@ function Pairing({ talk: t }: { talk: Talk }) {
   )
 }
 
+function Diagnostic({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const [manual, setManual] = useState(false)
+  return (
+    <div className="space-y-2 text-sm">
+      <button
+        className="pill w-full"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text)
+            setCopied(true)
+          } catch {
+            setManual(true)
+          }
+        }}
+      >
+        {copied ? "Diagnostic copié" : "Copier le diagnostic"}
+      </button>
+      <details open={manual}>
+        <summary className="cursor-pointer text-soft">Voir le rapport local</summary>
+        <pre className="mt-2 max-h-40 select-all overflow-auto rounded-xl bg-tile p-3 text-xs whitespace-pre-wrap">
+          {text}
+        </pre>
+        <p className="mt-2 text-soft">
+          Aucun enregistrement audio. Seuls les codes, tailles et délais des messages et les réglages du
+          micro sont résumés.
+        </p>
+      </details>
+    </div>
+  )
+}
+
 export function TalkPanel({ device: d, talk: t }: { device: Device; talk: Talk }) {
   const binding = shortcut(t.target, t.key)
   return (
@@ -188,11 +220,12 @@ export function TalkPanel({ device: d, talk: t }: { device: Device; talk: Talk }
         {d.status !== "live" ? (
           <>
             <p className="text-sm text-soft">
-              Connectez les Ear (3) pour détecter les appuis et les relâchements du bouton du boîtier.
+              En démo, le bouton du boîtier ne peut pas être détecté. Pour le tester, connectez les Ear
+              (3) dans Chrome sur Android ou sur ordinateur.
             </p>
             <button
               className="pill w-full bg-ink text-page"
-              disabled={d.status === "connecting"}
+              disabled={!navigator.serial}
               onClick={d.connect}
             >
               Connecter les Ear (3)
@@ -203,23 +236,43 @@ export function TalkPanel({ device: d, talk: t }: { device: Device; talk: Talk }
             <p className="text-sm text-soft">
               {t.pair
                 ? "Deux cycles identiques reçus. Vérifiez le voyant avant d’associer une application."
-                : "Lancez la détection, puis appuyez et relâchez TALK deux fois. Certains boîtiers changent uniquement de micro."}
+                : "Pendant un appel de test avec les Ear (3) comme micro, lancez la détection. Maintenez TALK une seconde, relâchez puis recommencez une fois en moins de 12 secondes."}
             </p>
+            {t.learning && (
+              <div className="space-y-2 text-sm tabular-nums">
+                <div className="row">
+                  <span className="flex items-center gap-2">
+                    <span className="size-2 animate-pulse rounded-full bg-accent" />
+                    Écoute en cours
+                  </span>
+                  <span>{t.progress.seconds} s</span>
+                </div>
+                <div className="row text-soft">
+                  <span>Messages reçus</span>
+                  {t.progress.frames}
+                </div>
+                <div className="row text-soft">
+                  <span>Notifications</span>
+                  {t.progress.notifications}
+                </div>
+                <div className="row text-soft">
+                  <span>Signaux possibles</span>
+                  {t.samples.length}/4
+                </div>
+              </div>
+            )}
             <button
               className="pill w-full bg-ink text-page"
               onClick={t.learning ? t.reset : t.calibrate}
             >
-              {t.learning
-                ? "Détection (" + t.samples.length + "/4) · Annuler"
-                : t.pair
-                  ? "Recommencer"
-                  : "Détecter les appuis"}
+              {t.learning ? "Annuler la détection" : t.pair ? "Recommencer" : "Détecter les appuis"}
             </button>
             {t.message && (
               <p role="status" className="text-sm">
                 {t.message}
               </p>
             )}
+            {t.diagnostic && <Diagnostic text={t.diagnostic} />}
             {t.pair && (
               <Switch
                 label="Utiliser ce signal pour TALK"

@@ -1,5 +1,5 @@
 import { photo } from "../device/images"
-import { Bluetooth, BluetoothConnected, ChevronDown, LoaderCircle } from "lucide-react"
+import { BluetoothOff, ChevronDown, X } from "lucide-react"
 import { devices } from "../device/models"
 import type { Device } from "../device/useDevice"
 import { Gauge } from "./Graphics"
@@ -16,7 +16,6 @@ export function DeviceCard({
 }) {
   const { model, state, status } = d
   const live = status === "live"
-  const pending = status === "connecting"
   const name = devices[model]
 
   return (
@@ -42,22 +41,16 @@ export function DeviceCard({
           </button>
           <p className="mt-2 flex items-center gap-2 text-sm text-black/65" role="status">
             <span className={"size-2 rounded-full " + (live ? "bg-green-700" : "bg-accent")} />
-            {live ? "Connecté" : pending ? "Connexion…" : "Mode démo"}
+            {live ? "Connecté" : "Mode démo"}
           </p>
         </div>
         <button
-          onClick={live ? d.disconnect : d.connect}
-          disabled={pending}
+          aria-label={live ? "Déconnecter" : "Quitter la démo"}
+          onClick={d.disconnect}
           className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#151516] px-3 text-[13px] font-medium text-white hover:bg-black sm:px-5 sm:text-sm"
         >
-          {pending ? (
-            <LoaderCircle className="animate-spin" size={18} />
-          ) : live ? (
-            <BluetoothConnected size={18} />
-          ) : (
-            <Bluetooth size={18} />
-          )}
-          {live ? "Déconnecter" : "Connecter"}
+          {live ? <BluetoothOff size={18} /> : <X size={18} />}
+          <span className="max-[400px]:sr-only">{live ? "Déconnecter" : "Quitter la démo"}</span>
         </button>
       </div>
       <img

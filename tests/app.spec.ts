@@ -1,8 +1,26 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { encode } from "../src/device/protocol.ts"
+
+async function home(page: Page) {
+  await expect(page.getByRole("heading", { name: "Aucun appareil connecté" })).toBeVisible()
+  await expect(page.getByText(/Mode démo|[0-9]+%|Transparence|Push-to-talk/)).toHaveCount(0)
+  await expect(page.getByLabel("Mini-fenêtre")).toHaveCount(0)
+}
+
+async function demo(page: Page) {
+  await page.getByRole("button", { name: "Essayer la démo" }).click()
+  await expect(page.getByText("Mode démo")).toBeVisible()
+}
+
+async function connect(page: Page) {
+  await page.getByRole("button", { name: "Ajouter un appareil" }).click()
+  await page.getByRole("button", { name: "Connecter", exact: true }).click()
+}
 
 test("demo panel, theme and gestures", async ({ page }) => {
   await page.goto("/")
+  await home(page)
+  await demo(page)
   await page.getByText("Basses", { exact: true }).click()
   await expect(page.getByText("Basses", { exact: true })).toHaveAttribute("aria-pressed", "true")
   await page.getByText("Transparence").click()
@@ -19,11 +37,15 @@ test("demo panel, theme and gestures", async ({ page }) => {
   await expect(page.getByText("Dirac")).toBeVisible()
   await page.reload()
   await expect(page.getByLabel("Thème sombre")).toBeVisible()
+  await home(page)
+  await demo(page)
   await expect(page.getByText("CMF Buds Pro 2")).toBeVisible()
 })
 
 test("push-to-talk releases on keyboard, pointer cancellation and blur", async ({ page }) => {
   await page.goto("/")
+  await home(page)
+  await demo(page)
   const mic = page.getByLabel("Maintenir pour parler")
   await expect(mic).toBeVisible()
   await page.keyboard.down("Space")
@@ -52,10 +74,17 @@ test("manifest, offline reload and shortcut", async ({ page, context }) => {
   expect(manifest.shortcuts[0].url).toBe("/#talk")
   await context.setOffline(true)
   await page.reload()
-  await expect(page.getByText("Mode démo")).toBeVisible()
+  await home(page)
+  await expect
+    .poll(() =>
+      page
+        .locator("img")
+        .evaluateAll((images) => images.every((i) => (i as HTMLImageElement).naturalWidth > 0)),
+    )
+    .toBe(true)
   await page.goto("/#talk")
-  await expect(page.getByRole("dialog")).toBeVisible()
-  expect(await page.locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.getByRole("dialog", { name: "Ajouter un appareil" })).toBeVisible()
+  await expect(page.getByText("Détecter les appuis")).toHaveCount(0)
 })
 
 test("small screens stay inside viewport", async ({ page }) => {
@@ -63,14 +92,43 @@ test("small screens stay inside viewport", async ({ page }) => {
   for (const width of [320, 375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 820 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-    await page.getByRole("button", { name: /Appareil/ }).click()
+    await home(page)
+    await page.getByRole("button", { name: "Ajouter un appareil" }).click()
     await page.getByLabel("Modèle").selectOption("B195")
     await page.keyboard.press("Escape")
+    await demo(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.getByRole("button", { name: "Quitter la démo" }).click()
   }
 })
 
-test("mock Web Serial reads, writes, learns an unknown push and disconnects", async ({ page }) => {
+test("model and gesture menus keep their chevrons centred and inset", async ({ page }) => {
+  async function checkMenus() {
+    const menus = page.locator("select")
+    await expect(menus.first()).toBeVisible()
+    for (const menu of await menus.all()) {
+      const field = (await menu.boundingBox())!
+      const icon = (await menu.locator("+ svg").boundingBox())!
+      expect(field.x + field.width - icon.x - icon.width).toBeCloseTo(16)
+      expect(field.y + field.height / 2).toBeCloseTo(icon.y + icon.height / 2)
+      await expect(menu).toHaveCSS("appearance", "none")
+    }
+  }
+  await page.goto("/")
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.getByText("Ajouter un appareil").click()
+    await checkMenus()
+    await page.keyboard.press("Escape")
+    await demo(page)
+    await page.getByText("Commandes", { exact: true }).click()
+    await checkMenus()
+    await page.keyboard.press("Escape")
+    await page.getByLabel("Quitter la démo").click()
+  }
+})
+
+async function mockSerial(page: Page, initial = true) {
   const samples = [
     encode(1, [0x4007, [3, 2, 79, 3, 83, 4, 45]]),
     encode(2, [0x401e, [1, 1, 0]]),
@@ -78,43 +136,129 @@ test("mock Web Serial reads, writes, learns an unknown push and disconnects", as
     encode(4, [0x60ab, [1]]),
     encode(5, [0x60ab, [0]]),
   ].map((x) => [...x])
-  await page.addInitScript((frames) => {
-    let controller: ReadableStreamDefaultController
-    let anc = 1
-    const send = (n: number) => controller.enqueue(Uint8Array.from(frames[n]))
-    const serial = {
-      requestPort: async (options: SerialPortRequestOptions) => {
-        if (!options.filters?.length) throw Error()
-        return {
-          open: async () => {},
-          close: async () => {},
-          readable: new ReadableStream({
-            start(c) {
-              controller = c
-            },
-          }),
-          writable: new WritableStream({
-            write(bytes: Uint8Array) {
-              const cmd = bytes[3] + bytes[4] * 256
-              if (cmd === 0xc007) send(0)
-              if (cmd === 0xc01e) send(anc)
-              if (cmd === 0xf00f && bytes[9] === 7) anc = 2
-            },
-          }),
-        }
-      },
-    }
-    Object.defineProperty(navigator, "serial", { value: serial })
-    window.addEventListener("press-test", () => send(3))
-    window.addEventListener("release-test", () => send(4))
-  }, samples)
+  await page.addInitScript(
+    ({ frames, initial }) => {
+      let controller: ReadableStreamDefaultController
+      let anc = 1
+      let reads = 0
+      const send = (n: number) => controller.enqueue(Uint8Array.from(frames[n]))
+      const serial = {
+        requestPort: async (options: SerialPortRequestOptions) => {
+          if (!options.filters?.length) throw Error()
+          const port = Object.assign(new EventTarget(), {
+            open: async () => {},
+            close: async () => {},
+            readable: new ReadableStream({
+              start(c) {
+                controller = c
+              },
+            }),
+            writable: new WritableStream({
+              write(bytes: Uint8Array) {
+                const cmd = bytes[3] + bytes[4] * 256
+                if (cmd === 0xc007 && initial) {
+                  send(0)
+                  if (++reads === 2) document.body.dataset.checked = "yes"
+                }
+                if (cmd === 0xc01e) send(anc)
+                if (cmd === 0xf00f && bytes[9] === 7) anc = 2
+              },
+            }),
+          })
+          window.addEventListener("drop-test", () => port.dispatchEvent(new Event("disconnect")))
+          return port
+        },
+      }
+      window.addEventListener("battery-test", () => send(0))
+      Object.defineProperty(navigator, "serial", { value: serial })
+      window.addEventListener("press-test", () => send(3))
+      window.addEventListener("release-test", () => send(4))
+    },
+    { frames: samples, initial },
+  )
   await page.goto("/")
-  await page.getByText("Connecter", { exact: true }).click()
+}
+
+test("cancelling the browser picker leaves no simulated device", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "serial", {
+      value: {
+        requestPort: async () => {
+          throw new DOMException("cancel", "NotFoundError")
+        },
+      },
+    }),
+  )
+  await page.goto("/")
+  await connect(page)
+  await home(page)
+  await expect(page.getByRole("alert")).toHaveCount(0)
+})
+
+test("a silent serial port times out and never enables controls", async ({ page }) => {
+  await page.clock.install()
+  await mockSerial(page, false)
+  await connect(page)
+  await expect(page.getByText("Connexion en cours…")).toBeVisible()
+  await page.clock.fastForward(11000)
+  await home(page)
+  await expect(page.getByRole("alert")).toContainText("sans réponse")
+})
+
+test("wait for a valid device response and clear an open panel on Bluetooth loss", async ({ page }) => {
+  await mockSerial(page, false)
+  await connect(page)
+  await expect(page.getByText("Connexion en cours…")).toBeVisible()
+  await expect(page.getByText("Transparence")).toHaveCount(0)
+  await page.evaluate(() => window.dispatchEvent(new Event("battery-test")))
+  await expect(page.getByText("79%")).toBeVisible()
+  await page.getByLabel("Configurer le push-to-talk").click()
+  await page.evaluate(() => window.dispatchEvent(new Event("drop-test")))
+  await home(page)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
+test("TALK reports silence and distinguishes unrelated data from presses", async ({ page }) => {
+  await page.clock.install()
+  await mockSerial(page, false)
+  await connect(page)
+  await page.evaluate(() => window.dispatchEvent(new Event("battery-test")))
+  await page.getByLabel("Configurer le push-to-talk").click()
+  await page.clock.runFor(1500)
+  const start = page.getByText("Détecter les appuis")
+  await start.click()
+  await expect(page.getByText("Écoute en cours")).toBeVisible()
+  await page.clock.fastForward(12500)
+  await expect(page.getByText(/Aucune donnée reçue/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Copier le diagnostic" })).toBeVisible()
+  await start.click()
+  await page.evaluate(() => window.dispatchEvent(new Event("battery-test")))
+  await page.clock.fastForward(12500)
+  await expect(page.getByText(/Les Ear \(3\) répondent/)).toBeVisible()
+  await page.getByText("Voir le rapport local").click()
+  await expect(page.locator("pre")).toContainText("0x4007")
+  await expect(page.locator("pre")).not.toContainText("79%")
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.getByText("Copier le diagnostic").click()
+  await expect(page.getByText("Diagnostic copié")).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    await page.locator("pre").textContent(),
+  )
+  await expect(page.getByText("Utiliser ce signal pour TALK")).toHaveCount(0)
+})
+
+test("mock Web Serial reads, writes, learns an unknown push and disconnects", async ({ page }) => {
+  await mockSerial(page)
+  await page.goto("/?test=talk#talk")
+  await page.getByRole("button", { name: "Connecter", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "Push-to-talk" })).toBeVisible()
+  await page.keyboard.press("Escape")
   await expect(page.getByText("79%")).toBeVisible()
   await page.getByText("Transparence").click()
   await expect(page.getByText(/ambiants/)).toBeVisible()
   await page.getByLabel("Configurer le push-to-talk").click()
   await page.getByText("Détecter les appuis").click()
+  await page.waitForFunction(() => document.body.dataset.checked === "yes")
   for (const type of ["press", "release", "press", "release"])
     await page.evaluate((type) => window.dispatchEvent(new Event(type + "-test")), type)
   const relayEvents: string[] = []
@@ -132,6 +276,7 @@ test("mock Web Serial reads, writes, learns an unknown push and disconnects", as
       },
     })
   })
+  await expect(page.locator("pre")).toContainText("Réponse batterie ou firmware · oui")
   await page.getByRole("button", { name: "F9", exact: true }).click()
   await page.getByText(/Comment envoyer la touche/).click()
   await page.getByLabel("Code du relais").fill("local-test")
@@ -147,7 +292,7 @@ test("mock Web Serial reads, writes, learns an unknown push and disconnects", as
   await expect.poll(() => relayEvents.at(-1)).toBe("/Discord/F9/up")
   await expect(page.getByLabel("Maintenir pour parler")).toHaveAttribute("aria-pressed", "false")
   await page.getByText("Déconnecter").click()
-  await expect(page.getByText("Mode démo")).toBeVisible()
+  await home(page)
 })
 
 test("mini-window shares device state with main controls", async ({ page, context }) => {
@@ -156,6 +301,8 @@ test("mini-window shares device state with main controls", async ({ page, contex
     !(await page.evaluate(() => "documentPictureInPicture" in window)),
     "Document PiP unavailable",
   )
+  await home(page)
+  await demo(page)
   const opened = context.waitForEvent("page")
   await page.getByLabel("Mini-fenêtre").click()
   const mini = await opened
@@ -172,10 +319,14 @@ test("mini-window shares device state with main controls", async ({ page, contex
 })
 
 test("TALK is exclusive to Ear (3) and remembers the outgoing key", async ({ page }) => {
-  await page.goto("/#talk")
+  await page.goto("/")
+  await demo(page)
+  await page.getByLabel("Configurer le push-to-talk").click()
   await page.getByText("F9", { exact: true }).click()
   await expect(page.locator("kbd")).toHaveText("F9")
   await page.reload()
+  await demo(page)
+  await page.getByLabel("Configurer le push-to-talk").click()
   await expect(page.getByRole("button", { name: "F9", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",

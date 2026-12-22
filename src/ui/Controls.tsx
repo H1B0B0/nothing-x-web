@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react"
-import { X, Check } from "lucide-react"
+import { useEffect, useRef, type ReactNode, type ComponentProps } from "react"
+import { X, Check, ChevronDown } from "lucide-react"
 
 export function Modal({
   title,
@@ -70,6 +70,25 @@ export function Toggle({ on }: { on: boolean }) {
     >
       <span
         className={"size-4 rounded-full bg-white transition-transform " + (on ? "translate-x-5" : "")}
+      />
+    </span>
+  )
+}
+
+export function Select({ compact = false, ...props }: ComponentProps<"select"> & { compact?: boolean }) {
+  return (
+    <span className={"relative block min-w-0 " + (compact ? "w-full sm:w-[57%]" : "w-full")}>
+      <select
+        {...props}
+        className={
+          "block w-full appearance-none truncate bg-tile pr-12 pl-4 text-ink hover:brightness-110 " +
+          (compact ? "h-12 rounded-xl" : "h-14 rounded-2xl")
+        }
+      />
+      <ChevronDown
+        size={18}
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2"
       />
     </span>
   )

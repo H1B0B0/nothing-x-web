@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { encode, Decoder } from "../src/device/protocol.ts"
 import { decode, demo, queries, update } from "../src/device/settings.ts"
-import { candidate, matchingPair } from "../src/talk/events.ts"
+import { candidate, createProbe, matchingPair } from "../src/talk/events.ts"
 import { devices, type Model } from "../src/device/models.ts"
 
 const frame = (command: number, ...payload: number[]) => ({
@@ -62,7 +62,7 @@ test("case gestures use device 4 and require a recognized action", () => {
   assert.throws(() => update("B173", demo("B173"), { gesture: { ...gesture, action: 255 } }))
 })
 test("TALK calibration rejects known pushes, long data, replies and inconsistent samples", () => {
-  for (const code of [0x6001, 0x6003, 0x4007, 0x4060, 0xe01c, 0x705f])
+  for (const code of [0x6001, 0x6002, 0x6003, 0x4007, 0x4060, 0xe01c, 0x705f])
     assert.equal(candidate(frame(code, 1)), undefined)
   assert.equal(candidate(frame(0x60ab, 1, 2, 3, 4, 5)), undefined)
   const a = candidate(frame(0x60ab, 1))!,
@@ -70,4 +70,18 @@ test("TALK calibration rejects known pushes, long data, replies and inconsistent
   assert.deepEqual(matchingPair([a, b, a, b]), { down: a, up: b })
   assert.equal(matchingPair([a, a, a, a]), undefined)
   assert.equal(matchingPair([a, b, b, a]), undefined)
+})
+
+test("TALK diagnostics label repeated events without exposing payloads", () => {
+  const probe = createProbe()
+  for (const value of [42, 43, 42]) probe.add(frame(0x60ab, value, 99, 123, 123))
+  assert.equal(probe.responded, false)
+  probe.add(frame(0x4042, ...new TextEncoder().encode("secret")))
+  assert.equal(probe.responded, true)
+  const report = probe.summary()
+  assert.deepEqual(report.match(/#\d+/g), ["#1", "#2", "#1"])
+  assert.doesNotMatch(report, /secret|42,99,123,123|2a 63 7b 7b/)
+  for (let i = 0; i < 100; i++) probe.add(frame(0x6003, 2, i))
+  assert.equal(probe.count, 104)
+  assert.equal(probe.summary().split("\n").length, 51)
 })

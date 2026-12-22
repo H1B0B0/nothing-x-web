@@ -4,60 +4,78 @@ import { demo, update, type Change, type State } from "./settings"
 import { choosePort, Session } from "./session"
 import type { Frame } from "./protocol"
 
+type Status = "disconnected" | "connecting" | "live" | "demo"
+
 export function useDevice() {
   const saved = localStorage.getItem("model") ?? ""
   const [model, setModel] = useState<Model>(Object.hasOwn(devices, saved) ? (saved as Model) : "B173")
-  const [state, setState] = useState<State>(() => demo(model))
-  const [status, setStatus] = useState<"demo" | "connecting" | "live">("demo")
+  const [state, setState] = useState<State>({})
+  const [status, setStatus] = useState<Status>("disconnected")
   const [notice, warn] = useState("")
   const session = useRef<Session | null>(null)
+  const attempt = useRef(0)
   const events = useRef<(frame: Frame) => void>(() => {})
-  useEffect(
-    () => () => {
+
+  function disconnect() {
+    // Invalidate late responses from the chooser and any previous serial session.
+    attempt.current++
+    void session.current?.close()
+    session.current = null
+    setStatus("disconnected")
+    setState({})
+    warn("")
+  }
+  useEffect(() => {
+    window.addEventListener("pagehide", disconnect)
+    return () => {
+      window.removeEventListener("pagehide", disconnect)
+      attempt.current++
       void session.current?.close()
-    },
-    [],
-  )
+    }
+  }, [])
   useEffect(() => {
     if (!notice) return
     const id = setTimeout(() => warn(""), 6000)
     return () => clearTimeout(id)
   }, [notice])
   function select(m: Model) {
-    if (status !== "demo") return
+    if (status !== "demo" && status !== "disconnected") return
     localStorage.setItem("model", m)
     setModel(m)
-    setState(demo(m))
+    if (status === "demo") setState(demo(m))
   }
-  function disconnect() {
-    const connection = session.current
-    session.current = null
-    void connection?.close()
-    setStatus("demo")
+  function startDemo() {
+    if (status !== "disconnected") return
+    warn("")
     setState(demo(model))
+    setStatus("demo")
   }
   async function connect() {
-    if (status !== "demo") return
+    if (status !== "demo" && status !== "disconnected") return
+    const id = ++attempt.current
     setStatus("connecting")
     setState({})
     warn("")
     try {
-      const connection = new Session(await choosePort(), model)
+      const port = await choosePort()
+      if (attempt.current !== id) return
+      const connection = new Session(port, model)
       session.current = connection
       connection.onData = (next) => {
         if (connection !== session.current) return
         setState(next)
-        if (next.battery || next.firmware) setStatus("live")
+        setStatus("live")
       }
       connection.onLost = () => {
         if (connection !== session.current) return
         disconnect()
-        warn("Connexion interrompue ou sans réponse. Retour à la démo.")
+        warn("Connexion interrompue ou sans réponse. Vérifiez le Bluetooth et réessayez.")
       }
       connection.onWarning = warn
       connection.onEvent = (frame) => events.current(frame)
       await connection.start()
     } catch (error) {
+      if (attempt.current !== id) return
       disconnect()
       if (error instanceof DOMException && error.name === "NotFoundError") return
       warn(
@@ -80,13 +98,16 @@ export function useDevice() {
     profile: profile(model),
     state,
     status,
+    hasControls: status === "live" || status === "demo",
     notice,
     warn,
     select,
     connect,
     disconnect,
+    startDemo,
     change,
     events,
+    checkLink: () => session.current?.checkLink(),
     refresh: () => session.current?.refresh(),
   }
 }

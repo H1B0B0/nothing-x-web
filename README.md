@@ -2,7 +2,14 @@
 
 Contrôlez vos écouteurs et casques Nothing et CMF dans une PWA indépendante. Le tableau de bord affiche les batteries, règle le bruit et l’égaliseur, et permet d’essayer le bouton TALK des Ear (3) comme raccourci pour Discord ou Teams.
 
+![Accueil sans appareil connecté](docs/accueil.webp)
+
+<details>
+<summary>Voir le tableau de bord en mode démo</summary>
+
 ![Tableau de bord des Ear (3) blancs en mode démo](docs/dashboard.webp)
+
+</details>
 
 **Version expérimentale.** Les tests automatisés utilisent des trames et des appareils simulés. Le fonctionnement sur les différents modèles et firmwares reste à vérifier. Cette application n’est ni affiliée à Nothing ni approuvée par la marque.
 
@@ -22,12 +29,12 @@ npm run build
 npm run preview
 ```
 
-1. **Explorer** — La démo s’ouvre sur les Ear (3) blancs. Cliquez sur leur nom pour changer de profil ou de couleur. Les mesures sont simulées tant que « Mode démo » est affiché.
-2. **Connecter** — Jumelez l’appareil avec Windows ou macOS. Ouvrez la PWA dans Chrome ou Edge sur ordinateur, choisissez le modèle exact puis cliquez sur **Connecter**. Sélectionnez son port Bluetooth. La sélection du profil est manuelle, le navigateur ne vérifie pas qu’il correspond à votre modèle.
+1. **Ajouter un appareil** — L’accueil s’ouvre sans appareil connecté. Jumelez vos écouteurs ou votre casque dans les réglages Bluetooth du système, cliquez sur **Ajouter un appareil**, choisissez le modèle exact puis cliquez sur **Connecter**. Sélectionnez son port Bluetooth. La sélection du profil est manuelle.
+2. **Vérifier la connexion** — Le tableau de bord apparaît quand l’appareil renvoie une batterie ou une version de firmware exploitable. Après une déconnexion, les mesures s’effacent. Vous pouvez aussi choisir **Essayer la démo** depuis l’accueil. Les mesures sont alors simulées et la démo s’arrête au rechargement.
 3. **Contrôler** — Les réglages s’activent après réception de l’état correspondant. Les modifications sont envoyées à l’appareil puis relues. Un tiret indique une valeur absente. Ouvrez le boîtier si sa batterie n’apparaît pas. Si nécessaire, fermez les autres clients de contrôle et reconnectez l’appareil.
 4. **Installer** — Utilisez **Installer** ou le menu du navigateur et épinglez l’application au Dock ou à la barre des tâches. Une première visite en ligne prépare le mode hors ligne. Les raccourcis du manifeste dépendent du système. La PWA ne crée pas d’icône dans la zone de notification.
 
-Le contrôle audio utilise [Web Serial sur Bluetooth Classic RFCOMM](https://developer.chrome.com/blog/serial-over-bluetooth/) sur une origine sécurisée ou localhost. Chrome prend en charge ce transport depuis la version 117 sur ordinateur. Firefox, Safari et les navigateurs mobiles ne sont pas ciblés pour la connexion audio. L’interface de démonstration reste accessible sans matériel.
+Le contrôle audio utilise [Web Serial sur Bluetooth Classic RFCOMM](https://developer.chrome.com/blog/serial-over-bluetooth/) sur une origine sécurisée ou localhost. Chrome prend en charge ce transport depuis la version 117 sur ordinateur et [la version 138 sur Android](https://developer.chrome.com/release-notes/138/). Sur Mac, utilisez Chrome ou Edge. Safari et Firefox ne proposent pas cette connexion. L’interface de démonstration reste accessible sans matériel.
 
 ## Déploiement avec Dokploy
 
@@ -84,21 +91,31 @@ Les profils identifient les commandes que la PWA peut essayer. Les options réel
 
 Le panneau Réglages propose aussi la faible latence, la détection intra-auriculaire, la double connexion et la version du firmware selon l’appareil. Les courbes de l’égaliseur illustrent les préréglages. Elles ne mesurent pas la réponse en fréquence. Le paramétrage avancé des bandes, les mises à jour du firmware et la parité complète avec Nothing X restent hors de cette première version.
 
-**Montres CMF** — Cliquez sur le nom de l’appareil puis sur **Montres CMF**. Ce test ponctuel utilise Web Bluetooth pour lire uniquement la batterie et le firmware standard (services GATT 0x180F et 0x180A). Une montre qui n’expose que des services propriétaires peut ne renvoyer aucune mesure. Aucune synchronisation de santé ou écriture sur la montre.
+**Montres CMF** — Ouvrez **Ajouter un appareil** ou cliquez sur le nom de l’appareil, puis sur **Montres CMF**. Ce test ponctuel utilise Web Bluetooth pour lire uniquement la batterie et le firmware standard (services GATT 0x180F et 0x180A). Une montre qui n’expose que des services propriétaires peut ne renvoyer aucune mesure. Aucune synchronisation de santé ou écriture sur la montre.
 
 ## Du bouton TALK au raccourci
 
 ![Choix de la touche de sortie dans le panneau TALK](docs/talk.png)
 
-[Nothing documente le basculement du Super Mic](https://support.nothing.tech/hc/en-us/articles/38937982288913-What-can-the-TALK-button-on-the-Ear-3-charging-case-be-used-for). Activer le mode talkie-walkie ne garantit pas que le boîtier transmette un appui et un relâchement à l’ordinateur.
+[Nothing documente le basculement du Super Mic](https://support.nothing.tech/hc/en-us/articles/38937982288913-What-can-the-TALK-button-on-the-Ear-3-charging-case-be-used-for). En [mode talkie-walkie](https://support.nothing.tech/hc/en-us/articles/53636581553809-What-is-Walkie-talkie-mode), le bouton contrôle le micro pendant un appel. Le firmware peut effectuer ce basculement sans envoyer les événements d’appui et de relâchement au navigateur.
 
 1. Connectez les **Ear (3)**, ouvrez **Push-to-talk** et activez le Super Mic si disponible.
-2. Cliquez sur **Détecter les appuis**, puis effectuez deux appuis suivis de deux relâchements, en alternance, sans manipuler les autres commandes. L’application cherche deux cycles identiques parmi les notifications courtes inconnues. Ce test peut échouer ou identifier un autre événement.
+2. Pendant un appel de test avec les Ear (3) comme micro, cliquez sur **Détecter les appuis**. Maintenez TALK une seconde, relâchez, puis répétez une fois dans les 12 secondes sans toucher les autres commandes. L’application cherche deux cycles identiques parmi les notifications courtes inconnues. Ce test peut échouer ou identifier un autre événement.
 3. Si la paire est reconnue, activez **Utiliser ce signal pour TALK**. Vérifiez que le voyant suit le bouton et qu’il ne réagit pas aux autres gestes. L’association est oubliée à la déconnexion. S’il n’y a aucun signal, le bouton rouge permet de tester l’interface manuellement.
 4. Choisissez **Discord** et une touche, par exemple F9. Configurez la même touche dans Discord. Pour **Teams**, activez le raccourci de réactivation temporaire et laissez la réunion au premier plan.
 5. Pour envoyer de vraies touches à ces applications, suivez le [guide du relais local](companion/README.md). La PWA seule affiche les appuis. Le relais optionnel fonctionne sur le même ordinateur et maintient le raccourci jusqu’au relâchement, au maximum 30 secondes par appui. Les limitations d’arrière-plan du navigateur peuvent interrompre le signal.
 
 Le voyant indique l’état de l’appui. Il ne confirme pas que votre correspondant vous entend. Faites un essai hors réunion. En démo, la barre d’espace permet également de simuler le bouton quand le focus est sur le fond du tableau de bord.
+
+### Diagnostic local de TALK
+
+Depuis la PWA ou [le serveur Vite local](http://localhost:5173/#talk), ouvrez **Push-to-talk** et lancez **Détecter les appuis**. Le relais clavier est inutile pour ce test. Gardez la page au premier plan. La détection s’arrête après quatre signaux candidats ou douze secondes.
+
+- **Messages reçus** compte toutes les trames décodées, y compris la réponse à une demande de batterie ou de firmware envoyée pour vérifier la liaison.
+- **Notifications** compte les événements spontanés, y compris ceux qui sont sans rapport avec TALK.
+- **Signaux possibles** compte uniquement les notifications courtes inconnues. Deux cycles identiques sont nécessaires pour proposer une association manuelle.
+
+À la fin, ouvrez **Voir le rapport local** puis **Copier le diagnostic** pour le partager volontairement. Indiquez le navigateur, le système, si un appel était en cours et si le voyant du boîtier a réagi. Les numéros comme `#1` et `#2` permettent de reconnaître un message répété pendant un même test. Le rapport résume au maximum 48 trames avec leur délai relatif, leur code et leur longueur. Il ne contient ni son, ni adresse Bluetooth, ni contenu brut des messages. Le rapport reste en mémoire jusqu’au prochain essai ou à la déconnexion.
 
 ## Développement
 

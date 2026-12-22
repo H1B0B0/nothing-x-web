@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Device } from "../device/useDevice"
-import { candidate, matchingPair } from "./events"
+import { candidate, createProbe, matchingPair } from "./events"
 import { keys, signal, type Target, type Bridge } from "./bridge"
 
 type Source = "Boîtier" | "Clavier" | "Bouton"
@@ -19,6 +19,9 @@ export function useTalk(d: Device, dialogOpen: boolean) {
     localStorage.setItem("discordKey", key)
     localStorage.setItem("target", target)
   }, [key, target])
+  const probe = useRef<ReturnType<typeof createProbe> | null>(null)
+  const [progress, setProgress] = useState({ seconds: 12, frames: 0, notifications: 0 })
+  const [diagnostic, setDiagnostic] = useState("")
   const [message, report] = useState("")
   const pair = matchingPair(samples)
   const source = useRef<Source | null>(null)
@@ -33,6 +36,8 @@ export function useTalk(d: Device, dialogOpen: boolean) {
     setActive(from)
   }
   function reset() {
+    probe.current = null
+    setDiagnostic("")
     arm(false)
     learn(false)
     record([])
@@ -40,29 +45,65 @@ export function useTalk(d: Device, dialogOpen: boolean) {
     release()
   }
   function calibrate() {
+    if (d.status !== "live" || !d.profile.talk) return
     reset()
+    setProgress({ seconds: 12, frames: 0, notifications: 0 })
+    probe.current = createProbe()
+    d.checkLink()
     learn(true)
   }
   useEffect(() => {
     reset()
     setBridge(null)
   }, [d.status, d.model])
+  const finish = useEffectEvent(() => {
+    const current = probe.current
+    if (!current) return
+    probe.current = null
+    learn(false)
+    const flag = (value?: boolean) => (value === undefined ? "?" : value ? "on" : "off")
+    setDiagnostic(
+      [
+        "Ear (3) · TALK · Web Serial",
+        "Super Mic " + flag(d.state.mic) + " · Talkie-walkie " + flag(d.state.walkie),
+        "Réponse batterie ou firmware · " + (current.responded ? "oui" : "non"),
+        "Signaux candidats · " + samples.length + "/4",
+        current.summary(),
+      ].join("\n"),
+    )
+    if (pair) return
+    if (samples.length === 4) report("Signaux différents. Recommencez sans manipuler les écouteurs.")
+    else if (samples.length)
+      report("Signal incomplet. Maintenez TALK une seconde puis relâchez, deux fois.")
+    else if (current.responded)
+      report(
+        "Les Ear (3) répondent, mais aucun appui TALK n’a été reconnu. Le boîtier peut changer de micro sans le signaler au navigateur.",
+      )
+    else if (current.count) report("Des données ont été reçues, mais aucun signal d’appui reconnu.")
+    else report("Aucune donnée reçue pendant le test. Reconnectez les Ear (3) puis réessayez.")
+  })
   useEffect(() => {
     if (!learning) return
-    if (samples.length === 4) {
-      learn(false)
-      if (!matchingPair(samples)) report("Signaux différents. Recommencez sans manipuler les écouteurs.")
-      return
+    const until = performance.now() + 12000
+    const timer = setTimeout(finish, 12000)
+    const update = setInterval(() => {
+      const current = probe.current
+      if (!current) return
+      const seconds = Math.max(0, Math.ceil((until - performance.now()) / 1000))
+      setProgress({ seconds, frames: current.count, notifications: current.notifications })
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      clearInterval(update)
     }
-    const timer = setTimeout(() => {
-      learn(false)
-      report("Aucun cycle complet reçu. Ce firmware peut ne pas transmettre TALK.")
-    }, 12000)
-    return () => clearTimeout(timer)
+  }, [learning])
+  useEffect(() => {
+    if (learning && samples.length === 4) finish()
   }, [learning, samples])
   useEffect(() => {
     d.events.current = (frame) => {
       if (!d.profile.talk || d.status !== "live") return
+      probe.current?.add(frame)
       const id = candidate(frame)
       if (!id) return
       if (learning) setSamples(id)
@@ -164,6 +205,8 @@ export function useTalk(d: Device, dialogOpen: boolean) {
     target,
     setTarget,
     message,
+    diagnostic,
+    progress,
     pair,
     calibrate,
     reset,

@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Check, RefreshCw } from "lucide-react"
 import { actions, devices, gestures, type Model } from "../device/models"
 import type { Device } from "../device/useDevice"
-import { Options, Switch } from "./Controls"
+import { Options, Select, Switch } from "./Controls"
 
 export function Models({
   device: d,
@@ -16,24 +16,26 @@ export function Models({
 }) {
   return (
     <>
-      {d.status === "demo" ? (
+      {d.status !== "live" ? (
         <>
           <p className="text-sm text-soft">
-            Choisissez le modèle exact, jumelez-le dans les réglages Bluetooth de l’ordinateur, puis
-            cliquez sur Connecter.
+            Choisissez le modèle exact, jumelez-le dans les réglages Bluetooth, puis cliquez sur
+            Connecter.
           </p>
-          <select
-            aria-label="Modèle"
-            className="w-full rounded-2xl bg-tile p-4"
-            value={d.model}
-            onChange={(e) => d.select(e.target.value as Model)}
-          >
-            {Object.entries(devices).map(([id, name]) => (
-              <option key={id} value={id}>
-                {name} · {id}
-              </option>
-            ))}
-          </select>
+          <label className="block space-y-2">
+            <span className="block text-sm text-soft">Modèle</span>
+            <Select
+              aria-label="Modèle"
+              value={d.model}
+              onChange={(e) => d.select(e.target.value as Model)}
+            >
+              {Object.entries(devices).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name} · {id}
+                </option>
+              ))}
+            </Select>
+          </label>
         </>
       ) : (
         <p>
@@ -49,17 +51,22 @@ export function Models({
       )}
       {d.status === "demo" && (
         <p className="text-sm text-soft">
-          La démo simule les mesures et les réglages. La connexion réelle nécessite Chrome ou Edge sur
-          ordinateur avec Web Serial.
+          La démo simule les mesures et les réglages. Cliquez sur Connecter pour utiliser le véritable
+          appareil.
         </p>
       )}
       <button
-        disabled={d.status === "connecting"}
+        disabled={d.status === "connecting" || (d.status !== "live" && !navigator.serial)}
         className="pill w-full bg-ink text-page"
         onClick={d.status === "live" ? d.disconnect : d.connect}
       >
         {d.status === "live" ? "Déconnecter" : "Connecter"}
       </button>
+      {d.status !== "live" && !navigator.serial && (
+        <p className="text-sm text-soft">
+          Web Serial indisponible. Essayez Chrome sur Android ou sur ordinateur.
+        </p>
+      )}
       <Watch />
     </>
   )
@@ -101,38 +108,46 @@ export function Settings({
   return (
     <>
       <Options options={["Sombre", "Clair", "Système"]} current={theme} select={setTheme} />
-      <div className="row">
-        <div>
-          {devices[d.model]} · {d.model}
-          <p className="mt-1 text-sm text-soft">
-            {d.status === "demo"
-              ? "Mode démo · valeurs simulées"
-              : "Firmware " + (d.state.firmware || "—")}
-          </p>
-        </div>
-        {d.status === "live" && (
-          <button aria-label="Actualiser" className="round bg-tile" onClick={d.refresh}>
-            <RefreshCw size={18} />
-          </button>
-        )}
-      </div>
-      {d.profile.inEar && (
-        <Switch
-          label="Détection intra-auriculaire"
-          value={d.state.inEar}
-          toggle={(inEar) => d.change({ inEar })}
-        />
+      {d.hasControls && (
+        <>
+          <div className="row">
+            <div>
+              {devices[d.model]} · {d.model}
+              <p className="mt-1 text-sm text-soft">
+                {d.status === "demo"
+                  ? "Mode démo · valeurs simulées"
+                  : "Firmware " + (d.state.firmware || "—")}
+              </p>
+            </div>
+            {d.status === "live" && (
+              <button aria-label="Actualiser" className="round bg-tile" onClick={d.refresh}>
+                <RefreshCw size={18} />
+              </button>
+            )}
+          </div>
+          {d.profile.inEar && (
+            <Switch
+              label="Détection intra-auriculaire"
+              value={d.state.inEar}
+              toggle={(inEar) => d.change({ inEar })}
+            />
+          )}
+          <Switch
+            label="Faible latence"
+            value={d.state.latency}
+            toggle={(latency) => d.change({ latency })}
+          />
+          {d.profile.dual && (
+            <Switch
+              label="Double connexion"
+              value={d.state.dual}
+              toggle={(dual) => d.change({ dual })}
+            />
+          )}
+          {d.profile.talk && <MicOptions device={d} />}
+          {d.state.leds && <Leds device={d} />}
+        </>
       )}
-      <Switch
-        label="Faible latence"
-        value={d.state.latency}
-        toggle={(latency) => d.change({ latency })}
-      />
-      {d.profile.dual && (
-        <Switch label="Double connexion" value={d.state.dual} toggle={(dual) => d.change({ dual })} />
-      )}
-      {d.profile.talk && <MicOptions device={d} />}
-      {d.state.leds && <Leds device={d} />}
       <p className="text-sm leading-relaxed text-soft">
         Application indépendante. Les préférences restent sur cet appareil. Toutes les fonctions sont
         expérimentales et varient selon le firmware.{" "}
@@ -176,10 +191,13 @@ export function Gestures({ device: d }: { device: Device }) {
       <Options options={sides} current={side} select={set} />
       {rows?.length ? (
         rows.map((g) => (
-          <label key={g.type} className="row text-sm">
-            {gestures[g.type]}
-            <select
-              className="max-w-[57%] rounded-xl bg-tile p-3"
+          <label
+            key={g.type}
+            className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span className="sm:max-w-[40%]">{gestures[g.type]}</span>
+            <Select
+              compact
               value={g.action}
               onChange={(e) => d.change({ gesture: { ...g, action: Number(e.target.value) } })}
             >
@@ -188,7 +206,7 @@ export function Gestures({ device: d }: { device: Device }) {
                   {actions[a] ?? "Autre action"}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         ))
       ) : (
