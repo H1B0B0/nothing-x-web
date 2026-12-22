@@ -117,6 +117,8 @@ Depuis la PWA ou [le serveur Vite local](http://localhost:5173/#talk), ouvrez **
 
 À la fin, ouvrez **Voir le rapport local** puis **Copier le diagnostic** pour le partager volontairement. Indiquez le navigateur, le système, si un appel était en cours et si le voyant du boîtier a réagi. Les numéros comme `#1` et `#2` permettent de reconnaître un message répété pendant un même test. Le rapport résume au maximum 48 trames avec leur délai relatif, leur code et leur longueur. Il ne contient ni son, ni adresse Bluetooth, ni contenu brut des messages. Le rapport reste en mémoire jusqu’au prochain essai ou à la déconnexion.
 
+Si le rapport confirme une réponse de batterie ou de firmware mais aucune notification pendant les appuis, essayez le [diagnostic local sur Mac](companion/TALK-macOS.md). Il observe les commandes HID et les changements d’état audio exposés par macOS, indépendamment de Web Serial.
+
 ## Développement
 
 React, TypeScript, Vite et Tailwind CSS. La typographie Geist, les couleurs des widgets et les formes s’inspirent de [Nothing OS 5.0](https://us.nothing.tech/nothing-os). La grille de points des titres est dessinée en SVG.
