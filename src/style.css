@@ -1,0 +1,88 @@
+@import "tailwindcss";
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+}
+@theme {
+  --font-sans: "Geist Variable", sans-serif;
+  --color-accent: #f6352a;
+  --color-panel: var(--panel);
+  --color-tile: var(--tile);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-page: var(--page);
+}
+:root {
+  color-scheme: dark;
+  --page: #0b0b0c;
+  --panel: #1b1b1d;
+  --tile: #2b2b2e;
+  --ink: #fafafa;
+  --soft: #aaaab1;
+}
+:root.light {
+  color-scheme: light;
+  --page: #eeeeef;
+  --panel: #fff;
+  --tile: #ededf0;
+  --ink: #151516;
+  --soft: #606065;
+}
+body {
+  background: var(--page);
+  color: var(--ink);
+}
+button,
+select {
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    transform 0.2s;
+}
+button:disabled,
+select:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+button:enabled:active {
+  transform: scale(0.97);
+}
+:focus-visible {
+  outline: 3px solid #ec4439;
+  outline-offset: 3px;
+}
+.product {
+  background: radial-gradient(ellipse at 45% 45%, #fafafa, #e0e0e2 76%);
+}
+.dots {
+  background-image: radial-gradient(#0003 0.85px, transparent 1px);
+  background-size: 13px 13px;
+  mask-image: linear-gradient(transparent 8%, black 37%, black 65%, transparent 87%);
+}
+@layer components {
+  .card {
+    @apply rounded-[32px] bg-panel p-6 sm:p-7;
+  }
+  .round {
+    @apply inline-flex items-center justify-center rounded-full size-11 bg-panel hover:bg-tile;
+  }
+  .row {
+    @apply flex items-center justify-between gap-3;
+  }
+  .title {
+    @apply text-xl font-medium tracking-tight;
+  }
+  .pill {
+    @apply rounded-full bg-tile px-5 py-3 text-sm font-medium hover:brightness-125;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

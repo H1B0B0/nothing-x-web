@@ -1,0 +1,30 @@
+# Sources et licences
+
+Le format des commandes, les identifiants des appareils et les correspondances des gestes ont été réimplémentés en TypeScript en étudiant [Ear (web)](https://github.com/radiance-project/ear-web/tree/108c85457722f10475873f84425964cc0414bd1f/res/js) par l’équipe Radiance, notamment `bluetooth_socket.js`, `control.js`, `ear_config_file.json`, `case_button.js` et `smart_knob.js`. Le fichier [LICENSE amont](https://github.com/radiance-project/ear-web/blob/108c85457722f10475873f84425964cc0414bd1f/LICENSE) contient l’AGPL v3 malgré une mention GPL dans leur README. Ce projet utilise l’AGPL v3 pour son code et n’accorde aucune dérogation particulière.
+
+Geist est fourni par [Fontsource](https://fontsource.org/fonts/geist) sous [SIL OFL 1.1](public/Geist-LICENSE.txt). Les icônes [Lucide](https://lucide.dev/license) sont sous licence ISC, avec les mentions MIT applicables aux icônes Feather. React est sous licence MIT. Les licences des dépendances restent applicables.
+
+## Visuels des produits
+
+Les noms et visuels Nothing et CMF restent la propriété de leurs titulaires. Les photos proviennent des pages produit de Nothing et ont été recadrées et compressées en WebP. La licence du code ne confère aucun droit sur ces marques ni sur les photos. Vérifier les droits de diffusion avant un déploiement public ou remplacer les images.
+
+- [Ear (3) blanc et noir](https://nothing.tech/products/ear-3)
+- [cmf-buds-2-plus.webp](https://nothing.tech/products/cmf-buds-2-plus) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/0000s_0080_CMF-Buds-2-Plus-case-blue.png?v=1753435229)
+- [cmf-buds-2.webp](https://nothing.tech/products/cmf-buds-2) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/0000s_0077_CMF-Buds-2-case-lightgreen_80b2e76e-a990-452b-83bf-81f5924a97d3.png?v=1753437813)
+- [cmf-buds-2a.webp](https://nothing.tech/products/cmf-buds-2a) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/0000s_0075_CMF-Buds-2a-case-black.png?v=1753435086)
+- [cmf-buds-pro-2.webp](https://nothing.tech/products/cmf-buds-pro-2) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/0000s_0070_CMF-Buds-Pro-2-case-lightgrey.png?v=1753437680)
+- [cmf-buds-pro.webp](https://nothing.tech/products/cmf-buds-pro) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/products/CMFBudsPro_DarkGrey_Front_Casewithbudsopened__A.jpg?v=1695389492)
+- [cmf-buds.webp](https://nothing.tech/products/cmf-buds) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/CMF-Buds_Orange_1.png?v=1720249723)
+- [cmf-clip-pro.webp](https://intl.nothing.tech/products/cmf-clip-pro) · [image](https://cdn.shopify.com/s/files/1/0585/2479/5086/files/cmf-clip-pro-coral_1d5a8729-8e4e-40ef-bf8d-18b2b5106ca2.webp?v=1795517209)
+- [cmf-headphone-pro.webp](https://nothing.tech/products/cmf-headphone-pro) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/cmf-headphone-pro-light-green-3_4-view-thumbnail.webp?v=1788847549)
+- [cmf-neckband-pro.webp](https://nothing.tech/products/cmf-neckband-pro) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/Screenshot2024-03-07at11.06.51.png?v=1709910919)
+- [ear-1.webp](https://intl.nothing.tech/products/ear-1) · [image](https://cdn.shopify.com/s/files/1/0585/2479/5086/products/20211111-150326.png?v=1638252081)
+- [ear-2.webp](https://intl.nothing.tech/products/ear-2) · [image](https://cdn.shopify.com/s/files/1/0585/2479/5086/products/ear2.png?v=1679053396)
+- [ear-3a.webp](https://nothing.tech/products/ear-3a) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/product-thumbnail-white.png?v=1782317086)
+- [ear-a.webp](https://nothing.tech/products/ear-a) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/0000s_0026_Ear-a-white.png?v=1753438274)
+- [ear-open.webp](https://nothing.tech/products/ear-open) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/0000s_0028_Ear-_open_-white.png?v=1753436557)
+- [ear-stick.webp](https://nothing.tech/products/ear-stick) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/products/ear-stick-media.png?v=1668675766)
+- [ear.webp](https://intl.nothing.tech/products/ear) · [image](https://cdn.shopify.com/s/files/1/0585/2479/5086/files/BA_360_ENTEI_030_blackBud_rgb_00_4fdaba7c-5568-4db0-aaa5-5129d524d8bd.png?v=1713169121)
+- [headphone-1-pro.webp](https://intl.nothing.tech/products/headphone-1-pro) · [image](https://cdn.shopify.com/s/files/1/0585/2479/5086/files/headphone-1-pro-white.webp?v=1790233844)
+- [headphone-1.webp](https://nothing.tech/products/headphone-1) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/headphone-1-white-3_4-view-thumbnail.webp?v=1788847549)
+- [headphone-a.webp](https://nothing.tech/products/headphone-a) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/headphone-a-white-3_4-view-thumbnail.webp?v=1788847550)
