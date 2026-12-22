@@ -34,7 +34,7 @@ class PacketLoggerTest(unittest.TestCase):
                 rows.append(row(cue + 0.4, 3, acl(b"secret" + bytes([idx % 2]))))
                 rows.append(row(cue + 0.6, 9, b"private audio"))
                 rows.append(row(cue + 0.7, 2, acl(b"outbound")))
-            result = run(rows + [row(20, 0xFC, b"personal note")])
+            result = run(rows + [row(18, 9, b"audio"), row(20, 0xFC, b"personal note")])
             self.assertIn("ACL entrants 7", result)
             self.assertIn("L1 (audio)", result)
             self.assertIn("appuis 3/3 · relâchements 3/3 · hors gestes 0", result)
@@ -44,11 +44,30 @@ class PacketLoggerTest(unittest.TestCase):
                 self.assertNotIn(word, result)
 
     def test_no_signal_or_no_capture(self):
-        self.assertIn("Aucun message court", run([record(0, 1, b""), record(20, 9, b"sound")]))
+        self.assertIn("Aucun message court", run([record(0, 1, b""), record(7, 0x19, bytes(4)), record(20, 9, b"sound")]))
         with self.assertRaisesRegex(ValueError, "Aucun événement"):
             run([record(2, 9, b"sound")])
         with self.assertRaisesRegex(ValueError, "couvre pas"):
-            run([record(0, 1, b"")])
+            run([record(0, 1, b""), record(7, 0x19, bytes(4))])
+
+    def test_disconnect_marker_and_gap_between_sessions(self):
+        for stop in (1, 9):
+            rows = [record(0, 1, b""), record(stop, 0xFC, b"Disconnected from OS X Device"),
+                    record(12, 0xFD, b"metadata"), record(50, 1, b"")]
+            if stop == 9:
+                rows.insert(1, record(4, 3, acl(b"some traffic")))
+            with self.assertRaisesRegex(ValueError, "non concluant"):
+                run(rows)
+
+    def test_restart_after_first_cue_is_inconclusive(self):
+        with self.assertRaisesRegex(ValueError, "non concluant"):
+            run([record(0, 1, b""), record(1, 0xFC, b"Disconnected from OS X Device"),
+                 record(5, 3, acl(b"some traffic")), record(18, 9, bytes(4))])
+
+    def test_stop_after_last_release_is_valid(self):
+        rows = [record(0, 1, b""), record(6, 0x19, bytes(4)), record(18, 0x19, bytes(4)),
+                record(19, 0xFC, b"Disconnected from OS X Device")]
+        self.assertIn("Aucun message court", run(rows))
 
     def test_non_target_traffic_and_control_noise(self):
         rows = [record(0, 1, b"")]

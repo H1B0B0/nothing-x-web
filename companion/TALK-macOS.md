@@ -43,7 +43,7 @@ python3 ~/Downloads/talk_packetlogger.py
 
 ### Interprétation et limites
 
-Le script utilise uniquement Python 3 et ne communique pas sur le réseau. Il recherche des messages ACL entrants courts et complets (L2CAP de 1 à 128 octets, sans réassemblage). Les données audio SCO, les notes et les commandes sortantes sont ignorées. Format de référence dans le [lecteur PacketLogger de Wireshark](https://gitlab.com/wireshark/wireshark/-/blob/master/wiretap/packetlogger.c).
+Le script utilise uniquement Python 3 et ne communique pas sur le réseau. Il recherche des messages ACL entrants courts et complets (L2CAP de 1 à 128 octets, sans réassemblage). Le script ignore le contenu audio et les commandes sortantes. Il vérifie la présence d’un marqueur de déconnexion dans les notes de PacketLogger. Si la capture signale une déconnexion pendant les gestes ou si toute cette période est vide, le test est déclaré non concluant. Format de référence dans le [lecteur PacketLogger de Wireshark](https://gitlab.com/wireshark/wireshark/-/blob/master/wiretap/packetlogger.c).
 
 - `L1`, `L2` sont des identifiants locaux. La mention `(audio)` indique une liaison Bluetooth classique associée à une connexion audio synchrone observée dans la trace. Elle ne confirme pas le modèle.
 - Pour chaque groupe, les six colonnes alternent appui et relâchement. `#1` et `#2` désignent des contenus différents au sein du groupe. Seuls les labels et délais relatifs sont affichés. Un tiret indique une absence de message.

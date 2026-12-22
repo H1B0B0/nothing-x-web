@@ -30,8 +30,11 @@ def records(stream):
         data = stream.read(length - 8)
         if len(data) != length - 8:
             raise ValueError("Capture tronquée. Réenregistrez le fichier .pklg.")
-        # Only the timestamps of other record types are used for coverage.
-        yield seconds + micros / 1e6, data[0], data[1:] if data[0] in (1, 3) else None
+        # Retain only the disconnect marker from PacketLogger's private notes.
+        kind = data[0]
+        if kind == 0xFC and b"Disconnected from OS X Device" in data:
+            kind = "disconnect"
+        yield seconds + micros / 1e6, kind, data[1:] if kind in (1, 3) else None
 
 
 def connections(event, links, audio):
@@ -78,8 +81,23 @@ def report(stream, cues):
     counts = Counter()
     start, end = cues[0] - 3, cues[-1] + 2.5
     first, last = float("inf"), float("-inf")
+    cue_start, cue_end = cues[0] - 0.15, cues[-1] + 1.15
+    discontinued_at = None
     for stamp, kind, packet in records(stream):
-        first, last = min(first, stamp), max(last, stamp)
+        if kind == "disconnect":
+            discontinued_at = stamp
+            links.clear()
+            audio.clear()
+            continue
+        # Header metadata and notes in a multi-session file do not prove coverage.
+        if kind not in (0xFC, 0xFD, 0xFE):
+            if discontinued_at is not None:
+                if discontinued_at <= cue_end and stamp >= cue_start:
+                    raise ValueError("Capture interrompue pendant les consignes. Test non concluant.")
+                discontinued_at = None
+            first, last = min(first, stamp), max(last, stamp)
+            if cue_start <= stamp <= cue_end:
+                counts["during"] += 1
         if kind not in (1, 3):
             continue
         counts["hci"] += 1
@@ -103,12 +121,14 @@ def report(stream, cues):
 
     if not counts["hci"]:
         raise ValueError("Aucun événement HCI ni paquet ACL entrant. Vérifiez le profil Bluetooth du Mac.")
-    if first > cues[0] or last < cues[-1]:
+    if not counts["during"]:
+        raise ValueError("Capture interrompue ou vide pendant les consignes. Test non concluant.")
+    if first > cue_start or last < cue_end:
         raise ValueError("La trace ne couvre pas tous les gestes. Vérifiez le fichier et les heures de capture.")
     lines = ["Ear (3) · TALK · PacketLogger", f"ACL entrants {counts['acl']} · courts complets {counts['small']}"]
     if first > start or last < end:
         lines.append("Couverture partielle des pauses avant ou après les consignes.")
-    if not any("(audio)" in str(key[0]) for key in samples):
+    if samples and not any("(audio)" in str(key[0]) for key in samples):
         lines.append("Aucun groupe attribué à une liaison audio. Appareil à confirmer.")
     if not samples:
         return "\n".join(lines + ["Aucun message court exploitable dans cette fenêtre."])
