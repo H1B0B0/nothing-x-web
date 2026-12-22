@@ -7,19 +7,25 @@ Ce diagnostic expérimental vérifie si macOS signale les appuis que la PWA ne r
 Cette option expérimentale utilise la coupure du micro en mode talkie-walkie. Elle peut fonctionner même si le Bluetooth ne signale aucun relâchement au Mac. Le programme ouvre uniquement l’entrée Bluetooth Ear (3) après confirmation. Il calcule un niveau toutes les 20 ms en mémoire, sans sauvegarder ni transmettre de son. Ce mode fonctionne sans PacketLogger, sans profil de diagnostic et sans droits administrateur.
 
 1. Sélectionnez les **Ear (3)** dans **Réglages Système → Son → Entrée**. Activez **Super Mic** et **Talkie-walkie**. Faites le premier essai hors d’un salon vocal. Une autre application en appel peut transmettre votre voix.
-2. Depuis le dépôt, exécutez la commande suivante pour un test visuel. Avec l’archive autonome, remplacez `companion/talk_direct.py` par `~/Downloads/TALK-Mac-v3.pyz`.
+2. Depuis le dépôt, exécutez la commande suivante pour un test visuel. Avec l’archive autonome, remplacez `companion/talk_direct.py` par `~/Downloads/TALK-Mac-v4.pyz`.
 
 ```sh
 python3 companion/talk_direct.py --mode micro
 ```
 
-3. Appuyez sur Entrée et autorisez le micro dans macOS si demandé. Suivez les cinq consignes **en silence**. Le test exige deux maintiens distincts et trois coupures proches du silence numérique. Une calibration refusée bloque tout envoi de touche. Pour diagnostiquer un échec, partagez uniquement les niveaux min–max et le message du test.
+3. Appuyez sur Entrée et autorisez le micro dans macOS si demandé. Les cinq étapes durent environ 25 secondes. À chaque étape, prenez la position demandée, attendez en silence puis dites « un, deux, trois » près du boîtier au signal **sans changer la position de TALK**. Parlez aussi quand le bouton est relâché. Surveillez le voyant.
 4. Si la calibration passe, maintenez TALK trois secondes sans parler, puis relâchez. Vérifiez que le Terminal affiche un unique maintien proche de 3 000 ms et reste inactif une fois le bouton relâché. Faites aussi un essai en parlant, avec des pauses.
 5. Arrêtez avec **Ctrl+C**. Pour envoyer F13 à la place du simple affichage, relancez avec la commande ci-dessous. L’autorisation **Accessibilité** du Terminal est nécessaire. F13 est globale dès que la calibration réussit. Vérifiez d’abord le résultat dans [le testeur local](Test-F13.html) au premier plan.
 
 ```sh
 python3 companion/talk_direct.py --mode micro --touche F13
 ```
+
+### Comprendre le bilan local
+
+Chaque ligne résume des blocs de 20 ms. **P90** est le niveau que 90 % des blocs ne dépassent pas. **Zéro** indique la proportion de blocs entièrement nuls. **Suite** donne la plus longue période continue à zéro. Pour demander de l’aide, partagez uniquement les lignes à partir de **Ear (3) · TALK · bilan local** et le comportement du voyant.
+
+Le programme vérifie que le niveau monte pendant la parole sur les deux maintiens et sur aucune des trois étapes relâchées. Il vérifie aussi que le signal distingue les deux états en silence, et que parler ne crée aucun changement de touche. Un pic isolé est toléré si le détecteur ne se déclenche pas. Un niveau nul pendant un maintien ne suffit jamais à inverser la détection. Si seul le fait de parler est repérable, le programme refuse la calibration et F13 reste inactive.
 
 L’estimation exige environ 60 ms de signal pour enfoncer la touche et 80 ms de coupure pour la libérer, auxquels s’ajoute la latence Bluetooth. Un traitement audio, un changement de mode ou un bruit résiduel peuvent causer un faux appui ou un relâchement anticipé. La touche est libérée si le flux s’interrompt, si l’entrée change ou après 10 secondes de maintien continu. La limite arrête le test et se règle avec `--limite` entre 1 et 30 secondes. Ne comptez pas sur ce détecteur pour assurer la confidentialité d’une conversation.
 

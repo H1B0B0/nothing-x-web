@@ -98,46 +98,102 @@ def microphone(mac, device):
 
 
 def threshold(windows):
-    """Require a near-digital mute and a stable open microphone in BOTH trials."""
+    """Fit on silence only. Replay both states through the live detector."""
     if len(windows) != 5 or any(len(w) < 40 for w in windows):
         return None
-    floor = max(max(w) for w in windows[::2])
+    # Ignore isolated peaks only if they cannot open the actual gate.
+    floor = max(percentile(w, 95) for w in windows[::2])
     if floor > 4:
         return None
     cutoff = max(5, 4 * floor)
-    for window in windows[1::2]:
-        # Each held trial must actually open the same gate used during monitoring.
+    for i, window in enumerate(windows):
+        held = bool(i % 2)
         gate = Gate(cutoff)
         for value in window:
-            if gate.change(value) is False:
+            if gate.change(value) is not None and gate.held != held:
                 return None
-        if not gate.held or sum(v >= cutoff for v in window) < 0.95 * len(window):
+        if gate.held != held or (held and sum(v >= cutoff for v in window) < 0.95 * len(window)):
             return None
     return cutoff
 
 
+def percentile(values, percent):
+    return sorted(values)[(len(values) * percent - 1) // 100]
+
+
+def describe(values):
+    run = longest = 0
+    for value in values:
+        run = 0 if value else run + 1
+        longest = max(longest, run)
+    return (f"{min(values)}–{max(values)} · P90 {percentile(values, 90)} · "
+            f"zéro {values.count(0)/len(values):.0%} · suite {longest*20} ms")
+
+
+def evaluate(quiet, speech):
+    if any(len(group) != 5 or any(len(w) < 40 for w in group) for group in (quiet, speech)):
+        raise RuntimeError("Mesures incomplètes. Recommencez avec une liaison Bluetooth stable.")
+    print("Ear (3) · TALK · bilan local (PCM 16 bits)")
+    for i, (rest, voice) in enumerate(zip(quiet, speech)):
+        state = "maintenu" if i % 2 else "relâché"
+        print(f"{i+1} {state} · silence {describe(rest)}")
+        print(f"           · parole  {describe(voice)}")
+
+    # A rise in level during the spoken prompt verifies the direction only.
+    # It must never be used as evidence of a hold in a quiet room.
+    rises = [percentile(voice, 90) >= max(64, 4*percentile(rest, 90))
+             for rest, voice in zip(quiet, speech)]
+    held, released = sum(rises[1::2]), sum(rises[::2])
+    print(f"Hausse pendant la parole · maintenu {held}/2 · relâché {released}/3")
+    if not any(map(max, quiet + speech)):
+        raise RuntimeError("Flux entièrement nul. Vérifiez le micro sélectionné et son autorisation.")
+    if released >= 2 and not held:
+        raise RuntimeError("Signal plus fort en parlant uniquement bouton relâché. "
+                           "Vérifiez le voyant et le mode talkie-walkie. Aucune inversion automatique.")
+    if released:
+        raise RuntimeError("Signal en parlant bouton relâché. La coupure n’est pas confirmée.")
+    if held != 2:
+        raise RuntimeError("Hausse du signal non confirmée sur les deux maintiens. "
+                           "Parlez près du boîtier et surveillez le voyant.")
+    cutoff = threshold(quiet)
+    if cutoff is None:
+        raise RuntimeError("Signal pendant la parole sur les deux maintiens, mais le silence ne "
+                           "permet pas de suivre le doigt. Aucun raccourci activé.")
+    # Speech and its pauses must not switch the state inferred from silence.
+    gate = Gate(cutoff)
+    for i, (rest, voice) in enumerate(zip(quiet, speech)):
+        expected = bool(i % 2)
+        for level in rest:
+            gate.change(level)
+        if gate.held != expected or any(gate.change(level) is not None for level in voice):
+            raise RuntimeError("Détection instable pendant la parole. Aucun raccourci activé.")
+    return cutoff
+
+
+def sample(read, settle, duration):
+    start = time.monotonic()
+    values = []
+    while True:
+        stamp, value = read()
+        if stamp >= start + settle:
+            values.append(value)
+        if stamp >= start + duration:
+            return values
+
+
 def calibrate(read):
     read(10)  # allow Bluetooth to switch profile
-    print("Restez en silence. Suivez les cinq consignes sans parler. Aucune touche envoyée.")
-    windows = []
-    for i, action in enumerate(("RELÂCHEZ", "MAINTENEZ", "RELÂCHEZ", "MAINTENEZ", "RELÂCHEZ")):
-        print(f"{i+1}/5 · {action} TALK", flush=True)
-        start = time.monotonic()
-        values = []
-        while True:
-            stamp, value = read()
-            if stamp >= start + 1.3:
-                values.append(value)
-            if stamp >= start + 2.5:
-                break
-        windows.append(values)
-    print("Niveaux min–max (PCM 16 bits) · " + " / ".join(
-        f"{min(w)}–{max(w)}" if w else "?" for w in windows))
-    cutoff = threshold(windows)
-    if cutoff is None:
-        raise RuntimeError("Calibration refusée. Coupure et micro ouvert trop proches ou instables. "
-                           "Vérifiez Super Mic, le mode talkie-walkie et l’accès au micro.")
-    return cutoff
+    print("Cinq étapes. À chaque étape, restez en silence puis comptez à voix haute "
+          "sans changer la position du bouton. Aucune touche envoyée.")
+    quiet, speech = [], []
+    for i in range(5):
+        action = "MAINTENEZ TALK" if i % 2 else "RELÂCHEZ TALK"
+        state = "maintenu" if i % 2 else "relâché"
+        print(f"{i+1}/5 · {action} · silence", flush=True)
+        quiet.append(sample(read, 1.3, 2.5))
+        print(f"      TALK toujours {state} · dites « un, deux, trois » près du boîtier", flush=True)
+        speech.append(sample(read, 0.4, 2.5))
+    return evaluate(quiet, speech)
 
 
 class Gate:
@@ -192,8 +248,9 @@ def monitor(read, valid, output, limit):
 def run(output, limit):
     mac = Mac()
     device = mac.input_device()
-    print("TALK Mac v3 · détection expérimentale par le micro des Ear (3).")
-    print("Activez Super Mic et le mode talkie-walkie. Aucun son enregistré ou transmis par le test.")
+    print("TALK Mac v4 · détection expérimentale par le micro des Ear (3).")
+    print("Activez Super Mic et le mode talkie-walkie. Faites ce test hors appel.")
+    print("Aucun son enregistré ou transmis par le test.")
     if output:
         print(f"Après calibration, {output.name} sera globale. Limite de sécurité de {limit} s.")
     else:

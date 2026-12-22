@@ -34,10 +34,56 @@ class MicroTest(unittest.TestCase):
 
     def test_two_guided_holds(self):
         stream = [(0, 0)]
-        for i, level in enumerate((0, 14, 1, 23, 0)):
+        for i, level in enumerate((0, 1, 14, 600, 1, 0, 23, 410, 0, 0)):
             stream.extend((3*i+j/50, level) for j in range(1, 126))
-        with patch("talk_micro.time.monotonic", side_effect=[0, 3, 6, 9, 12]), redirect_stdout(io.StringIO()):
+        text = io.StringIO()
+        with patch("talk_micro.time.monotonic", side_effect=range(0, 30, 3)), redirect_stdout(text):
             self.assertEqual(micro.calibrate(Mock(side_effect=stream)), 5)
+        self.assertIn("maintenu 2/2 · relâché 0/3", text.getvalue())
+
+    def test_min_max_is_not_enough(self):
+        # Both sets have the same extrema as the reported test. Neither proves
+        # that a zero sample denotes an intentional press.
+        for n in (1, 58):
+            quiet = [[0]*(60-n) + [level]*n for level in (37, 0, 27, 0, 22)]
+            self.assertIsNone(micro.threshold(quiet))
+            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "suivre le doigt"):
+                micro.evaluate(quiet, [[level]*60 for level in (0, 700, 0, 800, 0)])
+
+    def test_ignore_only_isolated_spikes(self):
+        held = [12]*60
+        for n, result in ((1, 5), (2, 5), (3, None)):
+            released = [0]*(60-n) + [37]*n
+            self.assertEqual(micro.threshold([released, held, released, held, released]), result)
+
+    def test_wrong_direction_and_no_contrast(self):
+        quiet = [[v]*60 for v in (0, 12, 0, 14, 0)]
+        for volumes, message in (
+            ((300, 0, 450, 0, 430), "inversion"),
+            ((200, 300, 300, 300, 500), "coupure"),
+            ((0, 0, 0, 0, 0), "non confirmée"),
+            ((0, 400, 0, 0, 0), "non confirmée"),
+        ):
+            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, message):
+                micro.evaluate(quiet, [[v]*60 for v in volumes])
+        silence = [[0]*60]*5
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "entièrement nul"):
+            micro.evaluate(silence, silence)
+        with self.assertRaisesRegex(RuntimeError, "incomplètes"):
+            micro.evaluate(silence, silence[:3])
+
+    def test_drop_during_speech_or_false_press(self):
+        quiet = [[v]*60 for v in (0, 12, 0, 14, 0)]
+        for index, value in ((1, 0), (2, 20)):
+            speech = [[v]*60 for v in (0, 500, 0, 400, 0)]
+            speech[index][30:34] = [value]*4
+            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "instable"):
+                micro.evaluate(quiet, speech)
+
+    def test_report_and_percentile(self):
+        self.assertEqual(micro.describe([0]*30 + [22]*30),
+                         "0–22 · P90 22 · zéro 50% · suite 600 ms")
+        self.assertEqual(micro.percentile([0]*57 + [70]*3, 95), 0)
 
     def simulate(self, levels, valid=lambda: True, limit=10):
         stream = [(i/50, value) for i, value in enumerate(levels)]

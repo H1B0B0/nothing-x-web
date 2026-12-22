@@ -263,7 +263,7 @@ def versions():
                 version = value
     except (OSError, ValueError, plistlib.InvalidFileException):
         pass
-    print(f"TALK Mac v3 · macOS {platform.mac_ver()[0]} · PacketLogger {version}")
+    print(f"TALK Mac v4 · macOS {platform.mac_ver()[0]} · PacketLogger {version}")
 
 
 def capture(output, admin=False):
