@@ -2,22 +2,18 @@
 
 The Android tables contain **27 product names** across **31 hardware references** and 95 unique product IDs. ID 97EF75 is listed under B198 globally and B186 in China. Both describe the yellow Headphone (a). The web catalogue also retains B195 and B197 from Ear (web). Those two revisions are outside this comparison.
 
-Across 55 configuration records, the audit counts 91 distinct capability fields and 113 model and button combinations. Each combination uses a device, button and gesture tuple. Left and right configurations can share a template.
+Across 55 configuration records, the audit counts 91 distinct capability fields and 119 model and button combinations. Each combination uses a device, button and gesture tuple. Left and right configurations can share a template.
 
-Of 373 model and capability pairs, 102 have a corresponding control in the PWA, 119 have partial coverage and 152 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
+Of 373 model and capability pairs, 102 have a corresponding control in the PWA, 122 have partial coverage and 149 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
 
 A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.
 
 ## Gesture audit
 
-Of 452 distinct hardware, device, button, gesture and operation combinations, 441 are in the web allowlists. This compares numbers only. The inventory excludes platform-specific options, non-customisable operations and negative menu IDs. A match does not establish that the call context or a dependent service is implemented.
+Of 458 distinct hardware, device, button, gesture and operation combinations, 458 are in the web allowlists. This compares numbers only. The inventory excludes platform-specific options, non-customisable operations and negative menu IDs. A match does not establish that the call context or a dependent service is implemented.
 
-Unmatched tuples follow device.button.gesture.operation. These include call-only controls and version-dependent actions.
+Case controls on B172, B187 and B189 have separate button identifiers for media (1) and calls (9). The Android field callControlsButton disambiguates them. Ear (stick) noise gestures are gated by version.
 
-- **B157** 2.1.7.10, 2.1.9.10
-- **B172** 4.1.2.3, 4.1.2.25, 4.1.3.26
-- **B187** 4.1.2.3, 4.1.2.25, 4.1.3.26
-- **B189** 4.1.2.3, 4.1.2.25, 4.1.3.26
 
 ## Product IDs
 
@@ -31,7 +27,7 @@ Unmatched tuples follow device.button.gesture.operation. These include call-only
 | CMF Buds | B168 | B168 | 150A27, ACCE54, D35E18 | 1 | 4 |
 | Headphone (1) | B170 | B170 | 2D6FDA, C19ECD | 2 | 3 |
 | Ear | B171 | B171 | A20444, FEB1C7 | 1 | 4 |
-| CMF Buds Pro 2 | B172 | B172 | 2B353E, A7B220, CA36A6, F29566 | 1 | 9 |
+| CMF Buds Pro 2 | B172 | B172 | 2B353E, A7B220, CA36A6, F29566 | 1 | 11 |
 | Ear (3) | B173 | B173 | 7D46E5, C1EBFD | 1 | 5 |
 | Ear (open) | B174 | B174 | CC3444, FC3AAF | 3 | 4 |
 | CMF Headphone Pro | B175 | B175 | 1EFB39, 563DA5, 73C9EB | 1 | 4 |
@@ -41,8 +37,8 @@ Unmatched tuples follow device.button.gesture.operation. These include call-only
 | CMF Buds 2 Plus | B184 | B184 | 4AEB6E, 5C587F | 1 | 4 |
 | CMF Buds 2a | B185 | B185 | 509CAE, 70F8E3, ED5412 | 1 | 4 |
 | Headphone (a) | B186 | B186 | 97EF75, 98D02B, BFD53B, DE8953 | 1 | 3 |
-| CMF Buds Pro 2 | B187 | B172 | 0F1A4F, 1253C0, 2F45F5, E1BE45 | 1 | 9 |
-| CMF Clip Pro | B189 | B189 | 8F28ED, DA1280, DCD2CB, E6673A | 2 | 9 |
+| CMF Buds Pro 2 | B187 | B172 | 0F1A4F, 1253C0, 2F45F5, E1BE45 | 1 | 11 |
+| CMF Clip Pro | B189 | B189 | 8F28ED, DA1280, DCD2CB, E6673A | 2 | 11 |
 | Ear (3a) | B190 | B190 | 148887, 7B2328, DB45D3, E9C3BE | 4 | 5 |
 | Ear (note) | B191 | B191 | 3824DB, F5C1ED | 1 | 0 |
 | Headphone (1) Pro | B192 | B192 | 086485, CDFDEC | 1 | 3 |
@@ -218,20 +214,20 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 ### CMF Watch Pro · D395
 
 - **Mapped (0)** —
-- **Partial (0)** —
-- **Missing (27)** alarms, appNotification, bloodOxygen, callReminder, commonSports, dial, dnd, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, notification, sleep, stress, temperature, todayActivities, wakeOn, weatherUpdate, weight
+- **Partial (1)** dial
+- **Missing (26)** alarms, appNotification, bloodOxygen, callReminder, commonSports, dnd, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, notification, sleep, stress, temperature, todayActivities, wakeOn, weatherUpdate, weight
 
 ### CMF Watch Pro 2 · D398
 
 - **Mapped (0)** —
-- **Partial (0)** —
-- **Missing (37)** activeScore, aiDial, alarms, appNotification, bloodOxygen, callReminder, chatGPT, commonSports, cycles, dial, dnd, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, notification, quickReply, reminder, sleep, stress, temperature, todayActivities, trainingLoad, wakeOn, weatherUpdate, weight, widgets, workoutDetection, worldClock
+- **Partial (1)** dial
+- **Missing (36)** activeScore, aiDial, alarms, appNotification, bloodOxygen, callReminder, chatGPT, commonSports, cycles, dnd, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, notification, quickReply, reminder, sleep, stress, temperature, todayActivities, trainingLoad, wakeOn, weatherUpdate, weight, widgets, workoutDetection, worldClock
 
 ### CMF Watch 3 Pro · D399
 
 - **Mapped (0)** —
-- **Partial (0)** —
-- **Missing (50)** activeScore, aiCoach, aiCrownShortcut, aiRecording, alarms, appNotification, bloodOxygen, calendarSync, callReminder, chatGPT, commonSports, cycles, cyclesSwitch, dial, dnd, dndScheduled, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthInterval, healthMonitoring, healthReminder, heartRate, heartRateInterval, hour24, length, maxOxy, musicPlayback, notification, quickGestures, quickReply, reminder, sleep, sleepAdvance, sleepMode, sleepSwitch, stress, temperature, todayActivities, trainingLoad, videoDial, wakeOn, weatherUpdate, weight, widgets, workoutDetection, worldClock
+- **Partial (1)** dial
+- **Missing (49)** activeScore, aiCoach, aiCrownShortcut, aiRecording, alarms, appNotification, bloodOxygen, calendarSync, callReminder, chatGPT, commonSports, cycles, cyclesSwitch, dnd, dndScheduled, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthInterval, healthMonitoring, healthReminder, heartRate, heartRateInterval, hour24, length, maxOxy, musicPlayback, notification, quickGestures, quickReply, reminder, sleep, sleepAdvance, sleepMode, sleepSwitch, stress, temperature, todayActivities, trainingLoad, videoDial, wakeOn, weatherUpdate, weight, widgets, workoutDetection, worldClock
 
 ### CMF Speaker S · E494
 

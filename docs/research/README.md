@@ -35,6 +35,7 @@ python3 scripts/research/inventory.py "$work/base.apk" --catalogue "$work/catalo
 python3 scripts/research/native.py "$work/decoded/sources" "$work/config.armeabi_v7a.apk" > "$work/native.json"
 node scripts/research/coverage.mjs "$work/inventory.json" "$work/coverage.json"
 node scripts/research/commands.mjs "$work/native.json"
+node scripts/research/replay.mjs "$work/inventory.json" "$work/replay.json"
 ```
 
 JADX may return a non-zero status when some methods cannot be reconstructed. Inspect those diagnostics before using its output. The inventory stores version limits alongside each rule. A zero or absent field is distinct from a positive capability. The summary counts only positive fields from a curated list. The operations array preserves menu groups, platform gates, gesture names and operation IDs, including fixed entries. A negative operation number can identify a submenu. Never send these menu numbers as wire commands.
@@ -69,6 +70,31 @@ SimpleEQEntity serializes five header bytes followed by 13 bytes per filter. EQE
 **Ear (3).** The web Super Mic and walkie-talkie switches use C05E/F05F and C060/F061 from Ear (web). Call transparency and voice processing use C05F/F060 and C064/F065. These are separate from a physical button-down event. Android's generated SuperMicDevice carries two enable flags. NtSupperMicApi listens for Android audio-device changes and WalkTalkTitleService updates a Quick Settings tile. None of those fields provides a reliable button-release signal. Audio silence can occur while TALK is held.
 
 **Other transports.** NtCaseBleHostApi has a distinct case connection and message channel. NtStereoPeerHostApi exposes a separate speaker peer scan and connection. The app also contains Flutter references to recording transfers, Auracast, diagnostics and party mode. A serial connection to one audio device does not establish access to those other transports.
+
+### Multipoint
+
+Android's EarDualList and DualConnectViewModel describe the three-byte page header and owner/connection fields. Ear (web)'s [Bluetooth implementation](https://github.com/radiance-project/ear-web/blob/108c85457722f10475873f84425964cc0414bd1f/res/js/bluetooth_socket.js) corroborates the offset and secondary connection requests.
+
+| Command | Direction | Interpretation |
+| --- | --- | --- |
+| C028 | Read | Send the number of unique hosts collected so far. The reply starts with two page bytes and a record count. |
+| F01B | Write | One connect flag, then the six address bytes from the selected peer, in received order. |
+| E006 | Event | Read the dual switch again. |
+| E00E | Event | Refresh the visible list after a host connection change. |
+
+The low nibble of each record reports connection and the high nibble identifies the owner. The six address bytes precede a byte length and a UTF-8 name. The high bit of the length marks a clipped 31-byte name. Stop on no new addresses. Malformed pages, missing evidence of ownership and incomplete reads disable connection changes. No addresses are rendered or persisted. An acknowledgement alone never establishes a successful change. Independent peer deletion remains unsupported.
+
+### Gesture routing and simulated readback
+
+In Android's ear_white_list, call operations are nested in the same gesture as media actions. The callControlsButton field routes them to button 9 on B172, B187 and B189. Media uses button 1. This distinction adds six independently configurable slots, including the separate no-action option on each. ControlConfigurationEntity maps 20, 21 and 22 to ANC/off, transparency/off and ANC/transparency. Ear (1) excludes selection and Ear (stick) lacks transparency.
+
+For an offline check without the APK, pass the combined inventory JSON from the audit to `node scripts/research/replay.mjs` as its first argument. It compares each run against the counts and per-reference results in that file.
+
+The [replay harness](../../scripts/research/replay.mjs) uses all 42 bundled audio configurations across 28 hardware references. A synthetic serial peer reports a battery level, a version and the gesture slots from each configuration. It checks every F003 write and sends a fresh C018 report through the normal fragmented frame decoder. The 665 writes cover 458 distinct tuples, excluding platform-specific operations, fixed gestures and submenus. Repeated rules account for the difference. Three additional checks compare watch product codes, dimensions and protocol numbers. This confirms routing against fixtures. Device acceptance, timing, proprietary services and physical behaviour require separate testing.
+
+### Version-dependent controls
+
+The profiles use the last two components of Android's wildcard version rules. Ear (2) gates advanced EQ at 1.95 and Ear (stick) at 1.80. Headphone (1) gates the existing Audiodo profile at 1.75. Speaker S and M gate dual connection at 1.49 and 1.41 respectively. An unavailable version leaves the normal response checks in place. Ear (stick) noise reduction requires an explicit compatible version.
 
 ### Noise control on Ear (stick)
 
@@ -118,6 +144,20 @@ WatchPluginImpl separates the FFF0 data service (FFF1 notifications, FFF2 writes
 | 9 | Command within the family |
 
 The parser combines the fields at offsets 3 and 9 to identify a message. The Java description map starts empty. Flutter references include alarm, watch face, quick reply, weather and widget proxies. See [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [independent Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol) for separate observations. Those sources associate alarms with family 0063 and DND with 0099. Their findings do not establish that a new browser session is authorised, or that a different watch accepts the same payload. This work does not implement a private watch session.
+
+### Watch photo backgrounds
+
+The bundled watch_white_list declares separate dial protocols. The ARM image contains WatchCustomDialPage, createCustomDialBin and lz4Encode. The [Watch Pro 2 protocol notes, section 11.3](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol) supply the binary layout for D398.
+
+| Reference | Protocol | Display | Thumbnail | Local export |
+| --- | ---: | --- | --- | --- |
+| D395 | 1 | 410 × 502 | 300 × 368 | PNG |
+| D398 | 2 | 466 × 466 | 270 × 270 | PNG, experimental BIN |
+| D399 | 3 | 466 × 466 | 270 × 270 | PNG |
+
+To build a portable HTML editor, run `npm run build` then `node scripts/research/dial-export.mjs Cadrans-CMF.html`. This bundles the same editor in one document with embedded fonts and styles. The script does not add it to the deployed PWA. Some mobile viewers cannot run scripts from downloaded files.
+
+The BIN contains two raw LZ4 blocks with little-endian RGB565 pixels. The encoder uses literal runs, so sizes are predictable but compression is minimal. Both blocks were independently decoded with liblz4. Time styling and position are separate transfer parameters. Nothing is sent to a watch. The editor runs with local photos, removes metadata by drawing to a canvas and releases the bitmap on close. Similar screen dimensions do not guarantee interchangeable binary formats.
 
 ### Watch Pro 2 record layouts
 

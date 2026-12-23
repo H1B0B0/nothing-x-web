@@ -8,7 +8,7 @@ import {
   type Band,
 } from "./bands.ts"
 import { audioOptions, readOption, writeOption, type OptionsState } from "./audioOptions.ts"
-import { profile, stickNoiseReduction, type Model } from "./models.ts"
+import { profile, versionAllows, stickNoiseReduction, type Model } from "./models.ts"
 import type { Frame, Request } from "./protocol.ts"
 
 export type Gesture = { side: number; common: number; type: number; action: number }
@@ -123,9 +123,24 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
     case 0xc042: {
       const version = new TextDecoder().decode(d.slice(0, 64)).replace(/\0+$/, "")
       if (model === "B157" && !stickNoiseReduction(version)) {
-        return { firmware: version.replace(/[^a-zA-Z0-9._-]/g, "_"), anc: undefined }
+        const firmware = version.replace(/[^a-zA-Z0-9._-]/g, "_")
+        return {
+          firmware,
+          anc: undefined,
+          ...(!versionAllows(model, firmware, "advanced")
+            ? { advanced: undefined, bands: undefined }
+            : {}),
+        }
       }
-      return { firmware: version.replace(/[^a-zA-Z0-9._-]/g, "") }
+      const firmware = version.replace(/[^a-zA-Z0-9._-]/g, "")
+      const patch: State = { firmware }
+      if (model) {
+        for (const key of ["dual", "advanced", "soundProfile"] as const) {
+          if (!versionAllows(model, firmware, key)) patch[key] = undefined
+        }
+        if (!versionAllows(model, firmware, "advanced")) patch.bands = undefined
+      }
+      return patch
     }
     case 0xe003:
     case 0xc01e: {
@@ -163,7 +178,12 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return precisionBands ? { precisionBands } : {}
     }
     case 0xc04d: {
-      if (!model || !audioOptions(model).some((o) => o.key === "advanced")) return {}
+      if (
+        !model ||
+        !versionAllows(model, current.firmware, "advanced") ||
+        !audioOptions(model).some((o) => o.key === "advanced")
+      )
+        return {}
       if (model === "B192" && current.advanced !== 1) return {}
       const bands = decodeBands(d, model === "B192" ? "main" : "fixed")
       return bands ? { bands } : {}
@@ -180,6 +200,7 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
     case 0xc00e:
       return flag(d[2]) ? { inEar: d[2] === 1 } : {}
     case 0xc027:
+      if (model && !profile(model, current.firmware).dual) return {}
       return flag(d[0]) ? { dual: d[0] === 1 } : {}
     case 0xc05e:
       return flag(d[0]) ? { mic: d[0] === 1 } : {}
@@ -204,7 +225,11 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return { leds }
     }
     default:
-      return model ? readOption(model, command | 0x8000, d) : {}
+      if (!model) return {}
+      const values = readOption(model, command | 0x8000, d)
+      return Object.keys(values).every((key) => versionAllows(model, current.firmware, key))
+        ? values
+        : {}
   }
 }
 
@@ -243,7 +268,13 @@ export function update(
   change: Change,
 ): { write: Request; read: number; patch: State } {
   const p = profile(model, state.firmware)
-  if (p.readOnly) throw Error("Profil en lecture seule")
+  if (
+    p.readOnly ||
+    Object.keys(change).some(
+      (k) => !versionAllows(model, state.firmware, k === "bands" ? "advanced" : k),
+    )
+  )
+    throw Error("Profil en lecture seule")
   if (
     (change.eq !== undefined || change.gains) &&
     (state.precision || state.night || (p.speaker && state.spatial))

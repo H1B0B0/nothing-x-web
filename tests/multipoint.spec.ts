@@ -1,0 +1,27 @@
+import { test, expect } from "@playwright/test"
+import { mockSerial } from "./mockSerial"
+
+test("hosts are requested on demand and a confirmed connection is read back", async ({ page }) => {
+  await mockSerial(page)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto("/#model=B173")
+  await page.getByRole("button", { name: "Connecter", exact: true }).click()
+  await page.getByRole("button", { name: "Réglages", exact: true }).click()
+  const details = page.locator("details").filter({ hasText: "Sources Bluetooth" })
+  await expect(details).toBeVisible()
+  await expect(page.locator("body")).not.toHaveAttribute("data-sources", /.+/)
+  await details.locator("summary").click()
+  await expect(details.getByText("Téléphone")).toBeVisible()
+  await expect(details.getByRole("button", { name: "Déconnecter" })).toHaveCount(0)
+  page.once("dialog", (dialog) => dialog.dismiss())
+  await details.getByRole("button", { name: "Connecter", exact: true }).click()
+  await expect(page.locator("body")).not.toHaveAttribute("data-peer", /.+/)
+  page.once("dialog", (dialog) => dialog.accept())
+  await details.getByRole("button", { name: "Connecter", exact: true }).click()
+  await expect(page.locator("body")).toHaveAttribute("data-peer", "1")
+  await expect(details.getByText("2 / 2 connectées")).toBeVisible()
+  await expect(details.getByRole("button", { name: "Déconnecter" })).toHaveCount(1)
+  await details.locator("summary").click()
+  await expect(details.getByText("Téléphone")).toHaveCount(0)
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("Téléphone")
+})

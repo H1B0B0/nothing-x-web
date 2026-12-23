@@ -14,6 +14,8 @@ export async function mockSerial(page: Page, initial = true) {
         let bass = [0, 0]
         let mic = 0
         let walkie = 0
+        let connected = 0
+        let reads = 0
         function reply(command: number, id: number, data: number[]) {
           input.enqueue(
             Uint8Array.of(
@@ -53,6 +55,27 @@ export async function mockSerial(page: Page, initial = true) {
                   return
                 case 0xc01e:
                   return reply(command, id, [1, anc, 0])
+                case 0xc027:
+                  return reply(command, id, [1])
+                case 0xc028: {
+                  document.body.dataset.sources = String(++reads)
+                  const host = (flags: number, n: number, name: string) => {
+                    const data = [...new TextEncoder().encode(name)]
+                    return [flags, 10, 20, 30, 40, 50, n, data.length, ...data]
+                  }
+                  return reply(
+                    command,
+                    id,
+                    bytes[8] === 0
+                      ? [1, 1, 2, ...host(17, 1, "Ordinateur"), ...host(connected, 2, "Téléphone")]
+                      : [1, 1, 0],
+                  )
+                }
+                case 0xf01b:
+                  if (bytes[14] !== 2) throw Error("wrong peer")
+                  connected = bytes[8]
+                  document.body.dataset.peer = String(connected)
+                  break
                 case 0xc04e:
                   return reply(command, id, bass)
                 case 0xf051:

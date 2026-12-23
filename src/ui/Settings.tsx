@@ -1,3 +1,4 @@
+import { Sources } from "./Sources"
 import { FitTest } from "./FitTest"
 import { AudioOptions } from "./AudioOptions"
 import { useState } from "react"
@@ -125,18 +126,11 @@ export function Settings({
             <Switch
               label="Double connexion"
               value={d.state.dual}
-              toggle={(dual) => {
-                if (
-                  d.status === "live" &&
-                  ["B155", "B164", "B168", "B172"].includes(d.model) &&
-                  !window.confirm(
-                    "Changer la double connexion peut redémarrer les écouteurs. Continuer ?",
-                  )
-                )
-                  return
-                d.change({ dual })
-              }}
+              toggle={(dual) => d.change({ dual })}
             />
+          )}
+          {d.profile.dual && d.state.dual && d.active && (
+            <Sources key={d.active.id} manager={d.active.session.multipoint} />
           )}
           {d.profile.superMic && <MicOptions device={d} floatMenu={floatMenu} />}
           <AudioOptions key={d.active?.id ?? d.model} device={d} />

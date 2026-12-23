@@ -1,3 +1,4 @@
+import { gestureGuide } from "../device/gestureGuide"
 import { useState } from "react"
 import { actions, gestures } from "../device/models"
 import type { Device } from "../device/useDevice"
@@ -9,6 +10,7 @@ export function Gestures({ device: d }: { device: Device }) {
   const group = groups.find((g) => g.label === side) ?? groups[0]
   if (!group) return null
   const { slots } = group
+  const guide = gestureGuide(d.model, group.side)
   const rows = d.state.gestures?.filter(
     (g) => g.side === group.side && g.common === group.button && slots[g.type],
   )
@@ -29,7 +31,9 @@ export function Gestures({ device: d }: { device: Device }) {
             >
               {[...new Set([...slots[g.type], g.action])].map((a) => (
                 <option key={a} value={a}>
-                  {actions[a] ?? "Autre action"}
+                  {a === 10 && slots[g.type].includes(20)
+                    ? "Bruit · les 3 modes"
+                    : (actions[a] ?? "Autre action")}
                 </option>
               ))}
             </Select>
@@ -37,6 +41,19 @@ export function Gestures({ device: d }: { device: Device }) {
         ))
       ) : (
         <p>Aucun geste configurable reçu pour ce profil.</p>
+      )}
+      {guide.length > 0 && (
+        <details className="rounded-3xl bg-tile px-5 py-4 text-sm">
+          <summary className="cursor-pointer font-medium">Guide des gestes</summary>
+          <dl className="mt-3 divide-y divide-soft/15">
+            {guide.map(([gesture, action]) => (
+              <div className="grid gap-1 py-2" key={gesture}>
+                <dt className="text-xs text-soft">{gesture}</dt>
+                <dd>{action}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       )}
       <p className="text-sm text-soft">
         {d.status === "demo"

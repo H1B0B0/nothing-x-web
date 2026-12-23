@@ -30,6 +30,12 @@ The dashboard opens once the device responds. A dash means the device hasn’t r
 
 **Installation** is optional. Choose **Installer** to pin the app to the Dock, taskbar or home screen. After the first successful load, the interface works offline. Bluetooth still needs to be on. On supported desktop browsers, the mini window keeps battery levels and noise controls visible over other apps.
 
+### Audio sources and gestures
+
+After the audio device reports that dual connection is on, open **Réglages → Sources Bluetooth**. Supported devices can list their remembered hosts. When a complete list identifies the active primary host, you can connect or disconnect a secondary host after confirmation. The panel reads the list again to confirm the result. Closing it clears the list. This feature is independent of the dashboard switcher for managing multiple accessories.
+
+In **Commandes**, open **Guide des gestes** for the selected control. The CMF Buds Pro 2 (B172/B187) and Clip Pro (B189) have separate **Boîtier** and **Boîtier en appel** settings when those buttons are reported. Noise control gestures can cycle through two or three modes on supported models.
+
 ### Bass boost
 
 On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
@@ -37,6 +43,10 @@ On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement ind
 ### EQ profiles and QR images
 
 On supported eight-band devices, open **Réglages → Égaliseur avancé → Mes profils et QR codes**. Save up to 20 presets per model locally, import an EQ QR image or download your current curve as a PNG. Import only previews the values. Review the bands and choose **Appliquer** to write them. The QR contains your profile name, band values and the factory Bluetooth model name. Images stay on this device. Compatibility with the Android app still needs testing on physical devices.
+
+### Photo watch faces
+
+Choose **Ajouter un appareil → Montres CMF → Créer un cadran photo** with or without a connected watch. Select the watch, crop a local photo and export a PNG at its display resolution. The clock overlay is a preview. Watch Pro 2 additionally offers an experimental BIN background with a thumbnail. The editor runs offline and does not upload the photo or install files on a watch.
 
 ### Watch diagnostics
 

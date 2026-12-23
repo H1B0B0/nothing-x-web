@@ -198,3 +198,38 @@ test("a saved noise level never overrides or confirms the current ANC mode", () 
   assert.deepEqual(read(1, 4), {})
   assert.deepEqual(read(1, 99, 0), {})
 })
+
+test("version gates protect EQ, hearing profiles and speaker multipoint at Android boundaries", () => {
+  for (const [model, command, key, min] of [
+    ["B155", 0xc04c, "advanced", 95],
+    ["B157", 0xc04c, "advanced", 80],
+    ["B170", 0xc05a, "soundProfile", 75],
+    ["E494", 0xc027, "dual", 49],
+    ["E495", 0xc027, "dual", 41],
+  ] as const) {
+    const old = "3.1.1." + (min - 1),
+      current = "3.1.1." + min
+    const newer = decode(frame(command, 1), { firmware: current }, model)
+    assert.equal(newer[key], key === "dual" ? true : 1)
+    assert.deepEqual(decode(frame(command, 1), { firmware: old }, model), {})
+    const reset = decode(frame(0xc042, ...new TextEncoder().encode(old)), newer, model)
+    assert.equal({ ...newer, ...reset }[key], undefined)
+    assert.throws(() =>
+      update(model, { ...demo(model), firmware: old }, { [key]: key === "dual" ? true : 1 }),
+    )
+  }
+})
+test("case media and call gestures remain independent, including disabled actions", () => {
+  for (const model of ["B172", "B189"] as const) {
+    const state = demo(model)
+    const gesture = { side: 4, common: 9, type: 2, action: 25 }
+    const result = update(model, state, { gesture })
+    assert.deepEqual(result.write, [0xf003, [1, 4, 9, 2, 25]])
+    assert.equal(
+      result.patch.gestures?.find((g) => g.side === 4 && g.common === 1 && g.type === 2)?.action,
+      2,
+    )
+    assert.throws(() => update(model, state, { gesture: { ...gesture, common: 1 } }))
+    assert.throws(() => update(model, state, { gesture: { ...gesture, action: 8 } }))
+  }
+})

@@ -1,13 +1,15 @@
 import type { Device } from "../device/useDevice"
 
 export function FitTest({ device }: { device: Device }) {
+  const duration = device.model === "B173" ? 10 : device.model === "B190" ? 9 : undefined
   const fit = device.state.fit
   const running = fit === "running"
   return (
     <div className="space-y-2 border-t border-soft/20 pt-4">
       <h3>Test d’ajustement des embouts</h3>
       <p className="text-sm text-soft">
-        Mettez les deux écouteurs et arrêtez la musique. Le test émet un son pendant quelques secondes.
+        Mettez les deux écouteurs et arrêtez la musique. Le test émet un son pendant{" "}
+        {duration ? "environ " + duration : "quelques"} secondes.
       </p>
       <button
         className="pill w-full"

@@ -183,7 +183,7 @@ test("local timing details report the confirmed sound command and clear on loss"
   await expect(button).toHaveAttribute("aria-busy", "false")
   await page.getByLabel("Réglages", { exact: true }).click()
   await page.getByText("Délais Bluetooth").click()
-  const details = page.getByRole("dialog").locator("details")
+  const details = page.getByRole("dialog").locator("details").filter({ hasText: "Délais Bluetooth" })
   await expect(details).toContainText("Contrôle du bruit")
   await expect(details.locator("dd").last()).toHaveText(/^\d+ ms$/)
   await page.evaluate(() => window.dispatchEvent(new Event("drop-test")))

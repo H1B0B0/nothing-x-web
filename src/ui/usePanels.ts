@@ -11,7 +11,7 @@ const titles = {
 }
 type Panel = keyof typeof titles
 function linkedModel(hash: string) {
-  const code = /^#model=(B[0-9]{3})$/.exec(hash)?.[1]
+  const code = /^#model=([BE][0-9]{3})$/.exec(hash)?.[1]
   return code && Object.hasOwn(devices, code) ? (code as Model) : null
 }
 function shortcut(hash = location.hash) {
@@ -42,6 +42,8 @@ export function usePanels({ status, hasControls }: Device) {
       navigate()
     })
     window.addEventListener("hashchange", navigate)
+    // A guide can change the hash between React's first render and this effect.
+    navigate()
     return () => window.removeEventListener("hashchange", navigate)
   }, [])
   function close() {

@@ -49,12 +49,15 @@ export const actions: Record<number, string> = {
   8: "Piste précédente",
   9: "Piste suivante",
   10: "Contrôle du bruit",
+  3: "Répondre à un appel",
+  25: "Répondre et basculer le micro en appel",
+  26: "Raccrocher ou refuser",
   11: "Assistant vocal",
   18: "Volume +",
   19: "Volume −",
-  20: "Bruit (2 modes)",
-  21: "Bruit (2 modes)",
-  22: "Bruit (2 modes)",
+  20: "Réduction ↔ Arrêt",
+  21: "Transparence ↔ Arrêt",
+  22: "Réduction ↔ Transparence",
   24: "Déclencheur photo",
   27: "Audio spatial",
   28: "Boost Bass",
@@ -77,7 +80,9 @@ export const gestures: Record<number, string> = {
   9: "Double appui long",
 }
 type Slots = Record<number, number[]>
-function slots(model: Model): Slots {
+function slots(model: Model, version?: string): Slots {
+  if (model === "B157" && stickNoiseReduction(version))
+    return { 2: [8, 9, 11], 3: [8, 9, 11], 7: [10, 18, 19, 11], 9: [10, 18, 19, 11, 1] }
   if (model === "B157" || model === "B174")
     return { 2: [8, 9, 11], 3: [8, 9, 11], 7: [18, 19, 11], 9: [18, 19, 11, 1] }
   if (model === "B189")
@@ -128,14 +133,22 @@ function caseSlots(model: Model): Slots {
 // Hardware controls are indexed by device, physical button and gesture.
 // Two different buttons can both report a long press on the same headset.
 export type ControlGroup = { side: number; button: number; label: string; slots: Slots }
-function controls(model: Model) {
+function controls(model: Model, version?: string) {
   const groups: ControlGroup[] = []
   function add(side: number, button: number, label: string, slots: Slots) {
+    // ControlConfigurationEntity defines the two-mode variations of operation 10.
+    // Ear (1) explicitly disables the selector. Ear (stick) lacks transparency.
+    if (!["B181", "B157", "B195", "B197"].includes(model)) {
+      for (const [gesture, choices] of Object.entries(slots)) {
+        if (choices.includes(10)) slots[+gesture] = [...choices, 20, 21, 22]
+      }
+    }
     if (Object.keys(slots).length) groups.push({ side, button, label, slots })
   }
-  add(2, 1, "Gauche", slots(model))
-  add(3, 1, "Droite", slots(model))
+  add(2, 1, "Gauche", slots(model, version))
+  add(3, 1, "Droite", slots(model, version))
   add(4, 1, "Boîtier", caseSlots(model))
+  if (model === "B172" || model === "B189") add(4, 9, "Boîtier en appel", { 2: [3, 25, 1], 3: [26, 1] })
   if (model === "B164") add(6, 1, "Bouton", { 2: [8, 9, 11], 3: [8, 9, 11], 7: [10] })
   if (["B170", "B175", "B186", "B192"].includes(model)) {
     add(6, 1, "Molette", { 7: model === "B175" ? [10] : [10, 1] })
@@ -185,6 +198,20 @@ export const revisions: Partial<Record<Model, string>> = {
   B186: "B198",
   B173: "B201",
 }
+// Only compare the two components that Android specifies for *.*.x.y.
+// No version is assumed for an unknown reply. The normal read guards still apply.
+export function versionAllows(model: Model, version: string | undefined, key: string) {
+  const match = version?.match(/^\d+\.\d+\.(\d+)\.(\d+)$/)
+  if (!match) return true
+  const atLeast = (patch: number) =>
+    Number(match[1]) > 1 || (Number(match[1]) === 1 && Number(match[2]) >= patch)
+  if (key === "advanced" && model === "B155") return atLeast(95)
+  if (key === "advanced" && model === "B157") return atLeast(80)
+  if (key === "soundProfile" && model === "B170") return atLeast(75)
+  if (key === "dual" && model === "E494") return atLeast(49)
+  if (key === "dual" && model === "E495") return atLeast(41)
+  return true
+}
 // IOTEarStickWhite only advertises noise reduction on the x.x.2.x branch.
 export function stickNoiseReduction(version?: string) {
   return /^\d+\.\d+\.2\.\d+$/.test(version ?? "")
@@ -208,17 +235,18 @@ export function profile(model: Model, version?: string) {
   return {
     readOnly,
     speaker,
-    controls: controls(model),
+    controls: controls(model, version),
     fitTest: ["B155", "B171", "B172", "B195", "B162", "B184", "B179", "B197", "B173", "B190"].includes(
       model,
     ),
     experimental: ["B191", "B193", "E494", "E495"].includes(model),
     bassSteps: bassProfiles[model],
     batteryIds: speaker ? [7] : stereo ? [6] : [2, 3, 4],
-    dual: !readOnly && !["B181", "B157", "B163"].includes(model),
+    dual:
+      !readOnly && !["B181", "B157", "B163"].includes(model) && versionAllows(model, version, "dual"),
     caseSlots: caseSlots(model),
     superMic: model === "B173",
-    slots: slots(model),
+    slots: slots(model, version),
     inEar:
       !readOnly && !speaker && !["B193", "B164", "B174", "B185", "B175", "B189", "B186"].includes(model),
     anc:

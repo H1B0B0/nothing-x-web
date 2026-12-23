@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs"
 const read = (path) => readFileSync(path, "utf8")
 const { android, flutter } = JSON.parse(read(process.argv[2]))
-const paths = ["settings.ts", "session.ts", "audioOptions.ts", "models.ts"]
+const paths = ["settings.ts", "session.ts", "multipoint.ts", "audioOptions.ts", "models.ts"]
 const sources = paths.map((path) => [
   path,
   new Set(
@@ -29,7 +29,7 @@ const observed = extra.filter((v) => audio.includes(v))
 const md = [
   "# Android command index",
   "",
-  `The analysis found ${commands.size} distinct audio command and event numbers under ${Object.keys(android.audioConstants).length} symbolic names. Of those numbers, ${matched.length} occur as hexadecimal literals in the four web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.`,
+  `The analysis found ${commands.size} distinct audio command and event numbers under ${Object.keys(android.audioConstants).length} symbolic names. Of those numbers, ${matched.length} occur as hexadecimal literals in the ${paths.length} web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.`,
   "",
   `Of ${extra.length} additional values in the web client, ${observed.length} also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.`,
   "",

@@ -1,8 +1,26 @@
 import { WatchChannels } from "./WatchChannels"
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { BluetoothOff, BluetoothSearching, RefreshCw, Watch as WatchIcon } from "lucide-react"
 import type { Watches, WatchInfo } from "../device/useWatches"
 import { watchIdentity, type WatchModel } from "../device/watchModels"
+
+const DialEditor = lazy(() => import("./DialEditor"))
+function Dial({ model }: { model?: WatchModel }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details
+      className={model ? "card" : "rounded-3xl bg-tile px-5 py-4"}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-medium">Créer un cadran photo</summary>
+      {open && (
+        <Suspense fallback={<p>Ouverture…</p>}>
+          <DialEditor model={model} />
+        </Suspense>
+      )}
+    </details>
+  )
+}
 
 export function Watch({ add, models }: { add: Watches["add"]; models: readonly WatchModel[] }) {
   const [known, setKnown] = useState<BluetoothDevice[]>([])
@@ -94,6 +112,7 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
           {error}
         </p>
       )}
+      <Dial model={models.length === 1 ? models[0] : undefined} key={models.map((m) => m.id).join()} />
     </fieldset>
   )
 }
@@ -203,6 +222,7 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
             {model && !watch.color && " Coloris illustratif."}
           </p>
         </div>
+        {model && <Dial model={model} key={watch.source.id + "-dial"} />}
         <WatchChannels watch={watch} key={watch.source.id} />
       </div>
     </section>

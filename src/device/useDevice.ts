@@ -235,6 +235,13 @@ export function useDevice(onAudioSelected: () => void) {
   }
 
   function change(next: Change) {
+    if (
+      status === "live" &&
+      next.dual !== undefined &&
+      ["B155", "B164", "B168", "B172"].includes(model) &&
+      !window.confirm("Changer la double connexion peut redémarrer les écouteurs. Continuer ?")
+    )
+      return
     try {
       if (status === "demo") {
         const patch = update(model, state, next).patch

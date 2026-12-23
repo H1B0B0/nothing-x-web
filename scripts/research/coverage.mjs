@@ -1,3 +1,4 @@
+import { dialSizes } from "../../src/device/dial.ts"
 // Feed this script the output of inventory.py. No Android binaries are needed at runtime.
 import { readFileSync, writeFileSync } from "node:fs"
 import { devices, profile, revisions } from "../../src/device/models.ts"
@@ -36,12 +37,28 @@ for (const [id, row] of Object.entries(inventory)) {
   )
   const unmatched = [...operations].filter((key) => {
     const [side, button, gesture, action] = key.split(".").map(Number)
-    return !profile(base).controls.some(
+    const config = row.rules.find((r) => r.buttons[[side, button, gesture].join(".")]?.includes(action))
+    const version = config?.limits?.minFirmware?.replaceAll("*", "1")
+    return !profile(base, version).controls.some(
       (c) => c.side === side && c.button === button && c.slots[gesture]?.includes(action),
     )
   })
   const implemented = new Set(),
     subset = new Set()
+  if (watch) {
+    const rule = row.rules.find((r) => r.parameters.dialWidth)
+    const size = dialSizes[id]
+    if (
+      !size ||
+      size.width !== rule?.parameters.dialWidth ||
+      size.height !== rule.parameters.dialHeight ||
+      size.thumbWidth !== rule.parameters.dialThumbWidth ||
+      size.thumbHeight !== rule.parameters.dialThumbHeight ||
+      size.protocol !== rule.protocols.dialProtocol
+    )
+      throw Error("Unexpected dial dimensions for " + id)
+    subset.add("dial")
+  }
   if (!watch) {
     const p = profile(base)
     const keys = audioOptions(base).map((o) => o.key)
@@ -137,7 +154,8 @@ const output = [
   "",
   `Of ${operationCount} distinct hardware, device, button, gesture and operation combinations, ${operationCount - gaps} are in the web allowlists. This compares numbers only. The inventory excludes platform-specific options, non-customisable operations and negative menu IDs. A match does not establish that the call context or a dependent service is implemented.`,
   "",
-  "Unmatched tuples follow device.button.gesture.operation. These include call-only controls and version-dependent actions.",
+  "Case controls on B172, B187 and B189 have separate button identifiers for media (1) and calls (9). The Android field callControlsButton disambiguates them. Ear (stick) noise gestures are gated by version.",
+  ...(gaps ? ["Unmatched tuples follow device.button.gesture.operation."] : []),
   "",
   ...hardware.filter((d) => d.unmatched.length).map((d) => `- **${d.id}** ${d.unmatched.join(", ")}`),
   "",

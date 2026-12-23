@@ -1,5 +1,6 @@
+import { Multipoint } from "./multipoint.ts"
 import { Decoder, encode, type Request } from "./protocol.ts"
-import { profile, stickNoiseReduction, type Model } from "./models.ts"
+import { profile, versionAllows, stickNoiseReduction, type Model } from "./models.ts"
 import { decode, queries, update, type State, type Change } from "./settings.ts"
 
 export type Preview = Pick<State, "anc" | "eq" | "bass">
@@ -13,6 +14,7 @@ export type Timings = {
 type Job = { read: number; change: Change; requested: number }
 
 export class Session {
+  readonly multipoint = new Multipoint(() => this.pump())
   private model: Model
   private port: SerialPort
   private reader?: ReadableStreamDefaultReader<Uint8Array>
@@ -126,7 +128,8 @@ export class Session {
       .catch(() => this.lost())
       .finally(() => {
         this.running = undefined
-        if (this.fitQueued || this.changes.length || this.reads.size) this.pump()
+        if (this.fitQueued || this.changes.length || this.multipoint.queued || this.reads.size)
+          this.pump()
       })
   }
 
@@ -147,9 +150,26 @@ export class Session {
         await this.apply(job)
         continue
       }
+      const sourceRequest = this.multipoint.next()
+      if (sourceRequest) {
+        if (this.state.dual && profile(this.model, this.state.firmware).dual) {
+          await this.exchange(sourceRequest, 450)
+          this.multipoint.sent(sourceRequest)
+        } else this.multipoint.close()
+        continue
+      }
       const next = this.reads.values().next()
       if (next.done) return
       this.reads.delete(next.value)
+      const key =
+        next.value === 0xc027
+          ? "dual"
+          : next.value === 0xc04c
+            ? "advanced"
+            : next.value === 0xc05a
+              ? "soundProfile"
+              : undefined
+      if (key && !versionAllows(this.model, this.state.firmware, key)) continue
       await this.exchange(this.readRequest(next.value))
     }
   }
@@ -278,7 +298,20 @@ export class Session {
             if (this.echoedIds.size < 2) this.echoedIds.add(frame.id)
             waiting.finish()
           }
+          if (
+            command === 0xc028 &&
+            waiting?.command === command &&
+            (frame.id === waiting.id || !frame.id)
+          )
+            this.multipoint.receive(frame.data)
+          if (command === 0xe00e && frame.data.length === 8) this.multipoint.onEvent()
+          if (command === 0xe006 && profile(this.model).dual) {
+            this.multipoint.onEvent()
+            this.reads.add(0xc027)
+            this.pump()
+          }
           const patch = decode(frame, this.state, this.model)
+          if ("dual" in patch && !patch.dual) this.multipoint.close()
           if (Object.keys(patch).length) {
             for (const key of Object.keys(patch) as (keyof State)[]) {
               if (patch[key] !== undefined) this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1)
@@ -326,6 +359,7 @@ export class Session {
   async close() {
     if (this.closed) return
     this.closed = true
+    this.multipoint.close()
     this.port.removeEventListener("disconnect", this.handleDisconnect)
     clearTimeout(this.fitTimer)
     clearInterval(this.timer)

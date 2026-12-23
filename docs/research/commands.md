@@ -1,6 +1,6 @@
 # Android command index
 
-The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 48 occur as hexadecimal literals in the four web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
+The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 52 occur as hexadecimal literals in the 5 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
 
 Of 12 additional values in the web client, 12 also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.
 
@@ -10,7 +10,7 @@ The pinned library contains 97 distinct immediate values in the selected audio r
 
 | Additional web value | ARM instruction offsets | Web files |
 | --- | --- | --- |
-| 0xC05A | 0x20121f8 | audioOptions.ts |
+| 0xC05A | 0x20121f8 | session.ts, audioOptions.ts |
 | 0xC05E | 0x200eed0 | settings.ts |
 | 0xC05F | 0x2011024 | audioOptions.ts |
 | 0xC060 | 0x200ec54 | settings.ts |
@@ -87,7 +87,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC019 | GET_DEVICE_WORKING_STATUS | — | — | — |
 | 0xC01C | GET_DEVICE_MODEL | deviceModel | settings.ts | — |
 | 0xC01D | GET_NOISE_REDUCTION_CONFIGURATION | — | — | — |
-| 0xC01E | GET_CURRENT_NOISE_REDUCTION | noiseReduction | settings.ts | 1 |
+| 0xC01E | GET_CURRENT_NOISE_REDUCTION | noiseReduction | settings.ts, session.ts | 1 |
 | 0xC01F | GET_EQ_MODE | eQMode, eqMode | settings.ts, models.ts | 4 |
 | 0xC020 | GET_PERSONALIZED_ANC | personalizedAnc | audioOptions.ts | 1 |
 | 0xC021 | GET_PERSONALIZED_NOISE_VALUE | — | — | 1 |
@@ -96,8 +96,8 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC024 | GET_MIMI_PRESET_ID | mimiPreset | — | — |
 | 0xC025 | GET_MIMI_FITTING_TECH_LEVEL | mimiFetchLevel | — | — |
 | 0xC026 | GET_3D_MODE | thirdSound | — | — |
-| 0xC027 | GET_DUAL_ENABLE | dual | settings.ts | 2 |
-| 0xC028 | GET_DUAL_DEVICE_LIST | — | — | 3 |
+| 0xC027 | GET_DUAL_ENABLE | dual | settings.ts, session.ts | 2 |
+| 0xC028 | GET_DUAL_DEVICE_LIST | — | session.ts, multipoint.ts | 3 |
 | 0xC029 | GET_LHDC_COMMANDS | LHDC, lhdc | audioOptions.ts | 2 |
 | 0xC03D | GET_SUPPORTED_NOTIFICATION | — | — | — |
 | 0xC03E | GET_REGISTERED_NOTIFICATION | — | — | — |
@@ -106,7 +106,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC042 | GET_HOST_VERSION_DEVICE | — | settings.ts, session.ts | 2 |
 | 0xC043 | GET_ADAPTIVE_EQ_MODE | — | — | — |
 | 0xC044 | GET_CUSTOM_EQ_VALUE, GET_SIMPLE_CUSTOM_EQ | customEQValue, simpleCustomEQ | settings.ts, session.ts | 1 |
-| 0xC04C | GET_ADVANCE_CUSTOM_EQ_MODE | advanceCustomEQMode | audioOptions.ts | 3 |
+| 0xC04C | GET_ADVANCE_CUSTOM_EQ_MODE | advanceCustomEQMode | session.ts, audioOptions.ts | 3 |
 | 0xC04D | GET_ADVANCE_CUSTOM_EQ_VALUE | advanceCustomEQValue | settings.ts, session.ts | 1 |
 | 0xC04E | GET_BASS_BOOST | bassBoost, bassBoostSwitch, lowSoundSwitch | settings.ts | 1 |
 | 0xC04F | GET_SPATIAL_AUDIO | spatialAudio, spatialAudioSwitch | audioOptions.ts | 1 |
@@ -132,12 +132,12 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xE002 | EVENT_DEVICE_STATUS_CHANGED | — | — | — |
 | 0xE003 | EVENT_NOISE_REDUCTION_LEVEL_CHANGED | — | settings.ts | — |
 | 0xE005 | EVENT_GAME_MODE_CHANGED | — | — | — |
-| 0xE006 | EVENT_DUAL_DEVICE_SWITCH_STATE | — | — | — |
+| 0xE006 | EVENT_DUAL_DEVICE_SWITCH_STATE | — | session.ts | — |
 | 0xE009 | EVENT_WORKING_STATUS_CHANGE | — | — | — |
 | 0xE00B | EVENT_LED_COLOR_SYNC_NOTIFICATION | — | — | — |
 | 0xE00C | EVENT_PERSONALIZE_SYNC_NOTIFICATION | — | — | — |
 | 0xE00D | EVENT_TIP_FIT_RESULT | — | settings.ts | — |
-| 0xE00E | EVENT_DUAL_DEVICE_CONNECT_STATE | — | — | — |
+| 0xE00E | EVENT_DUAL_DEVICE_CONNECT_STATE | — | session.ts | — |
 | 0xE014 | EVENT_MAGIC_BUTTON | — | — | — |
 | 0xE015 | EVENT_HEAD_TRACK | — | — | — |
 | 0xE016 | EVENT_LE_AUDIO_CONNECT | — | — | — |
@@ -164,7 +164,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xF018 | SET_MIMI_PRESET_ID | mimiPreset | — | — |
 | 0xF019 | SET_3D_SOUND | thirdSound | — | — |
 | 0xF01A | SET_DUAL_ENABLE | dual | settings.ts | 2 |
-| 0xF01B | SET_CONNECT_DEVICE | — | — | 1 |
+| 0xF01B | SET_CONNECT_DEVICE | — | multipoint.ts | 1 |
 | 0xF01C | SET_LHDC_COMMANDS | LHDC, lhdc | audioOptions.ts | 1 |
 | 0xF01D | SET_DIRAC_OPTEO_EQ | diracOpteoEQ | models.ts | 1 |
 | 0xF040 | SET_LAG_MODE | lagMode | settings.ts | 1 |

@@ -48,12 +48,18 @@ def read_profiles(apk):
     return profiles, skus, {w["modeId"]: w["modelId"] for w in watch}
 
 
+def slot_key(slot, group):
+    # Call actions are nested under the media gesture but use their own button.
+    button = group["callControlsButton"] if group.get("isDefaultCallControls") else slot["button"]
+    return f"{slot['deviceType']}.{button}.{slot['gesture']}"
+
+
 def action_details(config):
     details = []
     for group in config.get("controls", {}).get("earGestureGroups", []):
         for slot in group.get("gestures", []):
-            key = ".".join(str(slot[k]) for k in ("deviceType", "button", "gesture"))
             for group_ops in slot.get("operationGroups", []):
+                key = slot_key(slot, group_ops)
                 for op in group_ops["operations"]:
                     details.append({
                         "slot": key, "gesture": slot.get("gestureNameKey"),
@@ -72,8 +78,8 @@ def actions(config):
         for slot in group.get("gestures", []):
             if not slot.get("isCustom"):
                 continue
-            key = ".".join(str(slot[k]) for k in ("deviceType", "button", "gesture"))
             for operations in slot.get("operationGroups", []):
+                key = slot_key(slot, operations)
                 for op in operations["operations"]:
                     # Platform-specific choices and submenus are not generic commands.
                     if op.get("isCustom") and not op.get("supportPlatform") and op["operation"] > 0:
@@ -133,7 +139,8 @@ def inventory(base, catalogue=None):
             flags = ("dualConnectionReboot", "mutuallyExclusive", "spaceOrAdvance",
                      "spatialUltraBassExclusive", "exclusiveSpaceNightEq", "advancedEqTotalGain",
                      "ultraBassType", "testFitDuration", "buttonPosition", "useAudiodoSpatial",
-                     "notUsePhoneSpatial", "maxForecastDays", "dialHeight", "dialWidth", "syncAppArea")
+                     "notUsePhoneSpatial", "maxForecastDays", "dialHeight", "dialWidth",
+                     "dialThumbWidth", "dialThumbHeight", "syncAppArea")
             constraints = {k: config[k] for k in flags if k in config}
             if isinstance(config.get("customEQ"), dict):
                 constraints["customEQ"] = {k: v for k, v in config["customEQ"].items()
