@@ -140,3 +140,33 @@ test("gestures are bound to physical button and device, fit results require a pe
   assert.deepEqual(decode(frame(0xe00d, 0, 3), { fit: "running" }, "B173"), {})
   assert.deepEqual(decode(frame(0xe00d, 0, 1), { fit: "running" }, "E494"), {})
 })
+
+test("Headphone Pro keeps the main and precision EQ read-only and validates layouts", () => {
+  const main = encodeBands(neutralBands()).slice(0, 19)
+  main[1] = 1
+  const top = main.slice()
+  new DataView(top.buffer).setFloat32(11, 8000, true)
+  const expected = { gain: 0, frequency: 8000, quality: 1 }
+  assert.deepEqual(decode(frame(0x406d, ...top), { precision: 1 }, "B192"), {
+    precisionBands: [expected],
+  })
+  assert.deepEqual(decode(frame(0x404d, ...main), { advanced: 1 }, "B192"), {
+    bands: [neutralBands()[0]],
+  })
+  assert.deepEqual(decode(frame(0x406d, ...main), { precision: 1 }, "B192"), {})
+  assert.deepEqual(decode(frame(0x406d, ...top), { precision: 1 }, "B173"), {})
+  assert.deepEqual(decode(frame(0x406d, ...top), { precision: 0 }, "B192"), {})
+  assert.throws(() => update("B192", { advanced: 1, bands: neutralBands() }, { bands: neutralBands() }))
+  assert.throws(() => update("B192", { ...demo("B192"), precision: 1 }, { eq: 2 }))
+})
+
+test("night mode and speaker spatial state guard EQ writes, Ear (3a) selects LDAC after a read", () => {
+  for (const id of ["E494", "E495"] as const) {
+    assert.deepEqual(decode(frame(0x4072, 1, 30, 0), {}, id), { night: 1 })
+    assert.deepEqual(decode(frame(0x4072, 1, 30), {}, id), {})
+    assert.throws(() => update(id, { ...demo(id), night: 1 }, { eq: 1 }))
+    assert.throws(() => update(id, { ...demo(id), spatial: 1 }, { eq: 1 }))
+  }
+  assert.deepEqual(update("B190", { codec: 0 }, { codec: 1 }).write, [0xf01c, [2]])
+  assert.throws(() => update("B190", {}, { codec: 1 }))
+})

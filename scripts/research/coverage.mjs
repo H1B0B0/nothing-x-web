@@ -70,10 +70,13 @@ for (const [id, row] of Object.entries(inventory)) {
       spatial: "spatialAudio",
       advanced: "advancedEq",
       studio: "supportStudio",
+      precision: "supportMiddleEq",
+      night: "supportSoundMode",
     }
     for (const k of keys) {
       if (k === "soundProfile") subset.add(["B155", "B171"].includes(base) ? "mimi" : "audiodo")
-      else if (["advanced", "studio", "spatial", "ancProfile"].includes(k)) subset.add(map[k])
+      else if (["advanced", "studio", "spatial", "ancProfile", "precision", "night"].includes(k))
+        subset.add(map[k])
       else implemented.add(map[k])
     }
   }

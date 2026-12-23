@@ -23,17 +23,38 @@ const allWeb = [...new Set(sources.flatMap(([, nums]) => [...nums]))].filter((v)
 const extra = allWeb.filter((v) => !commands.has(v)).sort()
 const builders = Object.entries(android.audioBuilders)
 const bridges = Object.entries(android.bridges)
+const watch = Object.entries(flutter.watchSites)
+const audio = Object.keys(flutter.audioSites)
+const observed = extra.filter((v) => audio.includes(v))
 const md = [
   "# Android command index",
   "",
   `The analysis found ${commands.size} distinct audio command and event numbers under ${Object.keys(android.audioConstants).length} symbolic names. Of those numbers, ${matched.length} occur as hexadecimal literals in the four web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.`,
   "",
-  `The following web values are outside the selected Android constants and need independent evidence such as Ear (web) or a response from the device. ${extra.join(", ")}.`,
+  `Of ${extra.length} additional values in the web client, ${observed.length} also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.`,
+  "",
+  "## ARMv7 cross-check",
+  "",
+  `The pinned library contains ${audio.length} distinct immediate values in the selected audio ranges followed by a direct call to one of two shared routines within 13 instructions. This is a structural match. It does not prove that the argument reaches the call unchanged, that the command is enabled, or that its payload is valid on every product.`,
+  "",
+  "| Additional web value | ARM instruction offsets | Web files |",
+  "| --- | --- | --- |",
+  ...extra.map((k) => `| ${k} | ${flutter.audioSites[k]?.join(", ") ?? "—"} | ${hits(k).join(", ")} |`),
+  "",
+  "## Watch frame construction",
+  "",
+  `The analysis matched ${watch.length} distinct command pairs to constant F5 constructors. Each site sets the header, family, fragment count, index and command in the same object. The first field is the command family. The second distinguishes operations. Offsets refer to the uncompressed ARMv7 libapp.so in this build.`,
+  "",
+  "Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). The code is shared across devices. A match does not establish support on a particular model, the body format or authority to use a private service. No watch writes are made by this analysis.",
+  "",
+  "| Pair | Likely operation | ARM instruction offsets |",
+  "| --- | --- | --- |",
+  ...watch.map(([pair, entry]) => `| ${pair} | ${entry.label} | ${entry.offsets.join(", ")} |`),
   "",
   "## Audio",
   "",
-  "| Number | Android names | Builder methods | Web files |",
-  "| --- | --- | --- | --- |",
+  "| Number | Android names | Builder methods | Web files | ARM sites |",
+  "| --- | --- | --- | --- | --- |",
   ...rows.map(
     (value) =>
       `| ${value} | ${commands.get(value).join(", ")} | ${
@@ -41,7 +62,7 @@ const md = [
           .filter(([, entry]) => Object.values(entry).includes(value))
           .map(([name]) => name)
           .join(", ") || "—"
-      } | ${hits(value).join(", ") || "—"} |`,
+      } | ${hits(value).join(", ") || "—"} | ${flutter.audioSites[value]?.length ?? "—"} |`,
   ),
   "",
   "## Android dependencies",

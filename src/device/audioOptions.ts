@@ -41,6 +41,8 @@ export type OptionKey =
   | "endurance"
   | "advanced"
   | "studio"
+  | "precision"
+  | "night"
 export type OptionsState = Partial<Record<OptionKey, number>>
 export type AudioOption = ReturnType<typeof option>
 export function audioOptions(model: Model) {
@@ -96,11 +98,36 @@ export function audioOptions(model: Model) {
     )
     options.push(option("endurance", "Longue autonomie", 0xc067, 0xf068, toggle, true))
   }
-  if (model === "B192") options.push(option("studio", "Mode studio", 0xc068, 0))
-  if (
-    ["B155", "B171", "B162", "B172", "B170", "B175", "B184", "B173", "B186", "B189", "B192"].includes(
-      model,
+  if (model === "B192") {
+    // The main and precision EQs share gain compensation. Never write just one.
+    options.push(
+      option("studio", "Mode studio", 0xc068, 0),
+      option("advanced", "Égaliseur principal", 0xc04c, 0),
+      option("precision", "Égaliseur de précision", 0xc06c, 0),
+      option("spatial", "Audio spatial", 0xc04f, 0, [spatial.off, spatial.fixed, spatial.tracked]),
     )
+  }
+  if (model === "E494" || model === "E495") {
+    options.push(
+      option("night", "Mode nuit", 0xc072, 0),
+      option("spatial", "Audio spatial", 0xc04f, 0, [spatial.off, spatial.fixed]),
+    )
+  }
+  if (
+    [
+      "B155",
+      "B171",
+      "B162",
+      "B172",
+      "B170",
+      "B175",
+      "B184",
+      "B173",
+      "B186",
+      "B189",
+      "B190",
+      "B192",
+    ].includes(model)
   )
     options.push(
       option(
@@ -118,7 +145,8 @@ export function audioOptions(model: Model) {
 export function readOption(model: Model, command: number, data: Uint8Array): OptionsState {
   const match = audioOptions(model).find((o) => o.read === command)
   if (!match || !data.length) return {}
-  // A single-byte spatial status denotes a fixed mode on models with no head tracking.
+  if (match.key === "night" && data.length !== 1 && data.length !== 3) return {}
+  // A legacy one-byte spatial status denotes the fixed mode.
   const value = match.choices.findIndex((c) => c.data.every((byte, i) => (data[i] ?? 0) === byte))
   return value < 0 ? {} : { [match.key]: value }
 }

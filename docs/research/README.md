@@ -22,7 +22,7 @@ The base and split package set came from an APKPure mirror. Android apksigner ve
 - Signing certificate SHA-256 `38183efa71088bc59befeff4a691a26b723a384966ee1231c5ca234185cc3487`
 - ARMv7 libapp.so SHA-256 `ec5efb38b5d1a406151da978793b07eab5cb8c26e5999ce8488145765030deea`
 
-JADX 1.5.7 processed all nine DEX files. Its default pass reported 337 errors across all packages. Of 3,694 Java files in the Nothing namespace, 234 contained at least one method stub. Simple mode reported 130 errors across the app and left stubs in three Nothing files. The fallback pass emitted lower-level instructions for those files. That output does not recover the original Kotlin or Dart source. The ARMv7 split also contains native libraries. Only selected Flutter identifiers and module references were indexed there.
+JADX 1.5.7 processed all nine DEX files. Its default pass reported 337 errors across all packages. Of 3,694 Java files in the Nothing namespace, 234 contained at least one method stub. Simple mode reported 130 errors across the app and left stubs in three Nothing files. The fallback pass emitted lower-level instructions for those files. That output does not recover the original Kotlin or Dart source. The ARMv7 split also contains native libraries. The [ARMv7 analysis](../../scripts/research/arm.py) indexes selected instruction sequences alongside the Flutter strings. It is specific to the pinned image and runs on a little-endian host.
 
 Use a separate working directory for the Android inputs and outputs. Python 3.11+ and Node 24+ run the analysis offline. The APK and library hashes are pinned. The scripts do not install the application or contact its servers.
 
@@ -55,20 +55,39 @@ The main sources are `base/protocol/constant/ProtocolConstant`, `core/ext/TWSDev
 | EQ preset and Dirac | C01F, C050 | F010, F01D | Different preset tables and command pairs |
 | Simple EQ | C044 | F041 | Three filters. Keep the frequencies and Q factors returned by the hardware. |
 | Advanced EQ mode and values | C04C, C04D | F04F, F050 | The web editor handles an eight-band layout only |
-| Additional driver mode and values | C06C, C06D | F06C, F06D | Separate builder pair. Never apply the main EQ layout automatically. |
+| Additional driver mode and values | C06C, C06D | F06C, F06D | On B192 the main and precision curves are displayed independently in read-only mode. |
 | Bass boost | C04E | F051 | Enable field and model-dependent level |
 | Spatial audio | C04F | F052 | Mode and optional head-tracking flag. Available choices vary by product. |
 | Codec preference | C029 | F01C | The source OS negotiates the actual codec. Android has a boolean LHDC path and Ear (web) uses a codec index. |
 | Wear detection, latency, dual connection | C00E, C041, C027 | F004, F040, F01A | Some dual connection rules declare a reboot |
 | Personal ANC and Mimi | C020, C022 | F011, F015 | Existing profiles only. Calibration also involves native or vendor components. |
 | Studio and leakage | C068, C071 | E01C, F075 | Studio state is read-only in the PWA. Leakage uses a scenario byte. |
-| Speaker sound mode | C072 | F076 | SoundModeEntity uses one mode byte plus little-endian minutes. Mode 1 identifies night mode. The normal-mode builder emits three zero bytes. Research only. |
+| Speaker sound mode | C072 | F076 | SoundModeEntity uses one mode byte plus little-endian minutes. Mode 1 identifies night mode. The PWA displays the mode on E494 and E495. Writes remain disabled. |
 
 SimpleEQEntity serializes five header bytes followed by 13 bytes per filter. EQEntity prepends the profile index. Each filter has a type byte, gain, frequency and Q as three little-endian float32 values. For three and eight filters this gives 44 and 110 bytes respectively. Some implementations pad the simple form. The decoder accepts nine extra zero bytes, while the encoder uses the compact Android form.
 
 **Ear (3).** The web Super Mic and walkie-talkie switches use C05E/F05F and C060/F061 from Ear (web). Call transparency and voice processing use C05F/F060 and C064/F065. These are separate from a physical button-down event. Android's generated SuperMicDevice carries two enable flags. NtSupperMicApi listens for Android audio-device changes and WalkTalkTitleService updates a Quick Settings tile. None of those fields provides a reliable button-release signal. Audio silence can occur while TALK is held.
 
 **Other transports.** NtCaseBleHostApi has a distinct case connection and message channel. NtStereoPeerHostApi exposes a separate speaker peer scan and connection. The app also contains Flutter references to recording transfers, Auracast, diagnostics and party mode. A serial connection to one audio device does not establish access to those other transports.
+
+### Local EQ exchange
+
+The Android share path uses earbase/equalizer/qrcode/QRCodeUtil, EQImportScanValidator and AdvanceEQFragment. The app builds a sequence of one-byte type, one-byte length and value records, then applies gzip and standard Base64. These are distinct from Bluetooth packets.
+
+| Record | Content |
+| --- | --- |
+| 0 | Main curve as successive little-endian float32 triples for gain, frequency and Q. Android accepts one to eight bands. |
+| 3 | Optional 48-byte mid-driver curve. The QR parser uses four frequency segments from 5 to 10 kHz. |
+| 1 | UTF-8 profile title |
+| 2 | Optional UTF-8 Bluetooth device name. Android can require it depending on the product mapping. |
+
+The browser accepts eight fixed bands and rejects multi-driver QR images instead of discarding the extra filters. Imported gains must stay within ±6 dB, a narrower range than the Android parser. An explicit device tag must match the catalogue Bluetooth name. The editor warns for untagged profiles. Export always uses the factory model name. A renamed device or an app with different model mappings can reject the image.
+
+The [tests](../../tests/eqProfile.test.ts) build a separate binary fixture and exercise corrupt, oversized, untagged and cross-model records. A [browser test](../../tests/eqProfile.spec.ts) saves and reloads a PNG offline. These tests do not establish device compatibility.
+
+### Comparison with native Flutter code
+
+The audio matcher finds 97 distinct candidate immediates near two repeated direct ARM calls. It matches all twelve additional command numbers used in the web client outside the indexed DEX constants. These include the Ear (3) microphone, call transparency and walkie-talkie controls. Number matches are independent of payload validation. Avoid inferring parameter units or setting values from a call site alone.
 
 ## CMF watches
 
@@ -93,6 +112,20 @@ WatchPluginImpl separates the FFF0 data service (FFF1 notifications, FFF2 writes
 | 9 | Command within the family |
 
 The parser combines the fields at offsets 3 and 9 to identify a message. The Java description map starts empty. Flutter references include alarm, watch face, quick reply, weather and widget proxies. See [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [independent Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol) for separate observations. Those sources associate alarms with family 0063 and DND with 0099. Their findings do not establish that a new browser session is authorised, or that a different watch accepts the same payload. This work does not implement a private watch session.
+
+### Watch Pro 2 record layouts
+
+The [command index](commands.md) includes the offsets of 26 distinct pairs found in complete constant header constructors. For example, the alarm setter at 0x3c2a724 calls a helper at 0x3c2a884 from the enclosing routine. The helper contains a 32-element field and time conversion operations. DND uses the 0099 family in both directions. The labels come from the independent Watch Pro 2 notes. The native image alone cannot identify which paired model executed a path.
+
+The [offline parsers](../../scripts/research/watch.ts) and [fixtures](../../tests/watchRecords.test.ts) document individual records from those notes. They consume already-decoded values. The PWA neither sends these records nor requests private watch data.
+
+| Record | Size | Layout |
+| --- | --- | --- |
+| Alarm | 40 | Big-endian seconds since midnight, index, enabled, repeat mask, flags, 32 bytes of UTF-8 label. Preserve the mask and flags without assigning weekday meanings. |
+| Stand or water reminder | 11 | Enabled, little-endian uint16 interval in minutes, two little-endian uint32 quiet time values |
+| Daily activity target | 10 | Big-endian uint32 steps and metres followed by uint16 kcal |
+
+The user-initiated channel check only inspects the notify/indicate and write properties of the service characteristics. It does not subscribe to private channels. A missing grant is reported separately from a missing service. A positive result still requires a supported pairing flow.
 
 ## Limits for a browser client
 

@@ -78,3 +78,57 @@ test("on narrow screens the two EQ editors remain distinct and respect spatial m
   await expect(dialog.getByRole("button", { name: "Appliquer" })).toBeDisabled()
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 })
+
+test("watch channel check reads only properties and copies no device name or personal data", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const gatt = {
+      connected: true,
+      connect: async () => gatt,
+      disconnect() {},
+      getPrimaryService: async (id: number | string) => {
+        if (id === 0xffd0) throw new DOMException("grant", "SecurityError")
+        if (typeof id === "string") throw new DOMException("missing", "NotFoundError")
+        return {
+          getCharacteristic: async (key: number) => {
+            if (id !== 0xfff0) throw Error()
+            return {
+              properties: { notify: key === 0xfff1, writeWithoutResponse: key === 0xfff2 },
+              readValue() {
+                document.body.dataset.unexpected = "read"
+              },
+              writeValue() {
+                document.body.dataset.unexpected = "write"
+              },
+              startNotifications() {
+                document.body.dataset.unexpected = "listen"
+              },
+            }
+          },
+        }
+      },
+    }
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.report = text
+        },
+      },
+    })
+    Object.defineProperty(navigator, "bluetooth", {
+      value: { requestDevice: async () => ({ name: "CMF Watch Pro 2-ABCD", id: "sensitive", gatt }) },
+    })
+  })
+  await page.goto("/#model")
+  await page.getByText("Montres CMF", { exact: true }).click()
+  await page.getByText("Choisir une montre", { exact: true }).click()
+  await page.getByText("Diagnostic Bluetooth").click()
+  await page.getByRole("button", { name: "Vérifier les services" }).click()
+  await page.getByRole("button", { name: "Copier le bilan" }).click()
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-report",
+    "Nothing X Web · D398\nCommandes FFF0 · Exposé\nAssociation FFD0 · Non autorisé\nCadrans FFE0 · Non trouvé",
+  )
+  expect(await page.locator("body").getAttribute("data-unexpected")).toBeNull()
+})

@@ -4,7 +4,7 @@ The Android tables contain **27 product names** across **31 hardware references*
 
 Across 55 configuration records, the audit counts 91 distinct capability fields and 113 model and button combinations. Each combination uses a device, button and gesture tuple. Left and right configurations can share a template.
 
-Of 373 model and capability pairs, 101 have a corresponding control in the PWA, 110 have partial coverage and 162 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
+Of 373 model and capability pairs, 102 have a corresponding control in the PWA, 117 have partial coverage and 154 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
 
 A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.
 
@@ -181,9 +181,9 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 
 ### Ear (3a) · B190
 
-- **Mapped (3)** customEQ, dualConnection, earTipFitTest
+- **Mapped (4)** customEQ, dualConnection, earTipFitTest, highQualityAudio
 - **Partial (5)** advancedEq, ancLevel, controls, eq, spatialAudio
-- **Missing (5)** essentialSync, highQualityAudio, recording, selfCheckTool, supportExplore
+- **Missing (4)** essentialSync, recording, selfCheckTool, supportExplore
 
 ### Ear (note) · B191
 
@@ -194,8 +194,8 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 ### Headphone (1) Pro · B192
 
 - **Mapped (4)** customEQ, dualConnection, earDetection, highQualityAudio
-- **Partial (5)** ancLevel, audiodo, controls, eq, supportStudio
-- **Missing (6)** advancedEq, findDevice, spatialAudio, supportAuracast, supportExplore, supportMiddleEq
+- **Partial (8)** advancedEq, ancLevel, audiodo, controls, eq, spatialAudio, supportMiddleEq, supportStudio
+- **Missing (3)** findDevice, supportAuracast, supportExplore
 
 ### CMF Buds Neo · B193
 
@@ -236,11 +236,11 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 ### CMF Speaker S · E494
 
 - **Mapped (1)** dualConnection
-- **Partial (2)** controls, eq
-- **Missing (7)** customEQ, dualConnectionDelete, spatialAudio, supportPartyMode, supportSoundMode, supportStereMode, ultraBass
+- **Partial (4)** controls, eq, spatialAudio, supportSoundMode
+- **Missing (5)** customEQ, dualConnectionDelete, supportPartyMode, supportStereMode, ultraBass
 
 ### CMF Speaker M · E495
 
 - **Mapped (1)** dualConnection
-- **Partial (2)** controls, eq
-- **Missing (7)** customEQ, dualConnectionDelete, spatialAudio, supportPartyMode, supportSoundMode, supportStereMode, ultraBass
+- **Partial (4)** controls, eq, spatialAudio, supportSoundMode
+- **Missing (5)** customEQ, dualConnectionDelete, supportPartyMode, supportStereMode, ultraBass

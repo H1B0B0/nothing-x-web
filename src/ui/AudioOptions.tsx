@@ -1,3 +1,4 @@
+import { EqLibrary } from "./EqLibrary"
 import { useState } from "react"
 import { audioOptions, blocked, type AudioOption } from "../device/audioOptions"
 import { neutralBands, ranges, type Band } from "../device/bands"
@@ -14,13 +15,50 @@ export function AudioOptions({ device: d }: { device: Device }) {
       {options.map((o) => (
         <Setting key={o.key} device={d} option={o} />
       ))}
-      {d.state.advanced === 1 &&
+      {d.model === "B192" && d.state.precision === 1 && (
+        <DriverBands name="Précision" bands={d.state.precisionBands} />
+      )}
+      {d.model === "B192" && d.state.advanced === 1 && (
+        <DriverBands name="Principal" bands={d.state.bands} />
+      )}
+      {d.model !== "B192" &&
+        d.state.advanced === 1 &&
         (d.state.bands ? (
           <Bands device={d} initial={d.state.bands} key={JSON.stringify(d.state.bands)} />
         ) : (
           <p className="text-sm text-soft">Bandes non communiquées par l’appareil.</p>
         ))}
     </section>
+  )
+}
+
+function DriverBands({ name, bands }: { name: string; bands?: Band[] }) {
+  return (
+    <details className="rounded-2xl bg-tile p-4 text-sm">
+      <summary className="cursor-pointer">{name} · Lecture seule</summary>
+      {bands ? (
+        <table className="mt-3 w-full text-right font-mono text-xs">
+          <thead>
+            <tr>
+              <th>Hz</th>
+              <th>dB</th>
+              <th>Q</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bands.map((b, i) => (
+              <tr key={i}>
+                <td>{Math.round(b.frequency)}</td>
+                <td>{b.gain.toFixed(1)}</td>
+                <td>{b.quality.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="mt-2 text-soft">Bandes non communiquées par le casque.</p>
+      )}
+    </details>
   )
 }
 
@@ -90,6 +128,7 @@ function Bands({ device, initial }: { device: Device; initial: Band[] }) {
   return (
     <div className="space-y-4 rounded-3xl bg-tile p-4">
       <h4 className="text-sm">Égaliseur · 8 bandes</h4>
+      <EqLibrary model={device.model} values={values} preview={set} />
       <div className="grid grid-cols-4 gap-1">
         {values.map(({ frequency, gain }, i) => (
           <button
@@ -145,7 +184,8 @@ function Bands({ device, initial }: { device: Device; initial: Band[] }) {
 export function CustomEq({ device }: { device: Device }) {
   const { state, profile } = device
   const current = state.eq === profile.customMode
-  if (!profile.customMode || state.eq === undefined || state.advanced || state.studio) return null
+  if (!profile.customMode || state.eq === undefined || state.advanced || state.precision || state.studio)
+    return null
   return (
     <div className="space-y-3">
       <button

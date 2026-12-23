@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { watchServices } from "./watchChannels"
 import { identifyWatch, batteryLevel, type WatchModel } from "./watchModels"
 
 type Connection = {
@@ -155,7 +156,7 @@ export function useWatches() {
       known ??
       (await navigator.bluetooth.requestDevice({
         filters: prefixes.map((namePrefix) => ({ namePrefix })),
-        optionalServices: [0x180f, 0x180a, 0xfff0],
+        optionalServices: [0x180f, 0x180a, ...watchServices],
       }))
     signal.throwIfAborted()
     const previous = list.find((item) => item.source.id === source.id)

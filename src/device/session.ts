@@ -216,7 +216,7 @@ export class Session {
   }
 
   private readRequest(command: number): Request {
-    return command === 0xc04d ? [command, [255]] : [command]
+    return command === 0xc04d || command === 0xc06d ? [command, [255]] : [command]
   }
   private async exchange(request: Request, timeout = 120) {
     const writer = this.port.writable!.getWriter()
@@ -290,6 +290,8 @@ export class Session {
                 delete this.state.gains
               }
             }
+            if (patch.precision === 1) this.reads.add(0xc06d)
+            if (patch.precision === 0) delete this.state.precisionBands
             if (patch.advanced === 1) this.reads.add(0xc04d)
             if (patch.advanced === 0) delete this.state.bands
             this.state = { ...this.state, ...patch }

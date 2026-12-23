@@ -23,6 +23,7 @@ export type State = OptionsState & {
   eq?: number
   fit?: "running" | "timeout" | number[]
   bands?: Band[]
+  precisionBands?: Band[]
   gains?: number[]
   filters?: number[]
   bass?: { enabled: boolean; level: number }
@@ -144,9 +145,15 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return model === "B192" ? readOption(model, 0xc068, d) : {}
     case 0xc044:
       return model && profile(model).customMode ? (readSimple(d) ?? {}) : {}
+    case 0xc06d: {
+      if (model !== "B192" || current.precision !== 1) return {}
+      const precisionBands = decodeBands(d, "precision")
+      return precisionBands ? { precisionBands } : {}
+    }
     case 0xc04d: {
       if (!model || !audioOptions(model).some((o) => o.key === "advanced")) return {}
-      const bands = decodeBands(d)
+      if (model === "B192" && current.advanced !== 1) return {}
+      const bands = decodeBands(d, model === "B192" ? "main" : "fixed")
       return bands ? { bands } : {}
     }
     case 0xc04e: {
@@ -207,6 +214,9 @@ export type Change = Partial<
     | "firmware"
     | "gestures"
     | "studio"
+    | "precisionBands"
+    | "precision"
+    | "night"
     | "fit"
     | "reportedModel"
     | "colorId"
@@ -221,6 +231,11 @@ export function update(
 ): { write: Request; read: number; patch: State } {
   const p = profile(model)
   if (p.readOnly) throw Error("Profil en lecture seule")
+  if (
+    (change.eq !== undefined || change.gains) &&
+    (state.precision || state.night || (p.speaker && state.spatial))
+  )
+    throw Error("Mode audio incompatible")
   if (
     change.gains &&
     state.filters &&
@@ -239,7 +254,7 @@ export function update(
     change.bands &&
     state.advanced === 1 &&
     state.bands &&
-    audioOptions(model).some((o) => o.key === "advanced")
+    audioOptions(model).some((o) => o.key === "advanced" && o.write)
   ) {
     const bytes = encodeBands(change.bands)
     return { write: [0xf050, [...bytes]], read: 0xc04d, patch: { bands: decodeBands(bytes) } }

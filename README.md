@@ -34,6 +34,14 @@ The dashboard opens once the device responds. A dash means the device hasn’t r
 
 On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
 
+### EQ profiles and QR images
+
+On supported eight-band devices, open **Réglages → Égaliseur avancé → Mes profils et QR codes**. Save up to 20 presets per model locally, import an EQ QR image or download your current curve as a PNG. Import only previews the values. Review the bands and choose **Appliquer** to write them. The QR contains your profile name, band values and the factory Bluetooth model name. Images stay on this device. Compatibility with the Android app still needs testing on physical devices.
+
+### Watch diagnostics
+
+On a connected CMF watch, choose **Diagnostic Bluetooth → Vérifier les services**. The report lists the command, pairing and watch face channels exposed to the browser. **Copier le bilan** copies the model code and channel statuses only. The check inspects GATT properties without reading private values or starting an authenticated session. If the browser lacks permission after upgrading, use **Choisir une montre** to grant access again.
+
 ### Quick controls and Ear (3) calls
 
 On Mac and Windows, use **Mini-fenêtre** to float the controls above your call in browsers with Document Picture-in-Picture. **Menu rapide** also opens inside the app from the PWA title bar or shortcut menu where supported. No additional software is required.

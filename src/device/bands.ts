@@ -32,8 +32,15 @@ export function validBands(bands: Band[]) {
     })
   )
 }
-export function decodeBands(bytes: Uint8Array) {
-  if (bytes.length !== 110 || (bytes[0] !== 0 && bytes[0] !== 255) || bytes[1] !== 8) return
+export function decodeBands(bytes: Uint8Array, layout: "fixed" | "main" | "precision" = "fixed") {
+  const count = bytes[1]
+  if (
+    !count ||
+    count > (layout === "precision" ? 4 : 8) ||
+    bytes.length !== 6 + 13 * count ||
+    (bytes[0] !== 0 && bytes[0] !== 255)
+  )
+    return
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (!Number.isFinite(view.getFloat32(2, true))) return
   const bands: Band[] = []
@@ -45,7 +52,14 @@ export function decodeBands(bytes: Uint8Array) {
       quality: view.getFloat32(offset + 9, true),
     })
   }
-  return validBands(bands) ? bands : undefined
+  if (layout === "fixed") return validBands(bands) ? bands : undefined
+  const [min, max] = layout === "precision" ? [5000, 15000] : [20, 20000]
+  return bands.every(
+    ({ gain, frequency, quality }) =>
+      Math.abs(gain) <= 15 && frequency >= min && frequency <= max && quality >= 0.1 && quality <= 10,
+  )
+    ? bands
+    : undefined
 }
 export function encodeBands(bands: Band[]) {
   if (!validBands(bands)) throw Error("Bandes invalides")

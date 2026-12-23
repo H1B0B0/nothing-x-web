@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 import zipfile
+import arm
 
 LIB_DIGEST = "ec5efb38b5d1a406151da978793b07eab5cb8c26e5999ce8488145765030deea"
 
@@ -31,7 +32,7 @@ def flutter_index(split):
         name = match[1].decode().removesuffix("ButSessionIsNull")
         if not re.search("Auth|Key|Logs|Ota|Firmware|Token|Password", name, re.I):
             names.add(name)
-    return dict(pathCount=len(paths), modules=modules, operationHints=sorted(names),
+    return dict(**arm.index(app), pathCount=len(paths), modules=modules, operationHints=sorted(names),
                 bluetoothModules=[p for p in paths if p.startswith(("src/base/bluetooth/ear/", "src/base/bluetooth/watch/"))
                                   and not re.search("auth|/ota|firmware|password|/debug", p, re.I)])
 

@@ -74,7 +74,11 @@ export function Sound({ device: d }: { device: Device }) {
       ) : (
         <section className="card space-y-5">
           <h2 className="title">Écoute</h2>
-          <p className="text-sm text-soft">Le contrôle du bruit est indisponible sur ce profil.</p>
+          {p.speaker ? (
+            <p className="text-sm text-soft">Consultez les modes de l’enceinte dans Réglages.</p>
+          ) : (
+            <p className="text-sm text-soft">Le contrôle du bruit est indisponible sur ce profil.</p>
+          )}
           {p.inEar && (
             <Switch
               value={state.inEar}
@@ -96,11 +100,13 @@ export function Sound({ device: d }: { device: Device }) {
             </span>
           )}
         </div>
-        {state.advanced || state.studio ? (
+        {state.advanced || state.studio || state.precision ? (
           <p className="my-4 text-sm text-soft">
             {state.studio
               ? "Mode studio actif sur le casque."
-              : "Égaliseur avancé actif · Modifiez les bandes dans Réglages."}
+              : d.model === "B192"
+                ? "Égaliseur actif · Consultez les bandes dans Réglages."
+                : "Égaliseur avancé actif · Modifiez les bandes dans Réglages."}
           </p>
         ) : (
           <Wave preset={state.eq} compact={!!p.bassSteps} />
@@ -113,12 +119,17 @@ export function Sound({ device: d }: { device: Device }) {
                 state.eq === undefined ||
                 !!state.advanced ||
                 !!state.studio ||
+                !!state.precision ||
+                !!state.night ||
+                (p.speaker && !!state.spatial) ||
                 !!state.endurance ||
                 state.leakage === 2
               }
               aria-busy={d.pending.eq === n}
               onClick={() => change({ eq: n })}
-              aria-pressed={!state.advanced && !state.studio && state.eq === n}
+              aria-pressed={
+                !state.advanced && !state.precision && !state.studio && !state.night && state.eq === n
+              }
               className="flex-1 rounded-full bg-tile transition-none! aria-busy:ring-2 aria-busy:ring-accent/60 py-2.5 text-xs font-medium hover:brightness-125 aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
             >
               {p.presets[n]}

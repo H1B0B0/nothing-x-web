@@ -1,3 +1,4 @@
+import { WatchChannels } from "./WatchChannels"
 import { useEffect, useRef, useState } from "react"
 import { BluetoothOff, BluetoothSearching, RefreshCw, Watch as WatchIcon } from "lucide-react"
 import type { Watches, WatchInfo } from "../device/useWatches"
@@ -197,11 +198,12 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
           </dl>
           <p className="mt-3 text-xs leading-relaxed text-soft">
             {watch.vendor
-              ? "Service CMF détecté. Les cadrans, alarmes et réglages nécessitent l’appairage dans Nothing X."
+              ? "Service CMF détecté. Les cadrans et alarmes ne sont pas encore pilotables depuis le web."
               : "Lecture des services Bluetooth standard uniquement."}
             {model && !watch.color && " Coloris illustratif."}
           </p>
         </div>
+        <WatchChannels watch={watch} key={watch.source.id} />
       </div>
     </section>
   )
