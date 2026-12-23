@@ -3,7 +3,7 @@ import { pairingService, watchServices } from "./watchChannels"
 import { identifyWatch, batteryLevel, watchIdentity, watchModels, type WatchModel } from "./watchModels"
 
 type Connection = {
-  sessionPolicy: { paired: boolean; paused: boolean }
+  sessionPolicy: { paired: boolean; paused: boolean; refreshBattery?: () => Promise<void> }
   server: BluetoothRemoteGATTServer
   product?: ReturnType<typeof identifyWatch>
   cleanup?: () => void
@@ -333,6 +333,7 @@ export function useWatches() {
           ? all.map((item) => (item.source === source ? data : item))
           : [...all, data],
       )
+      await connection.sessionPolicy.refreshBattery?.()
       return data
     } finally {
       connection.busy = false

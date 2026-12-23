@@ -67,10 +67,6 @@ async function chooseWatch(
     expect(packet.readUInt16BE(5)).toBe(1)
     expect(packet.readUInt16BE(7)).toBe(1)
 
-    if (variant === "silent" && family === 0xffff && command === 0x8006) {
-      expect(packet.length).toBe(11)
-      return []
-    }
     const pairing = command === 0x8047
     if (command === 0x8049) key = owner
     let body = packet.subarray(11)
@@ -116,6 +112,7 @@ async function chooseWatch(
     }
     if (command === 0x804d) return reply(0x0004, Buffer.of(1))
     if (family === 0xffff && command === 0x8006) {
+      // Startup and idle probes carry the same command byte, even on a silent watch.
       expect([...payload]).toEqual([0xa5])
       return []
     }
@@ -292,6 +289,25 @@ async function visibility(page: Page, hidden: boolean) {
     document.dispatchEvent(new Event("visibilitychange"))
   }, hidden)
 }
+
+test("D398 keeps a saved session and dashboard readings when settings are folded", async ({ page }) => {
+  const watch = await chooseWatch(page)
+  await watch.respond(true)
+  const battery = page.getByText(/Batterie CMF · 86 %/)
+  await expect(battery).toBeVisible()
+  const toggle = page.getByText("Réglages CMF", { exact: true })
+  await toggle.click()
+  await expect(battery).toBeHidden()
+  await expect(page.getByText("86%", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Accéder à ma montre" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Écouter le pouls CMF" })).toBeEnabled()
+  await toggle.click()
+  await expect(battery).toBeVisible()
+  expect(watch.commands).toEqual([0xffff8047, ...session])
+  await page.getByRole("button", { name: "Fermer la session", exact: true }).click()
+  await expect(watch.body).toHaveAttribute("data-commands", "off")
+  await expect(page.getByText("86%", { exact: true })).toHaveCount(0)
+})
 
 test("D398 resumes a saved session on reload and foreground, never after manual stop", async ({
   page,

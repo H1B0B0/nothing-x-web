@@ -3,7 +3,15 @@ import type { Session } from "../device/cmf/session"
 
 // The player owns the command channel while open. Coalesce playback events
 // while an acknowledgement is in flight, and never forward filenames.
-export function CmfPlayer({ session, exit }: { session: Session; exit: () => void }) {
+export function CmfPlayer({
+  session,
+  dismiss,
+  exit,
+}: {
+  session: Session
+  dismiss: boolean
+  exit: () => void
+}) {
   const audio = useRef<HTMLAudioElement>(null)
   const [files, setFiles] = useState<File[]>([])
   const [index, setIndex] = useState(0)
@@ -100,6 +108,11 @@ export function CmfPlayer({ session, exit }: { session: Session; exit: () => voi
       }
     }
   }, [files, session])
+  // A folded settings panel leaves a saved session connected. Send the
+  // same final player state as the close button, after any pending write.
+  useEffect(() => {
+    if (dismiss && !closing) close.current()
+  }, [dismiss, closing])
   return (
     <section className="space-y-3">
       <h3>Lecteur musical</h3>

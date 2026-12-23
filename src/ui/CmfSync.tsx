@@ -9,11 +9,12 @@ const secondary = "pill flex w-full items-center justify-center gap-2 bg-tile"
 type Props = {
   id: WatchModel["id"]
   sent: boolean
+  compact?: boolean
   retry: () => void
   sync: (observed: string, start: Date) => void
 }
 
-export function CmfSync({ id, sent, retry, sync }: Props) {
+export function CmfSync({ id, sent, compact, retry, sync }: Props) {
   const [sample, setSample] = useState<{ start: Date; tick: number; offset: number }>()
   const [confirmed, setConfirmed] = useState(false)
   const [error, setError] = useState("")
@@ -34,7 +35,8 @@ export function CmfSync({ id, sent, retry, sync }: Props) {
           Réessayer la lecture de la batterie
         </button>
         {!sent && (
-          <>
+          <details open={!compact} className="space-y-3">
+            <summary className="cursor-pointer text-xs text-soft">Vérifier l’heure de la montre</summary>
             <p className="text-sm leading-relaxed">
               {precise
                 ? "Certaines Watch Pro 2 attendent une mise à l’heure. Si la montre est déjà à l’heure, ne la modifiez pas."
@@ -50,7 +52,7 @@ export function CmfSync({ id, sent, retry, sync }: Props) {
               <Clock3 size={16} aria-hidden="true" />
               Comparer les heures
             </button>
-          </>
+          </details>
         )}
       </div>
     )

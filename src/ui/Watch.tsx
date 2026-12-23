@@ -228,7 +228,7 @@ export function WatchDashboard({
   audio: AudioDevice[]
 }) {
   const [busy, setBusy] = useState(false)
-  const [advanced, setAdvanced] = useState(false)
+  const [panel, setPanel] = useState<"closed" | "open" | "folded">("closed")
   const [autoOpen, setAutoOpen] = useState(false)
   const commands = useRef<HTMLDetailsElement>(null)
   const [dashboard, setDashboard] = useState<HTMLDivElement | null>(null)
@@ -262,10 +262,13 @@ export function WatchDashboard({
     commands.current.querySelector("summary")?.focus({ preventScroll: true })
     commands.current.scrollIntoView({ block: "start" })
   }
-  const [sessionOpen, setSessionOpen] = useState(false)
+  const [sessionOpen, setSessionOpen] = useState<"saved" | "manual" | false>(false)
   const [sessionLevel, setSessionLevel] = useState<number>()
   const { model } = watch
-  const level = watch.level ?? sessionLevel
+  const d398 = model?.id === "D398"
+  const partial = d398 && sessionOpen && sessionLevel === undefined
+  // A D398 can keep notifying a bogus 100% via the standard battery service.
+  const level = sessionLevel ?? (d398 && (sessionOpen || watch.level === 100) ? undefined : watch.level)
   const rows = [
     ["Nom Bluetooth", watch.name],
     ["Référence", model?.id],
@@ -282,8 +285,17 @@ export function WatchDashboard({
           <div className="min-w-0 max-sm:text-center">
             <h1 className="title break-words max-sm:text-[23px]">{model?.name ?? watch.name}</h1>
             <p className="mt-2 flex items-center gap-2 text-sm text-black/65 max-sm:mt-1 max-sm:justify-center max-sm:text-soft">
-              <span className="size-2 rounded-full bg-green-700 max-sm:bg-emerald-500" />
-              {sessionOpen ? "Session CMF ouverte" : "Bluetooth connecté"}
+              <span
+                className={
+                  "size-2 rounded-full " +
+                  (partial ? "bg-amber-500" : "bg-green-700 max-sm:bg-emerald-500")
+                }
+              />
+              {partial
+                ? "Bluetooth · Accès partiel"
+                : sessionOpen
+                  ? "Session CMF ouverte"
+                  : "Bluetooth connecté"}
             </p>
           </div>
           <button
@@ -307,29 +319,35 @@ export function WatchDashboard({
           <div className="text-sm">
             Batterie
             <p className="text-xs text-black/60 max-sm:text-soft">
-              {watch.live && watch.level !== undefined
-                ? "En direct"
+              {sessionLevel !== undefined
+                ? "Dernière lecture CMF"
                 : level === undefined
-                  ? "Non communiquée"
-                  : "Dernière lecture"}
+                  ? d398 && watch.level !== undefined
+                    ? "En attente de la montre"
+                    : "Non communiquée"
+                  : d398
+                    ? "Bluetooth · non confirmé"
+                    : "Lecture Bluetooth"}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="flex gap-1" aria-hidden="true">
-              {Array.from({ length: 10 }, (_, i) => (
-                <span
-                  key={i}
-                  className={
-                    "h-5 w-1.5 rounded-full " +
-                    (level !== undefined && i * 10 < level
-                      ? level <= 15
-                        ? "bg-accent"
-                        : "bg-black max-sm:bg-ink"
-                      : "bg-black/15 max-sm:bg-ink/15")
-                  }
-                />
-              ))}
-            </div>
+            {level !== undefined && (
+              <div className="flex gap-1" aria-hidden="true">
+                {Array.from({ length: 10 }, (_, i) => (
+                  <span
+                    key={i}
+                    className={
+                      "h-5 w-1.5 rounded-full " +
+                      (i * 10 < level
+                        ? level <= 15
+                          ? "bg-accent"
+                          : "bg-black max-sm:bg-ink"
+                        : "bg-black/15 max-sm:bg-ink/15")
+                    }
+                  />
+                ))}
+              </div>
+            )}
             <strong className="text-2xl font-medium tabular-nums">
               {level === undefined ? "—" : level + "%"}
             </strong>
@@ -337,7 +355,7 @@ export function WatchDashboard({
         </div>
       </div>
       <div className="grid min-w-0 content-start gap-3">
-        {canPair && !advanced && paired != null && (
+        {canPair && panel !== "open" && !sessionOpen && paired != null && (
           <section className="card space-y-3 max-sm:px-5 max-sm:py-4">
             <div className="flex items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tile">
@@ -389,8 +407,13 @@ export function WatchDashboard({
             ref={commands}
             className="card scroll-mt-4 py-4 sm:py-4"
             onToggle={(e) => {
-              setAdvanced(e.currentTarget.open)
-              if (!e.currentTarget.open) {
+              if (e.currentTarget.open) {
+                setPanel("open")
+              } else if (sessionOpen === "saved") {
+                // Keep the dashboard and active saved session mounted together.
+                setPanel("folded")
+              } else {
+                setPanel("closed")
                 watch.sessionPolicy.paused = true
                 setHealthRequest(0)
                 setAutoOpen(false)
@@ -398,12 +421,13 @@ export function WatchDashboard({
             }}
           >
             <RowTitle icon={SlidersHorizontal}>Réglages CMF</RowTitle>
-            {advanced && (
+            {panel !== "closed" && (
               <Suspense fallback={<p>Ouverture…</p>}>
                 <CmfPanel
                   deviceId={watch.source.id}
                   image={watch.image}
                   paired={paired}
+                  expanded={panel === "open"}
                   autoOpen={autoOpen}
                   automatic={automatic}
                   policy={watch.sessionPolicy}

@@ -47,27 +47,32 @@ export type Setting = "dnd" | "sports" | "wake" | "calls" | "alarm" | "water" | 
 const ids = { dnd: 0x99, sports: 0xdc, wake: 0x62, alarm: 0x63, water: 0x61, standing: 0x60 }
 export type Sensor = keyof typeof sensors
 export type Option = "hours" | "distance" | "temperature"
-export type Battery = { level: number; charging: boolean } | { level: number; standard: true }
+export type Battery = { level: number; charging: boolean }
 
 export class Session {
   private channel: Channel
   private pairing = new AbortController()
   private server: BluetoothRemoteGATTServer
   private model: WatchModel["id"]
-  private ready = false
+  private batteryState: "pending" | "missing" | "confirmed" = "pending"
   private messageTest: "idle" | "sent" | "visible" = "idle"
   private clockSent = false
   private authenticated = false
-  private waiting = false
   private report?: Battery
-  private firmwareSeen = false
+  private firmware?: string
   private historyTransfer = new Transfer()
-  private bluetoothLevel?: number
+  private readonly hasBluetoothBattery: boolean
   get timeSent() {
     return this.clockSent
   }
-  get hasFirmwareReply() {
-    return this.firmwareSeen
+  get firmwareVersion() {
+    return this.firmware
+  }
+  get controlsAvailable() {
+    return (
+      this.batteryState === "confirmed" ||
+      (this.authenticated && this.hasBluetoothBattery && !!this.firmware)
+    )
   }
   constructor(
     server: BluetoothRemoteGATTServer,
@@ -77,14 +82,12 @@ export class Session {
     bluetoothLevel?: number,
   ) {
     this.model = model
-    if (
+    this.hasBluetoothBattery =
       model === "D398" &&
       bluetoothLevel !== undefined &&
       Number.isInteger(bluetoothLevel) &&
       bluetoothLevel >= 0 &&
       bluetoothLevel <= 100
-    )
-      this.bluetoothLevel = bluetoothLevel
     this.server = server
     this.channel = new Channel(server, (msg, reason) => {
       this.close()
@@ -92,12 +95,13 @@ export class Session {
     })
     if (model === "D398") {
       this.channel.onSetup = ({ family, command, body }) => {
-        if (family === vendor && command === 6 && body.length === 4) this.firmwareSeen = true
-        if (family !== 0x5c || command !== 1 || this.ready) return
+        if (family === vendor && command === 6 && body.length === 4) this.firmware = body.join(".")
+        if (family !== 0x5c || command !== 1) return
         const power = this.parseBattery(body)
         if (!power) return
         // Cache during setup. Only publish once authentication and storage have finished.
-        if (this.waiting && onLateBattery) onLateBattery(this.acceptBattery(power))
+        if (this.authenticated && this.batteryState !== "pending" && onLateBattery)
+          onLateBattery(this.acceptBattery(power))
         else this.report = power
       }
     }
@@ -148,9 +152,7 @@ export class Session {
     return { level: data[0], charging: data[1] === 1 || data[1] === 2 }
   }
   private acceptBattery(power: Battery) {
-    this.channel.onSetup = undefined
-    this.ready = true
-    this.waiting = false
+    this.batteryState = "confirmed"
     this.report = undefined
     return power
   }
@@ -160,51 +162,67 @@ export class Session {
     if (!data) return
     const power = this.parseBattery(data)
     if (!power) {
-      if (this.model === "D398" && this.authenticated && !this.ready) return
+      if (this.model === "D398" && this.authenticated && this.batteryState !== "confirmed") return
       throw Error(invalid)
     }
     return this.acceptBattery(power)
   }
-  private async firmwareQuery(payload: Bytes = bytes()) {
-    const data = await this.channel.request(vendor, 0x8006, 6, payload, 1200)
-    if (data?.length === 4) this.firmwareSeen = true
+  private async firmwareQuery() {
+    const data = await this.channel.request(vendor, 0x8006, 6, bytes(0xa5), 1200)
+    if (data?.length === 4) this.firmware = data.join(".")
     return data?.length === 4
   }
   async checkLink() {
     if (!this.authenticated || this.model !== "D398") return false
-    return this.firmwareQuery(bytes(0xa5))
+    return this.firmwareQuery()
+  }
+  private async queryD398Battery() {
+    // Some builds push 005C/1 after a trigger, others answer the direct read.
+    for (const command of [2, 1]) {
+      const payload = command === 2 ? bytes(0) : bytes(0xa5)
+      const data = await this.channel.request(0x5c, command, 1, payload, 1400)
+      const power = data && this.parseBattery(data)
+      if (power) return this.acceptBattery(power)
+      if (this.report) return this.acceptBattery(this.report)
+    }
+  }
+  async refreshBattery() {
+    if (!this.authenticated || this.model !== "D398") throw Error(invalid)
+    // Keep an already confirmed reading and its controls on a missed refresh.
+    return this.batteryState === "confirmed" ? this.queryD398Battery() : this.readStartup()
   }
   async readStartup(probe = false): Promise<Battery | undefined> {
-    this.waiting = false
+    this.batteryState = "pending"
     if (this.report) return this.acceptBattery(this.report)
-    // On some D398 firmware, 005C/1 is push-only. Use the same watch's
-    // standard battery only once the owner session and firmware both reply.
-    const standard = this.authenticated && this.bluetoothLevel !== undefined
+    // The D398 standard battery service can stay at 100%. Ask CMF for a
+    // fresh report even when GATT is readable. This does not fetch history.
+    const standard = this.authenticated && this.hasBluetoothBattery
     if (standard) {
-      if (!this.firmwareSeen) await this.firmwareQuery()
+      if (!this.firmware) await this.firmwareQuery()
       if (this.report) return this.acceptBattery(this.report)
-      if (this.firmwareSeen) return this.acceptBattery({ level: this.bluetoothLevel!, standard: true })
+      const power = await this.queryD398Battery()
+      if (power) return power
+    } else {
+      const power = await this.battery()
+      if (power) return power
     }
-    const power = await this.battery()
-    if (power) return power
-    // A version alone does not establish access to private data.
-    if (probe && !standard && this.model === "D398" && !this.report && !this.firmwareSeen)
+    if (probe && !standard && this.model === "D398" && !this.report && !this.firmware)
       await this.firmwareQuery()
     if (this.report) return this.acceptBattery(this.report)
-    this.waiting = true
+    this.batteryState = "missing"
   }
   async syncClock(observed: string, started: Date, confirmed: boolean) {
-    if (!this.authenticated || this.ready || this.clockSent || !this.waiting)
+    if (!this.authenticated || this.clockSent || this.batteryState !== "missing")
       throw Error("Mise à l’heure indisponible.")
     const body = clock(observed, started, confirmed, new Date(), this.model)
     this.clockSent = true
-    this.waiting = false
+    this.batteryState = "pending"
     await this.channel.request(vendor, 0x8004, 0x0004, body, 1500)
     if (this.model === "D398" && !this.report) await this.firmwareQuery()
     return this.readStartup()
   }
   private check() {
-    if (!this.ready) throw Error("Données de la montre indisponibles.")
+    if (!this.controlsAvailable) throw Error("Données de la montre indisponibles.")
   }
   private async send(id: number, body: Bytes, cmd = 1) {
     this.check()
@@ -418,7 +436,7 @@ export class Session {
   }
   listenFinder(action: (start: boolean) => void) {
     // This opt-in listener does not write to the watch or need its battery.
-    if (!(this.model === "D398" && this.authenticated && this.waiting)) this.check()
+    if (!(this.model === "D398" && this.authenticated && this.batteryState === "missing")) this.check()
     if (!this.supportsFinder || this.channel.onFinder) throw Error(invalid)
     this.channel.onFinder = action
     return () => {
@@ -428,11 +446,12 @@ export class Session {
   async notify() {
     this.messageTest = "idle"
     const result = await this.send(0x65, testNotification(Date.now()))
-    if (this.ready) this.messageTest = "sent"
+    if (this.controlsAvailable) this.messageTest = "sent"
     return result
   }
   confirmMessageTest(visible: boolean) {
-    if (this.ready && this.messageTest === "sent") this.messageTest = visible ? "visible" : "idle"
+    if (this.controlsAvailable && this.messageTest === "sent")
+      this.messageTest = visible ? "visible" : "idle"
     return this.messageTest
   }
   targets(steps: number, metres: number, kcal: number) {
@@ -568,16 +587,15 @@ export class Session {
     update: (count: number, latest?: History["latestPulse"]) => void,
     includeRoutes = false,
   ) {
-    if (!(this.model === "D398" && this.authenticated && this.waiting)) this.check()
+    if (!(this.model === "D398" && this.authenticated && this.batteryState === "missing")) this.check()
     return this.historyTransfer.read(this.channel, this.model, update, includeRoutes)
   }
   close() {
     this.pairing.abort()
     this.messageTest = "idle"
-    this.ready = false
     this.authenticated = false
     this.report = undefined
-    this.waiting = false
+    this.batteryState = "pending"
     this.historyTransfer.clear()
     this.channel.close()
   }

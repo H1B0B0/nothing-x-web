@@ -5,6 +5,8 @@ import { crc32 } from "node:zlib"
 // Synthetic owner and watch, separate Node implementation of the wire format.
 const example = Buffer.alloc(16, 0x21)
 const iv = Buffer.from("5051525354555657606162636465665a", "hex")
+const d398BatteryTrigger = [0xffff8049, 0xffff804b, 0xffff804d, 0xffff8006, 0x5c0002]
+const d398WithBluetoothBattery = [...d398BatteryTrigger, 0x5c0001]
 const d398History = [0x5c0002, 0xffff8005, 0xffff9057]
 type WatchEvents = {
   pulse?: (time: number, bpm: number) => Promise<void>
@@ -17,6 +19,8 @@ async function connect(
   mode:
     | "ready"
     | "standard"
+    | "standard-cmf"
+    | "standard-gated"
     | "no-pulse"
     | "silent"
     | "retry"
@@ -29,6 +33,7 @@ async function connect(
   id = "D398",
   events?: WatchEvents,
 ) {
+  const standard = mode === "standard" || mode === "standard-cmf" || mode === "standard-gated"
   let key = Buffer.from(example)
   let wake = 0,
     reads = 0,
@@ -64,14 +69,14 @@ async function connect(
     const family = packet.readUInt16BE(3),
       cmd = packet.readUInt16BE(9)
     log.push(family * 65536 + cmd)
-    if (family === 0xffff && cmd === 0x8006) {
-      expect(packet.length).toBe(11)
-      return mode === "silent" ? [] : reply(6, [1, 0, 0, 73])
-    }
     const decoder = createDecipheriv("aes-128-cbc", key, iv)
     const plain = Buffer.concat([decoder.update(packet.subarray(11)), decoder.final()])
     let payload = plain.subarray(0, -4)
     expect(plain.readUInt32LE(plain.length - 4)).toBe(crc32(payload))
+    if (family === 0xffff && cmd === 0x8006) {
+      expect([...payload]).toEqual([0xa5])
+      return mode === "silent" ? [] : reply(6, [1, 0, 0, 73])
+    }
     if (packet.readUInt16BE(5) > 1) {
       expect(packet.readUInt16BE(7)).toBe(parts.length + 1)
       parts.push(payload)
@@ -124,7 +129,7 @@ async function connect(
       return response
     }
     if (cmd === 0x804d) return reply(4, [1])
-    if (cmd === 0x8004 && mode === "gated") {
+    if (cmd === 0x8004 && (mode === "gated" || mode === "standard-gated")) {
       expect(family).toBe(0xffff)
       expect(payload.length).toBe(8)
       const elapsed = payload.readInt32BE() - Date.parse("2026-12-23T14:03:47Z") / 1000
@@ -136,12 +141,20 @@ async function connect(
     if (family === 0x5c) {
       if (id === "D398" && cmd === 2) {
         expect([...payload]).toEqual([0])
+        if (mode === "standard-cmf")
+          return reply(1, [log.length === d398BatteryTrigger.length ? 96 : 95, 0])
         if (mode !== "early") return []
         // A sample can arrive during the trigger write, before the first fetch.
         const hr = Buffer.alloc(8)
         hr.writeUInt32LE(1750000000)
         hr.writeUInt32LE(73, 4)
         return reply(1, [...hr], 0x53)
+      }
+      if (standard) {
+        expect(cmd).toBe(1)
+        expect([...payload]).toEqual([0xa5])
+        if (mode === "standard-gated" && log.includes(0xffff8004)) return reply(1, [96, 0])
+        return []
       }
       if (mode === "retry" && !log.includes(0xffff8006)) return reply(1, [187, 0])
       if ((mode === "gated" && !log.includes(0xffff8004)) || mode === "late") return []
@@ -383,6 +396,17 @@ async function connect(
             await new Promise((r) => setTimeout(r, 50))
         },
       }
+      // Model a notifiable Bluetooth battery service stuck at 100%.
+      const standardLevel = new DataView(Uint8Array.of(100).buffer)
+      const bluetoothBattery = Object.assign(new EventTarget(), {
+        properties: { read: true, notify: true },
+        value: standardLevel,
+        startNotifications: async () => {},
+        readValue: async () => standardLevel,
+      })
+      window.addEventListener("mock-battery", () =>
+        bluetoothBattery.dispatchEvent(new Event("characteristicvaluechanged")),
+      )
       const server = {
         connected: true,
         disconnect() {},
@@ -393,13 +417,7 @@ async function connect(
             ]
           : undefined,
         getPrimaryService: async (service: number) => {
-          if (standard && service === 0x180f)
-            return {
-              getCharacteristic: async () => ({
-                properties: { read: true },
-                readValue: async () => new DataView(Uint8Array.of(100).buffer),
-              }),
-            }
+          if (standard && service === 0x180f) return { getCharacteristic: async () => bluetoothBattery }
           if (service !== 0xfff0) throw Error()
           return { getCharacteristic: async (c: number) => (c === 0xfff1 ? rx : tx) }
         },
@@ -414,13 +432,13 @@ async function connect(
         value: { getDevices: async () => [device], requestDevice: async () => device },
       })
     },
-    { model: id, standard: mode === "standard" },
+    { model: id, standard },
   )
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto("/#model")
   await page.getByText("Montres CMF", { exact: true }).click()
   await page.getByRole("button", { name: id, exact: false }).click()
-  if (mode === "standard") await page.getByRole("button", { name: "Accéder au pouls CMF" }).click()
+  if (standard) await page.getByRole("button", { name: "Accéder au pouls CMF" }).click()
   else await page.getByText("Réglages CMF").click()
   if (id === "D398") await page.getByText("Utiliser une clé existante").click()
   const input = page.getByLabel("Clé CMF")
@@ -621,6 +639,28 @@ test.describe("D398 startup after successful authentication", () => {
     await expect(page.getByText(/1045 pas/)).toBeVisible()
     expect(log.slice(-3)).toEqual(d398History)
   })
+  test("D398 partial access can recheck without TIME and accept a private report after explicit sync", async ({
+    page,
+  }) => {
+    await page.clock.install()
+    const log = await connect(page, "standard-gated")
+    const retry = page.getByRole("button", { name: "Réessayer la lecture de la batterie" })
+    await retry.click({ timeout: 11000 })
+    await expect(page.getByText(/montre a transmis sa version/)).toBeVisible({ timeout: 9000 })
+    const probes = [0x5c0002, 0x5c0001]
+    expect(log).toEqual([...d398WithBluetoothBattery, ...probes])
+    await expect(page.getByText("100%", { exact: true })).toHaveCount(0)
+    await page.clock.setSystemTime(new Date("2026-12-23T14:03:47Z"))
+    await page.getByText("Vérifier l’heure de la montre").click()
+    await page.getByRole("button", { name: "Comparer les heures" }).click()
+    await page.getByLabel("Heure de la montre au même instant").fill("150300")
+    await page.getByText(/J’ai vérifié la date/).click()
+    await page.getByText("Synchroniser l’heure").click()
+    await expect(page.getByText("96%", { exact: true })).toBeVisible({ timeout: 9500 })
+    await expect(page.getByText("Session CMF ouverte", { exact: true })).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    expect(log).toEqual([...d398WithBluetoothBattery, ...probes, 0xffff8004, 0xffff8006, ...probes])
+  })
   test("D398 keeps a pulse sent before 8005 and accepts a terminal 0005/02 without A057", async ({
     page,
   }) => {
@@ -692,16 +732,71 @@ test.describe("D398 startup after successful authentication", () => {
     expect(log).toEqual(startup)
   })
 })
-test("D398 uses a real 100% standard battery and keeps an ambiguous header out of the pulse chart", async ({
+test("D398 prefers a CMF report over a conflicting Bluetooth battery even after a new BLE notification", async ({
+  page,
+}) => {
+  const log = await connect(page, "standard-cmf")
+  await expect(page.getByText(/Batterie CMF · 96 %/)).toBeVisible()
+  await expect(page.getByText("96%", { exact: true })).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event("mock-battery")))
+  await section(page, "Montre")
+  await expect(page.getByText("96%", { exact: true })).toBeVisible()
+  await expect(page.getByText("100%", { exact: true })).toHaveCount(0)
+  expect(log).toEqual(d398BatteryTrigger)
+  await page.getByRole("button", { name: "Actualiser la montre" }).click()
+  await expect(page.getByText("95%", { exact: true })).toBeVisible()
+  expect(log).toEqual([...d398BatteryTrigger, 0x5c0002])
+  await page.getByText("Réglages CMF", { exact: true }).click()
+  await expect(page.locator("body")).not.toHaveAttribute("data-listen", "1")
+  await expect(page.getByText("95%", { exact: true })).toHaveCount(0)
+})
+
+test("D398 updates from late CMF reports, ignores invalid data and accepts zero charge", async ({
   page,
 }) => {
   const events: WatchEvents = {}
   const log = await connect(page, "standard", "D398", events)
-  await expect(page.getByText("Batterie Bluetooth · 100 %")).toBeVisible()
-  await expect(page.getByText(/reste indisponible/)).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Comparer les heures" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Synchroniser mes mesures" })).toBeEnabled({
+    timeout: 11000,
+  })
+  await expect(page.getByText(/Batterie non confirmée/).first()).toBeVisible()
+  await events.battery!([63, 0])
+  await expect(page.getByText(/Batterie CMF · 63 %/)).toBeVisible()
+  await expect(page.getByText("63%", { exact: true })).toBeVisible()
+  await section(page, "Montre")
+  await armFinder(page)
+  for (const body of [[101, 0], [12, 2], [77], [74, 0, 1]]) await events.battery!(body)
+  // The next valid notification is a barrier for the queued invalid frames above.
+  await events.finder!([1])
+  await expect(page.getByText("Sonnerie en cours")).toBeVisible()
+  await expect(page.getByText("63%", { exact: true })).toBeVisible()
+  await events.finder!([0])
+  await events.battery!([56, 1])
+  await expect(page.getByText(/Batterie CMF · 56 % · en charge/)).toBeVisible()
+  await expect(page.getByText("56%", { exact: true })).toBeVisible()
+  await events.battery!([0, 0])
+  await expect(page.getByText("0%", { exact: true })).toBeVisible()
+  expect(log).toEqual(d398WithBluetoothBattery)
+})
+
+test("D398 shows no unconfirmed 100% and keeps the finder and health controls available", async ({
+  page,
+}) => {
+  const events: WatchEvents = {}
+  const log = await connect(page, "standard", "D398", events)
+  await expect(page.getByRole("button", { name: "Synchroniser mes mesures" })).toBeEnabled({
+    timeout: 11000,
+  })
+  await expect(page.getByText(/Batterie non confirmée/).first()).toBeVisible()
+  await expect(page.getByText("100%", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("Bluetooth · Accès partiel")).toBeVisible()
+  await expect(page.getByText(/Firmware 1.0.0.73/)).toBeVisible()
+  await expect(page.getByText("En direct", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Accéder au pouls CMF" })).toHaveCount(0)
-  expect(log).toEqual([0xffff8049, 0xffff804b, 0xffff804d, 0xffff8006])
+  if (await page.getByRole("group", { name: "Commandes de la montre" }).isVisible())
+    await section(page, "Montre")
+  await expect(page.getByRole("button", { name: "Activer la sonnerie depuis la montre" })).toBeEnabled()
+  expect(log).toEqual(d398WithBluetoothBattery)
   await page.getByRole("button", { name: "Synchroniser mes mesures" }).click()
   await expect(page.getByText("Aucun nouveau relevé")).toBeVisible()
   await expect(page.getByText("Tendances sur 7 ou 30 jours")).toHaveCount(0)
@@ -717,7 +812,7 @@ test("D398 uses a real 100% standard battery and keeps an ambiguous header out o
   await events.pulse!(await page.evaluate(() => Math.floor(Date.now() / 1000)), 72)
   await expect(page.getByText("72 bpm")).toBeVisible()
   await expect(page.getByText("Aucun nouveau relevé")).toHaveCount(0)
-  expect(log.slice(4)).toEqual(d398History)
+  expect(log).toEqual([...d398WithBluetoothBattery, ...d398History])
 })
 test("D398 listens for a new timestamped pulse only on request, without initiating a transfer", async ({
   page,
@@ -725,7 +820,7 @@ test("D398 listens for a new timestamped pulse only on request, without initiati
   const events: WatchEvents = {}
   const log = await connect(page, "standard", "D398", events)
   const listen = page.getByRole("button", { name: "Écouter le pouls CMF" })
-  await expect(listen).toBeVisible()
+  await expect(listen).toBeVisible({ timeout: 11000 })
   const send = async (delta: number, bpm: number) =>
     events.pulse!((await page.evaluate(() => Math.floor(Date.now() / 1000))) + delta, bpm)
   await send(0, 81)
@@ -746,7 +841,7 @@ test("D398 listens for a new timestamped pulse only on request, without initiati
   await expect(page.getByText("79 bpm")).toBeVisible()
   await page.getByRole("button", { name: "Fermer la session" }).click()
   await expect(page.getByText("79 bpm")).toHaveCount(0)
-  expect(log).toEqual([0xffff8049, 0xffff804b, 0xffff804d, 0xffff8006])
+  expect(log).toEqual(d398WithBluetoothBattery)
 })
 test("access denied closes the session without data queries", async ({ page }) => {
   const log = await connect(page, "denied")

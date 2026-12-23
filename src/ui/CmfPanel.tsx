@@ -441,7 +441,7 @@ function Options({ run }: { run: Run }) {
 function pendingMessage(s: Session) {
   if (s.timeSent)
     return "Heure envoyée. Le niveau de batterie reste indisponible. Vous pouvez relancer la lecture sans renvoyer l’heure."
-  return s.hasFirmwareReply
+  return s.firmwareVersion
     ? "La montre a transmis sa version. Le niveau de batterie reste indisponible."
     : "La montre n’a pas encore transmis son niveau de batterie."
 }
@@ -449,6 +449,7 @@ export default function CmfPanel({
   deviceId,
   image,
   paired,
+  expanded,
   autoOpen,
   automatic,
   policy,
@@ -465,14 +466,15 @@ export default function CmfPanel({
   deviceId: string
   image?: string
   paired: boolean | null | undefined
+  expanded: boolean
   autoOpen: boolean
   automatic: boolean
-  policy: { paused: boolean }
+  policy: { paused: boolean; refreshBattery?: () => Promise<void> }
   setPaired: (value: boolean) => void
   healthRequest: number
   dashboard: HTMLDivElement | null
   reportLevel: (level?: number) => void
-  reportOpen: (open: boolean) => void
+  reportOpen: (open: "saved" | "manual" | false) => void
   bluetoothLevel?: number
   audio: AudioDevice[]
   server: BluetoothRemoteGATTServer
@@ -490,22 +492,23 @@ export default function CmfPanel({
   const [resume, setResume] = useState<false | "visible" | "history">(false)
   const [visible, setVisible] = useState(() => !document.hidden)
   const [battery, setBattery] = useState<Battery>()
+  const controls = opened && !!current.current?.controlsAvailable
+  const partial = opened && id === "D398" && !battery
   useEffect(() => {
-    reportLevel(battery && !("standard" in battery) ? battery.level : undefined)
+    reportLevel(battery?.level)
     return () => reportLevel(undefined)
   }, [battery, reportLevel])
   useEffect(() => {
-    reportOpen(opened)
-    if (opened && healthRequest) dashboard?.scrollIntoView({ block: "start" })
+    reportOpen(opened && (access === "saved" ? "saved" : "manual"))
     return () => reportOpen(false)
-  }, [opened, reportOpen, dashboard, healthRequest])
+  }, [opened, access, reportOpen])
+  useEffect(() => {
+    if (opened && healthRequest) dashboard?.scrollIntoView({ block: "start" })
+  }, [opened, dashboard, healthRequest])
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
   useEffect(() => {
-    if (healthRequest) {
-      setMusic(false)
-      setSection("Santé")
-    }
+    if (healthRequest) setSection("Santé")
   }, [healthRequest])
   function confirmMessage(visible: boolean) {
     setTest(current.current?.confirmMessageTest(visible) ?? "idle")
@@ -566,7 +569,7 @@ export default function CmfPanel({
     }, 60_000)
     return () => clearInterval(timer)
   }, [opened, busy, music, access])
-  const run: Run = async (job) => {
+  const run = async (job: (s: Session) => Promise<string>) => {
     const session = current.current
     if (!session || busy || document.hidden) return
     setBusy(true)
@@ -588,6 +591,25 @@ export default function CmfPanel({
       if (current.current === session) setBusy(false)
     }
   }
+  const refreshBattery = useEffectEvent(async () => {
+    if (!opened || music) return
+    await run(async (s) => {
+      const data = await s.refreshBattery()
+      if (!data)
+        return battery
+          ? "La dernière lecture est conservée. Aucun nouveau niveau reçu."
+          : pendingMessage(s)
+      if (current.current === s) setBattery(data)
+      return ""
+    })
+  })
+  useEffect(() => {
+    if (id !== "D398" || !opened) return
+    policy.refreshBattery = () => refreshBattery()
+    return () => {
+      delete policy.refreshBattery
+    }
+  }, [policy, id, opened])
   function start(mode: "pair" | "saved" | "manual", recovering = false) {
     if (busy || document.hidden || current.current) return
     const session = new Session(
@@ -610,7 +632,8 @@ export default function CmfPanel({
       (level) => {
         if (current.current !== session) return
         setBattery(level)
-        setStatus("")
+        setUnanswered(false)
+        setStatus((message) => (message === pendingMessage(session) ? "" : message))
       },
       bluetoothLevel,
     )
@@ -661,8 +684,7 @@ export default function CmfPanel({
         setBattery(data)
       }
       if (recovering) return "Session rétablie. La synchronisation interrompue n’a pas été relancée."
-      if (!data && bluetoothLevel !== undefined && id === "D398")
-        return "Batterie disponible par Bluetooth. La montre n’a pas encore confirmé ses réglages CMF."
+      if (!data && s.controlsAvailable) return ""
       if (!data) return pendingMessage(s)
       return mode === "pair" ? "Montre associée à ce navigateur." : ""
     })
@@ -701,7 +723,9 @@ export default function CmfPanel({
   }
   const manual = (
     <div className="space-y-3">
-      <p className={note}>La clé saisie reste en mémoire pendant cette session de 15 minutes maximum.</p>
+      <p className={note}>
+        Une session avec clé manuelle se ferme après 15 minutes ou dès que vous repliez ce panneau.
+      </p>
       <input
         type="password"
         autoComplete="off"
@@ -724,32 +748,37 @@ export default function CmfPanel({
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.12em] text-soft">
               <span
                 className={
-                  opened
-                    ? "size-1.5 rounded-full bg-emerald-500"
-                    : "size-1.5 rounded-full bg-accent motion-safe:animate-pulse"
+                  partial
+                    ? "size-1.5 rounded-full bg-amber-500"
+                    : opened
+                      ? "size-1.5 rounded-full bg-emerald-500"
+                      : "size-1.5 rounded-full bg-accent motion-safe:animate-pulse"
                 }
               />
-              {id} · {pairing ? "Jumelage" : opened ? "Session ouverte" : "Ouverture"}
+              {id} ·{" "}
+              {pairing
+                ? "Jumelage"
+                : partial
+                  ? "Accès partiel"
+                  : opened
+                    ? "Session ouverte"
+                    : "Ouverture"}
             </div>
-            {battery &&
-              ("standard" in battery ? (
-                <p className="mt-1 text-xs tabular-nums">
-                  Batterie Bluetooth · {bluetoothLevel ?? battery.level} %
-                </p>
-              ) : (
-                <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
-                  {battery.charging ? (
-                    <BatteryCharging size={16} aria-hidden="true" />
-                  ) : battery.level < 20 ? (
-                    <BatteryLow size={16} className="text-accent" aria-hidden="true" />
-                  ) : battery.level > 75 ? (
-                    <BatteryFull size={16} aria-hidden="true" />
-                  ) : (
-                    <BatteryMedium size={16} aria-hidden="true" />
-                  )}
-                  Batterie CMF · {battery.level} % {battery.charging && "· en charge"}
-                </p>
-              ))}
+            {partial && <p className="mt-1 text-xs">Batterie non confirmée</p>}
+            {battery && (
+              <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
+                {battery.charging ? (
+                  <BatteryCharging size={16} aria-hidden="true" />
+                ) : battery.level < 20 ? (
+                  <BatteryLow size={16} className="text-accent" aria-hidden="true" />
+                ) : battery.level > 75 ? (
+                  <BatteryFull size={16} aria-hidden="true" />
+                ) : (
+                  <BatteryMedium size={16} aria-hidden="true" />
+                )}
+                Batterie CMF · {battery.level} % {battery.charging && "· en charge"}
+              </p>
+            )}
           </div>
           <button
             className="flex min-h-11 items-center gap-2 rounded-full bg-tile px-3 text-xs font-medium hover:brightness-110"
@@ -772,11 +801,23 @@ export default function CmfPanel({
             {section === "Santé" ? "Accéder à mes mesures" : "Connexion à la montre"}
           </h3>
           <p className={note}>
-            {id === "D398" && automatic
-              ? "Une montre associée ici se reconnecte à l’ouverture. Fermer ce panneau arrête la session."
+            {id === "D398"
+              ? "Une session enregistrée reste ouverte quand vous repliez les réglages. Masquer l’application suspend la session."
               : "Masquer la page ou fermer ce panneau met fin à la session."}
           </p>
         </div>
+      )}
+      {opened && id === "D398" && !music && (
+        <details className="text-xs leading-relaxed text-soft">
+          <summary className="cursor-pointer py-1">
+            {current.current?.firmwareVersion && <>Firmware {current.current.firmwareVersion} · </>}
+            Icône téléphone rouge ?
+          </summary>
+          <p className="mt-1">
+            La montre répond en Bluetooth. Elle peut encore attendre la fin de la synchronisation.
+            L’application web ne peut pas vérifier l’état de cette icône.
+          </p>
+        </details>
       )}
       {opened && unanswered && !busy && (
         <p className={note}>La montre n’a pas répondu au dernier contrôle de liaison.</p>
@@ -790,11 +831,40 @@ export default function CmfPanel({
           <span className={pairing ? "text-sm font-medium" : ""}>{status}</span>
         </div>
       )}
-      {opened && current.current?.supportsFinder && (battery || id === "D398") && (
-        <CmfFinder session={current.current} show={(!battery || section === "Montre") && !music} />
+      {expanded && opened && current.current?.supportsFinder && (controls || id === "D398") && (
+        <CmfFinder session={current.current} show={(!controls || section === "Montre") && !music} />
       )}
-      {music && current.current && <CmfPlayer session={current.current} exit={() => setMusic(false)} />}
+      {music && current.current && (
+        <CmfPlayer
+          session={current.current}
+          dismiss={!expanded || section === "Santé"}
+          exit={() => setMusic(false)}
+        />
+      )}
       <fieldset hidden={music} disabled={busy} className="group min-w-0 space-y-4 disabled:opacity-60">
+        {expanded && opened && !battery && !busy && (
+          <CmfSync
+            id={id}
+            compact={controls}
+            sent={!!current.current?.timeSent}
+            retry={() =>
+              run(async (s) => {
+                const data = await s.readStartup()
+                if (!data) return pendingMessage(s)
+                if (current.current === s) setBattery(data)
+                return ""
+              })
+            }
+            sync={(value, start) =>
+              run(async (s) => {
+                const data = await s.syncClock(value, start, true)
+                if (!data) return pendingMessage(s)
+                if (current.current === s) setBattery(data)
+                return "Batterie reçue après la mise à l’heure."
+              })
+            }
+          />
+        )}
         {!active ? (
           <div className="space-y-3">
             {id === "D398" ? (
@@ -855,7 +925,7 @@ export default function CmfPanel({
               </>
             )}
           </div>
-        ) : battery ? (
+        ) : controls ? (
           <>
             <WatchNav
               section={section}
@@ -865,7 +935,7 @@ export default function CmfPanel({
                 setStatus("")
               }}
             />
-            {test === "visible" && (
+            {expanded && test === "visible" && (
               <div hidden={section !== "Montre"}>
                 <CmfAlerts audio={audio} busy={busy || music} run={run} />
               </div>
@@ -950,55 +1020,33 @@ export default function CmfPanel({
           </>
         ) : null}
         {/* A transfer may consume records. Keep results mounted when a late battery arrives. */}
-        {opened && (battery || id === "D398") && (
-          <div hidden={!!battery && section !== "Santé"}>
+        {opened && (controls || id === "D398") && (
+          <div hidden={controls && section !== "Santé"}>
             <Measurements
               run={run}
               id={id}
               visible={section === "Santé"}
               dashboard={music ? null : dashboard}
               busy={busy}
-              limited={!battery}
+              limited={!controls}
               session={current.current}
             />
           </div>
         )}
-        {battery && section === "Santé" && id !== "D395" && (
+        {controls && section === "Santé" && id !== "D395" && (
           <>
             <Planner section="sleep" run={run} />
             <Planner section="cycle" run={run} />
           </>
         )}
-        {battery && (
+        {controls && (
           <p className="text-center font-mono text-[10px] uppercase tracking-widest text-soft">
             {access === "saved" ? "Session locale · Au premier plan" : "Session locale · 15 min max."}
           </p>
         )}
-        {opened && !battery && !busy && (
-          <CmfSync
-            id={id}
-            sent={!!current.current?.timeSent}
-            retry={() =>
-              run(async (s) => {
-                const data = await s.readStartup()
-                if (!data) return pendingMessage(s)
-                if (current.current === s) setBattery(data)
-                return ""
-              })
-            }
-            sync={(value, start) =>
-              run(async (s) => {
-                const data = await s.syncClock(value, start, true)
-                if (!data) return pendingMessage(s)
-                if (current.current === s) setBattery(data)
-                return "Batterie reçue après la mise à l’heure."
-              })
-            }
-          />
-        )}
         {id !== "D395" && (
-          <div hidden={active ? !battery || section !== "Outils" : section === "Santé"}>
-            <CmfCalendar connected={!!battery} run={run} />
+          <div hidden={active ? !controls || section !== "Outils" : section === "Santé"}>
+            <CmfCalendar connected={controls} run={run} />
           </div>
         )}
       </fieldset>
