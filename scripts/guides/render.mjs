@@ -162,6 +162,17 @@ export function renderGuide(path, styleTag) {
   }
 
   function connection() {
+    const stores = device && profile(device.id).essentialStores
+    if (stores)
+      return `<section class="card">
+      <h2 class="title">${local("Set up Ear (note)", "Configurer les Ear (note)")}</h2>
+      <p class="mt-4 leading-relaxed text-soft">${local(
+        "Use Essential on your phone to pair the case and manage voice notes. Keep the existing pairing to protect recordings on the case.",
+        "Sur votre téléphone, utilisez Essential pour associer le boîtier et gérer vos notes vocales. Conservez l’association existante pour protéger les enregistrements du boîtier.",
+      )}</p>
+      <div class="mt-4 flex flex-wrap gap-2">${stores.map(([label, url]) => `<a class="pill" href="${url}" rel="noreferrer">${label} ${arrow}</a>`).join("")}</div>
+      ${colours()}
+    </section>`
     const steps = platform
       ? [
           platformCopy.pair,

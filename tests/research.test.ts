@@ -264,3 +264,18 @@ test("speaker night mode preserves the reported LE timer and requires compatible
       assert.throws(() => update(id, { ...ready, ...incompatible }, { night: 1 }))
   }
 })
+
+test("Ear (3) case and controller versions never replace the earbuds firmware", () => {
+  const versions = (...bytes: number[]) => decode(frame(0x405c, ...bytes), { firmware: "1.6.1" }, "B173")
+  assert.deepEqual(versions(1, 0, 3, 21), { caseVersion: { box: "1.0.3.21" } })
+  assert.deepEqual(versions(1, 0, 3, 21, 1, 0, 2, 8), {
+    caseVersion: { box: "1.0.3.21", mcu: "1.0.2.8" },
+  })
+  assert.deepEqual(versions(1, 0, 3, 21, 0, 0, 0, 0), { caseVersion: { box: "1.0.3.21" } })
+  for (const payload of [[1], [0, 0, 0, 0], [1, 0, 0, 2, 3], [255, 255, 255, 255]])
+    assert.equal(versions(...payload).caseVersion, null)
+  for (const model of models) {
+    assert.ok(!queries(model).includes(0xc05c))
+    if (model !== "B173") assert.deepEqual(decode(frame(0xc05c, 1, 2, 3, 4), {}, model), {})
+  }
+})

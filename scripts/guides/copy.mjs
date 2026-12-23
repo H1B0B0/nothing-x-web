@@ -39,14 +39,14 @@ export const copy = {
   },
   B191: {
     en: [
-      "Identify Ear (note) (B191) and check which battery and firmware data the serial port exposes.",
+      "Set up Ear (note) in Nothing’s Essential app. Try a read-only battery and firmware check in the browser.",
       "What can I do with Ear (note)?",
-      "Try the experimental connection in Chrome. The app does not open or upload voice notes.",
+      "Nothing directs Ear (note) setup and recordings to Essential. Nothing X Web cannot access your recordings.",
     ],
     fr: [
-      "Identifiez Ear (note) (B191) et consultez la batterie et le firmware si le port série les expose.",
+      "Configurez vos Ear (note) dans Essential de Nothing. Testez la lecture de la batterie et de la version dans le navigateur.",
       "Comment utiliser Ear (note) ?",
-      "Essayez la connexion expérimentale dans Chrome. L’application ne lit ni ne transmet les notes vocales.",
+      "Nothing confie l’association des Ear (note) et les enregistrements à Essential. Nothing X Web ne peut pas accéder à vos notes.",
     ],
   },
   B173: {

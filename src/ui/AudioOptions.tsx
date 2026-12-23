@@ -5,6 +5,8 @@ import { audioOptions, blocked, nightDelays, type AudioOption } from "../device/
 import type { Device } from "../device/useDevice"
 import { Select, Switch } from "./Controls"
 
+const scenes = ["Standard", "Club", "Concert Hall", "Live House", "Studio B"]
+
 export function AudioOptions({ device: d }: { device: Device }) {
   const options = audioOptions(d.model, d.state.firmware).filter((o) => d.state[o.key] !== undefined)
   if (!options.length && !d.profile.customMode && !d.state.standby && d.state.auracast === undefined)
@@ -123,10 +125,15 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
   if (!o.write)
     return (
       <div className="space-y-1">
-        <div className="row">
+        <div className="row flex-wrap">
           {o.label}
           <span className="text-sm text-soft">{o.choices[current].label}</span>
         </div>
+        {o.key === "spatial" && d.state.audiodoScene !== undefined && (
+          <p className="text-xs text-soft" role="status">
+            Scène Audiodo · {scenes[d.state.audiodoScene - 1]}
+          </p>
+        )}
         {o.key === "studio" && (
           <p className="text-xs text-soft" role="status">
             {current ? "Flat EQ désactive l’égaliseur, la transparence et l’audio spatial. " : ""}

@@ -2,16 +2,13 @@ import { test, type TestContext } from "node:test"
 import assert from "node:assert/strict"
 import { setImmediate, setTimeout } from "node:timers/promises"
 import { Session } from "../src/device/session.ts"
+import type { Model } from "../src/device/models.ts"
 import { Decoder, encode, type Frame } from "../src/device/protocol.ts"
 import { queries, type State } from "../src/device/settings.ts"
 
 Object.defineProperty(globalThis, "window", { value: globalThis })
 
-async function fixture(
-  t: TestContext,
-  pauseAt?: number,
-  model: "B173" | "B157" | "B192" | "E494" | "B174" = "B173",
-) {
+async function fixture(t: TestContext, pauseAt?: number, model: Model = "B173") {
   let input!: ReadableStreamDefaultController<Uint8Array>
   const device = {
     requests: [] as Frame[],
@@ -217,6 +214,56 @@ test("do not replay a queued or duplicate ring, always stop on session close", a
   ])
 })
 
+test("Audiodo and game mode bursts trigger a single read each, never a write", async (t) => {
+  const { device } = await fixture(t)
+  const start = device.requests.length
+  for (let i = 0; i < 10; i++) {
+    device.reply({ id: 0, command: 0xe019, data: new Uint8Array() }, [1])
+    device.reply({ id: 0, command: 0xe005, data: new Uint8Array() }, [])
+  }
+  await setImmediate()
+  await setTimeout(110)
+  const reads = device.requests.slice(start)
+  assert.deepEqual(
+    reads.map((frame) => frame.command),
+    [0xc05a, 0xc041],
+  )
+  assert.equal(device.state.soundProfile, 0)
+  assert.equal(device.state.latency, undefined)
+  device.reply(reads[0], [1])
+  device.reply(reads[1], [1])
+  await setImmediate()
+  assert.equal(device.state.soundProfile, 1)
+  assert.equal(device.state.latency, true)
+})
+
+test("profile events respect the backend, revision and packet shape", async (t) => {
+  const push = { id: 0, command: 0xe019, data: new Uint8Array() }
+  const models = ["B170", "B175", "B184", "B192", "B171", "B191", "B173"] as const
+  const sessions = await Promise.all(models.map((id) => fixture(t, undefined, id)))
+  const offsets = sessions.map(({ device }) => device.requests.length)
+  for (const [i, { device }] of sessions.entries()) {
+    if (models[i] === "B170")
+      device.reply(
+        device.requests.find((r) => r.command === 0xc042)!,
+        [...new TextEncoder().encode("1.0.1.74")],
+      )
+    if (models[i] === "B191") device.reply({ ...push, command: 0xe005 })
+    if (models[i] === "B173") {
+      for (const payload of [[], [2], [1, 0]]) device.reply(push, payload)
+    } else device.reply(push, [1])
+  }
+  await setImmediate()
+  await setTimeout(110)
+  for (const [i, { device }] of sessions.entries()) {
+    const expected = ["B175", "B184", "B192"].includes(models[i]) ? [0xc05a] : []
+    assert.deepEqual(
+      device.requests.slice(offsets[i]).map((frame) => frame.command),
+      expected,
+    )
+  }
+})
+
 test("an Auracast event triggers a fresh source check without probing unrelated settings", async (t) => {
   const { device, session } = await fixture(t, undefined, "B192")
   assert.equal(device.state.auracast, false)
@@ -290,4 +337,20 @@ test("the physical Flat EQ event refreshes affected controls without writes", as
     device.requests.slice(start).map((r) => r.command),
     [0xc068, 0xc01e, 0xc01f, 0xc04c, 0xc06c, 0xc069, 0xc04f, 0xc05a],
   )
+})
+
+test("case versions are explicit and setting updates re-read only matching products", async (t) => {
+  for (const model of ["B173", "B155", "B181", "B190"] as const) {
+    const { device, session } = await fixture(t, undefined, model)
+    const start = device.requests.length
+    session.readCaseVersion()
+    for (const command of [0xe00b, 0xe00c]) device.reply({ id: 0, command, data: new Uint8Array() }, [])
+    await setImmediate()
+    await setTimeout(110)
+    const expected = { B173: [0xc05c], B155: [0xc020], B181: [0xc017], B190: [] }
+    assert.deepEqual(
+      device.requests.slice(start).map((f) => f.command),
+      expected[model],
+    )
+  }
 })

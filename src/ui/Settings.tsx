@@ -5,7 +5,7 @@ import { Finder } from "./Finder"
 import { Sources } from "./Sources"
 import { FitTest } from "./FitTest"
 import { AudioOptions } from "./AudioOptions"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ArrowUpRight, ChevronDown, MonitorSmartphone, Moon, RefreshCw, Sun } from "lucide-react"
 import { thumbnail } from "../device/images"
 import { hardware } from "../device/variants"
@@ -14,7 +14,8 @@ import type { Device } from "../device/useDevice"
 import { Switch } from "./Controls"
 
 function Leds({ device: d }: { device: Device }) {
-  const [leds, set] = useState(d.state.leds!)
+  const [draft, set] = useState<string[]>()
+  const leds = draft ?? d.state.leds!
   return (
     <div className="space-y-3">
       <h3>LED du boîtier</h3>
@@ -30,7 +31,13 @@ function Leds({ device: d }: { device: Device }) {
           </label>
         ),
       )}
-      <button className="pill" onClick={() => d.change({ leds })}>
+      <button
+        className="pill"
+        onClick={() => {
+          d.change({ leds })
+          set(undefined)
+        }}
+      >
         Appliquer les couleurs
       </button>
     </div>
@@ -102,6 +109,11 @@ export function Settings({
 }) {
   const dual = d.profile.dual && !dualRestriction(d.state)
   const showAudio = audioVisible && d.hasControls
+  const revision = hardware(d.model, d.product?.sku)
+  const ear3 = showAudio && d.status === "live" && revision === "B173" ? d.active?.session : undefined
+  useEffect(() => {
+    ear3?.readCaseVersion()
+  }, [ear3])
   return (
     <>
       {showAudio && (
@@ -115,14 +127,27 @@ export function Settings({
             <div className="min-w-0 flex-1">
               <h3 className="text-xl font-medium leading-tight tracking-tight">{devices[d.model]}</h3>
               <p className="mt-1 text-[13px] text-soft">
-                {hardware(d.model, d.product?.sku)}
+                {revision}
                 {d.status === "demo"
                   ? " · Mode démo"
                   : d.state.firmware && " · Firmware " + d.state.firmware}
               </p>
+              {ear3 && d.state.caseVersion && (
+                <p className="mt-1 text-[13px] text-soft">
+                  Boîtier {d.state.caseVersion.box}
+                  {d.state.caseVersion.mcu && " · MCU " + d.state.caseVersion.mcu}
+                </p>
+              )}
             </div>
             {d.status === "live" && (
-              <button aria-label="Actualiser" className="round shrink-0 bg-tile" onClick={d.refresh}>
+              <button
+                aria-label="Actualiser"
+                className="round shrink-0 bg-tile"
+                onClick={() => {
+                  d.refresh()
+                  ear3?.readCaseVersion()
+                }}
+              >
                 <RefreshCw size={18} />
               </button>
             )}

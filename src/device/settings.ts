@@ -23,6 +23,7 @@ const validIntensity = (n: number | undefined) =>
 export type State = OptionsState & {
   battery?: Record<number, Battery>
   firmware?: string
+  caseVersion?: { box: string; mcu?: string } | null
   reportedModel?: string
   colorId?: number
   features?: number
@@ -47,6 +48,7 @@ export type State = OptionsState & {
     channel?: "left" | "right"
   }
   auracast?: boolean
+  audiodoScene?: number
   mimiIntensity?: number
   bass?: { enabled: boolean; level: number }
   dual?: boolean
@@ -211,6 +213,19 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return d.length === 1 && d[0] !== 0 ? { colorId: d[0] } : {}
     case 0xc00d:
       return d.length <= 4 ? { features: d.reduceRight((sum, n) => sum * 256 + n, 0) } : {}
+    case 0xc05c: {
+      if (model !== "B173") return {}
+      // Ear (3) returns one version tuple, optionally followed by the case MCU.
+      if (
+        (d.length !== 4 && d.length !== 8) ||
+        d.subarray(0, 4).every((v) => v === 0) ||
+        d.includes(255)
+      )
+        return { caseVersion: null }
+      const box = d.subarray(0, 4).join(".")
+      const mcu = d.subarray(4)
+      return { caseVersion: mcu.some(Boolean) ? { box, mcu: mcu.join(".") } : { box } }
+    }
     case 0xc042: {
       const version = new TextDecoder().decode(d.slice(0, 64)).replace(/\0+$/, "")
       if (model === "B157" && !stickNoiseReduction(version)) {
@@ -266,8 +281,23 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
         d.every((n) => n < 3)
         ? { fit: [...d] }
         : {}
+    case 0xe029:
+      // Audiodo spatial status and scene on Headphone (1) Pro. Status maps
+      // directly onto the three read-only modes in audioOptions.
+      if (model !== "B192" || d.length !== 2 || d[0] > 2 || d[1] > 5) return {}
+      if (d[0] && (d[1] === 0 || current.studio === 1)) return {}
+      return { spatial: d[0], audiodoScene: d[0] ? d[1] : undefined }
     case 0xe01c:
-      return model === "B192" ? readOption(model, 0xc068, d) : {}
+    case 0xc068:
+    case 0xc04f: {
+      if (!model) return {}
+      const code = command | 0x8000
+      const patch = readOption(model, code === 0xe01c ? 0xc068 : code, d, current.firmware)
+      const changed = patch.spatial !== undefined && patch.spatial !== current.spatial
+      if (current.audiodoScene && (patch.studio === 1 || changed))
+        return { ...patch, audiodoScene: undefined }
+      return patch
+    }
     case 0xc044:
       return model && profile(model).customMode ? (readSimple(d) ?? {}) : {}
     case 0xc06d: {
@@ -367,6 +397,7 @@ export type Change = Partial<
     State,
     | "battery"
     | "firmware"
+    | "caseVersion"
     | "gestures"
     | "magicEvent"
     | "diracBytes"
@@ -379,6 +410,7 @@ export type Change = Partial<
     | "speakerBass"
     | "speakerGroup"
     | "auracast"
+    | "audiodoScene"
     | "fit"
     | "reportedModel"
     | "colorId"

@@ -9,7 +9,7 @@ const groups = [
   [
     "Watch measurements",
     "heartRate bloodOxygen sleep stress todayActivities",
-    "Pulse notifications require an exposed Heart Rate service. The CMF history reader accepts matching record formats and skips incompatible versions. Local files use the Watch Pro 2 layout. Physical sync is unverified.",
+    "A standard pulse stream or snapshot depends on the available GATT properties. CMF history can show a dated reading. The Watch Pro 2 workout query needs a linked session. Offline TCX import needs timed samples. Physical sync is unverified.",
   ],
   [
     "Watch services",
@@ -29,7 +29,7 @@ const groups = [
   [
     "Watch settings",
     "alarms commonSports dnd dndScheduled findDevice goal hour24 length reminder temperature wakeOn weight widgets worldClock workoutDetection quickGestures aiCrownShortcut videoDial",
-    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule, gesture switch and conditional crown assignments. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Weight input converts locally. Device settings require physical verification.",
+    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule, gesture switch and conditional crown assignments. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Watch Pro and Watch Pro 2 can request a foreground browser alert in an enabled owner session. Device settings require physical verification.",
   ],
   [
     "Private health features",
@@ -39,7 +39,7 @@ const groups = [
   [
     "Source services",
     "essentialSync recording isEssentialNote",
-    "The app has separate note, recording or sync integrations. Manual local voice memos require an identifiable microphone and explicit consent. Device recordings and account sync require separate integrations.",
+    "Ear (note) setup links to the official Essential listings. Local Ear (3) and Ear (3a) voice memos require a matching microphone and consent. The PWA cannot sync recordings with an Essential account.",
   ],
   [
     "Audio routing",

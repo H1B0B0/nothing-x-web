@@ -81,6 +81,13 @@ SimpleEQEntity serializes five header bytes followed by 13 bytes per filter. EQE
 
 **Other transports.** NtCaseBleHostApi has a distinct case connection and message channel. NtStereoPeerHostApi exposes a separate speaker peer scan and connection. The app also contains Flutter references to recording transfers, Auracast, diagnostics and party mode. A serial connection to one audio device does not establish access to those other transports.
 
+### Model-specific updates
+
+- [Read-only case versions and audio events](audio-events.md) cover the optional Ear (3) case read, LED, ANC, game mode and Audiodo notifications.
+- [Find the browser from the watch](watch-finder.md) handles an explicitly enabled foreground alert on D395 and D398.
+- B191 is a routing entry. The Android `IOTDeviceManager.isEssentialNoteDevice` checks the product configuration. The Flutter snapshot includes `nt_essential_note_utils.dart`, a scan-block message and the Essential setup prompt. [Nothing identifies Essential as the companion](https://us.nothing.tech/products/ear-note). The picker offers links to the [Android](https://play.google.com/store/apps/details?id=com.nothing.napkin) and [iOS](https://apps.apple.com/app/id6770790125) listings. This counts as partial because the PWA cannot perform native pairing or launch a verified Essential session. The user can still opt into the existing experimental read-only web check.
+- `AdvanceEQFragment` and `ShareDialog` expose rename and QR sharing. The local editor limits new names during renaming to 16 UTF-16 units. Existing longer names remain readable. The system share sheet requires explicit action and a browser that can share files.
+
 ### Multipoint
 
 Android's EarDualList and DualConnectViewModel describe the three-byte page header and owner/connection fields. Ear (web)'s [Bluetooth implementation](https://github.com/radiance-project/ear-web/blob/108c85457722f10475873f84425964cc0414bd1f/res/js/bluetooth_socket.js) corroborates the offset and secondary connection requests.
@@ -147,7 +154,7 @@ The [tests](../../tests/eqProfile.test.ts) build a separate binary fixture and e
 
 ### Comparison with native Flutter code
 
-The audio matcher finds 97 distinct candidate immediates near two repeated direct ARM calls. It matches 18 of 20 additional numbers used in the web client outside the indexed DEX constants. E025 and E026 are events. These include the Ear (3) microphone, call transparency and walkie-talkie controls. Number matches are independent of payload validation. Avoid inferring parameter units or setting values from a call site alone.
+The audio matcher finds 97 distinct candidate immediates near two repeated direct ARM calls. It matches 18 of 22 additional numbers used in the web client outside the indexed DEX constants. E019, E025, E026 and E029 are events. These include the Ear (3) microphone, call transparency and walkie-talkie controls. Number matches are independent of payload validation. Avoid inferring parameter units or setting values from a call site alone.
 
 ## CMF watches
 

@@ -268,6 +268,17 @@ export class Session {
   find() {
     return this.send(0x5d, this.model === "D395" ? bytes() : bytes(1))
   }
+  get supportsFinder() {
+    return this.model === "D395" || this.model === "D398"
+  }
+  listenFinder(action: (start: boolean) => void) {
+    this.check()
+    if (!this.supportsFinder || this.channel.onFinder) throw Error(invalid)
+    this.channel.onFinder = action
+    return () => {
+      if (this.channel.onFinder === action) this.channel.onFinder = undefined
+    }
+  }
   async notify() {
     this.messageTest = "idle"
     const result = await this.send(0x65, testNotification(Date.now()))

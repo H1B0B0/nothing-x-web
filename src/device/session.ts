@@ -35,6 +35,7 @@ export class Session {
   private fitTimer?: number
   private fitQueued = false
   private reads = new Set<number>()
+  private eventTimers = new Map<number, number>()
   private changes: Job[] = []
   private running?: Promise<void>
   private waiting?: { command: number; id: number; finish: (data?: Uint8Array) => void }
@@ -110,9 +111,33 @@ export class Session {
     this.pump()
   }
 
+  // An event is only a hint. Batch bursts and only repeat a read already
+  // issued for this model. A refresh or a write verification can satisfy it.
+  private recheck(command: number) {
+    if (
+      !this.ready ||
+      !this.latest.has(command) ||
+      this.reads.has(command) ||
+      this.eventTimers.has(command)
+    )
+      return
+    const timer = window.setTimeout(() => {
+      this.eventTimers.delete(command)
+      this.reads.add(command)
+      this.pump()
+    }, 80)
+    this.eventTimers.set(command, timer)
+  }
+
   refresh() {
     for (const command of queries(this.model, this.state.firmware)) this.reads.add(command)
     if (this.model === "B157" && stickNoiseReduction(this.state.firmware)) this.reads.add(0xc01e)
+    this.pump()
+  }
+
+  readCaseVersion() {
+    if (this.closed || !this.ready || this.model !== "B173" || this.waiting?.command === 0xc05c) return
+    this.reads.add(0xc05c)
     this.pump()
   }
 
@@ -349,6 +374,8 @@ export class Session {
     this.writer = writer
     const id = (this.id = (this.id % 255) + 1)
     const command = request[0]
+    clearTimeout(this.eventTimers.get(command))
+    this.eventTimers.delete(command)
     this.issued.set(id, command)
     this.latest.set(command, id)
     // Arm before write(): a reply can arrive before the write promise settles.
@@ -409,6 +436,10 @@ export class Session {
             (frame.id === waiting.id || !frame.id)
           )
             this.multipoint.receive(frame.data)
+          if (command === 0xe00b && this.model === "B181") this.recheck(0xc017)
+          if (command === 0xe00c && this.model === "B155") this.recheck(0xc020)
+          if (command === 0xe005) this.recheck(0xc041)
+          if (command === 0xe019 && frame.data.length === 1 && frame.data[0] <= 1) this.recheck(0xc05a)
           if (command === 0xe00e && frame.data.length === 8) this.multipoint.onEvent()
           if (command === 0xe025 && this.model === "B192") {
             this.reads.add(0xc06b)
@@ -485,6 +516,8 @@ export class Session {
   async close() {
     if (this.closed) return
     this.closed = true
+    for (const timer of this.eventTimers.values()) clearTimeout(timer)
+    this.eventTimers.clear()
     clearTimeout(this.ringTimer)
     if (this.locate && this.locate.phase !== "queued" && this.port.writable) {
       // Queue one last stop behind any pending write before releasing the port.

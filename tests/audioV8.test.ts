@@ -118,6 +118,29 @@ test("Clip Pro prevents incompatible leakage, volume and spatial combinations", 
   assert.doesNotThrow(() => update("B189", { ...state, spatial: 1, leakage: 2 }, { leakage: 0 }))
 })
 
+test("only Headphone (1) Pro accepts read-only Audiodo spatial scenes", () => {
+  for (const id of Object.keys(devices) as Model[]) {
+    if (id !== "B192") assert.deepEqual(read(id, 0x6029, 2, 4), {})
+  }
+  for (const bytes of [[], [1], [1, 0], [3, 1], [1, 6], [0, 6], [1, 1, 1]])
+    assert.deepEqual(read("B192", 0x6029, ...bytes), {})
+  for (const spatial of [1, 2])
+    for (const audiodoScene of [1, 2, 3, 4, 5])
+      assert.deepEqual(read("B192", 0x6029, spatial, audiodoScene), { spatial, audiodoScene })
+  const active = { ...demo("B192"), ...read("B192", 0x6029, 2, 4) }
+  assert.throws(() => update("B192", active, { spatial: 0 }))
+  assert.throws(() => update("B192", active, { detail: 1 }))
+  for (const [command, ...bytes] of [
+    [0x6029, 0, 0],
+    [0x404f, 1, 0],
+    [0x601c, 1],
+    [0x4068, 1],
+  ]) {
+    const patch = decode({ command, id: 0, data: Uint8Array.from(bytes) }, active, "B192")
+    assert.equal({ ...active, ...patch }.audiodoScene, undefined)
+  }
+})
+
 test("Flat EQ is a physical switch and disables processing writes", () => {
   const state = { ...demo("B192"), ...read("B192", 0x601c, 1) }
   assert.equal(state.studio, 1)

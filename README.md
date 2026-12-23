@@ -60,7 +60,11 @@ Open **Réglages → Retrouver mon appareil**. The chime can be very loud. Move 
 
 **Réglages** offers an experimental idle timer on CMF Headphone Pro and Headphone (a). The connected headset selects automatic shutdown or standby. After a compatible reply you can set 30, 60, 120, 180 or 240 minutes. See [timer and audio limits](docs/research/audio-v8.md). Headphone (1) Pro can expose detail enhancement with three levels. Incompatible processing modes limit the available choices.
 
+Opening **Réglages** on Ear (3) requests the case version separately from the earbuds. A compatible response adds the case version and, when reported, its controller version. The web app never installs firmware. The request runs outside the initial connection sequence. Live low-latency, hearing profile and spatial updates are documented in [audio events](docs/research/audio-events.md).
+
 With Ear (3) or Ear (3a), **Réglages → Note vocale locale** records up to 60 seconds after you press **Enregistrer une note**. Chromium may briefly open your default input for permission. Recording requires one identifiable microphone for that model. A device request never starts recording by itself. Hiding the page while recording discards the unfinished note. Download a WebM before closing settings to keep it. The PWA does not upload recordings or sync with Essential Space.
+
+[Ear (note)](https://us.nothing.tech/products/ear-note) uses Nothing’s separate Essential app for setup and recording. Select the B191 profile for the official store links. The optional web check requests only the battery and version. Keep the existing pairing to protect recordings on the case.
 
 ### Bass boost
 
@@ -71,6 +75,8 @@ On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement ind
 Tap **Égaliseur personnalisé** in **Réglages** or the mobile **Égaliseur** panel to edit bass, mids and treble on compatible models. Tap it again to return to the last preset confirmed by that device in the current session. If the device connected with custom EQ already on, the first available preset is used until you select another one.
 
 On supported eight-band devices, open **Réglages → Égaliseur avancé → Mes profils et QR codes**. Save up to 20 presets per model locally, import an EQ QR image or download your current curve as a PNG. Import only previews the values. Review the bands and choose **Appliquer** to write them. The QR contains your profile name, band values and the factory Bluetooth model name. Images stay on this device. Compatibility with the Android app still needs testing on physical devices.
+
+Use the pencil beside a saved profile to rename it in place. A rename keeps both curves on Headphone (1) Pro. After **Créer le QR**, choose **Partager le QR** to open the system share sheet if your browser supports sharing PNG files. **Télécharger le PNG** remains available. The recipient can read the profile name, model and EQ values.
 
 **Explorer des profils** compares four original curves against the current band gains. On editable models, load a curve into the editor and review it before applying it. Headphone (1) Pro compares the main curve. Its local library also supports QR profiles with a main curve and four precision bands. Both curves survive editing, undo, local save and re-export. The chart estimates the frequency response. See [EQ editor limits](docs/research/eq-v8.md). Writing them to the headset remains disabled because they share gain compensation.
 
@@ -101,6 +107,7 @@ After a valid battery reply, use **Montre** for settings and quick actions, **É
 | Watch Pro 2 | Reorder home screens, replace same-size widgets and toggle loop scrolling. |
 | Watch 3 Pro | Set quiet hours, pulse interval and advanced sleep monitoring. Configure the crown, wrist rotation and shake in supported contexts. Read compatible widget layouts. |
 
+- On Watch Pro and Watch Pro 2, opt in under **Montre → Retrouver cet appareil**. The watch can then request a [four-second chime](docs/research/watch-finder.md) while the PWA is visible. The sound follows your active audio output, which may be your headphones.
 - **Montre → Notification de test** sends a fixed message. Confirm that you can see it before enabling audio battery alerts for the current watch session. These cover crossing 20% and reaching full charge. The browser has no access to notifications from other apps.
 - On Watch Pro 2 and Watch 3 Pro, **Outils → Importer un calendrier** previews selected .ics appointments as one-time watch reminders. You can load the file before opening the owner session. **Rappels** exports upcoming one-time reminders. This does not synchronize the watch calendar.
 - **Santé** shows trends over 7 or 30 days when history is available. You can export local CSV summaries without GPS. Keep the files private. See [health limits](docs/research/history-v8.md) and [watch controls](docs/research/watch-v8.md).

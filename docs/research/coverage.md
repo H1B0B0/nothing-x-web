@@ -4,7 +4,7 @@ The Android tables contain **27 product names** across **31 hardware references*
 
 Across 55 configuration records, the audit counts 91 distinct capability fields and 119 model and button combinations. Each combination uses a device, button and gesture tuple. Left and right configurations can share a template.
 
-Of 373 model and capability pairs, 156 have a corresponding control in the PWA, 194 have partial coverage and 23 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
+Of 373 model and capability pairs, 156 have a corresponding control in the PWA, 195 have partial coverage and 22 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
 
 A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.
 
@@ -17,13 +17,13 @@ This table includes every partial or missing pair once. Each device section belo
 | Area | Pairs | Remaining dependency | Fields |
 | --- | ---: | --- | --- |
 | Local watch files | 6 | All models support local PNG and GPX files. Only D398 has an experimental photo transfer. Summary and route retrieval need compatible records in an owner session. | dial, exerciseReport |
-| Watch measurements | 15 | Pulse notifications require an exposed Heart Rate service. The CMF history reader accepts matching record formats and skips incompatible versions. Local files use the Watch Pro 2 layout. Physical sync is unverified. | heartRate, bloodOxygen, sleep, stress, todayActivities |
+| Watch measurements | 15 | A standard pulse stream or snapshot depends on the available GATT properties. CMF history can show a dated reading. The Watch Pro 2 workout query needs a linked session. Offline TCX import needs timed samples. Physical sync is unverified. | heartRate, bloodOxygen, sleep, stress, todayActivities |
 | Watch services | 8 | The Watch 3 Pro can show a course count. Coaching, account services, voice features and satellite assistance require additional service and device integration. | aiDial, aiCoach, aiRecording, chatGPT, epo |
 | Weather | 3 | A manual Open-Meteo search provides a one-time forecast. The watch can request a forecast without acknowledging delivery. Check the display manually. | weatherUpdate |
 | Phone integration | 18 | The PWA sends its own battery alerts and messages in an active session. It cannot read other apps’ notifications. A local calendar import adds selected reminders only. The dedicated calendar and system media services remain unavailable. | appNotification, notification, callReminder, frequentContacts, calendarSync, musicPlayback, quickReply |
-| Watch settings | 42 | Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule, gesture switch and conditional crown assignments. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Weight input converts locally. Device settings require physical verification. | alarms, commonSports, dnd, dndScheduled, findDevice, goal, hour24, length, reminder, temperature, wakeOn, weight, widgets, worldClock, workoutDetection, quickGestures, aiCrownShortcut, videoDial |
+| Watch settings | 42 | Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule, gesture switch and conditional crown assignments. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Watch Pro and Watch Pro 2 can request a foreground browser alert in an enabled owner session. Device settings require physical verification. | alarms, commonSports, dnd, dndScheduled, findDevice, goal, hour24, length, reminder, temperature, wakeOn, weight, widgets, worldClock, workoutDetection, quickGestures, aiCrownShortcut, videoDial |
 | Private health features | 22 | The owner can send a profile and change reminders and monitoring settings. Compatible records can show vitality, sleep and training load. Cycle changes preserve recorded dates. Additional metrics and health alerts need hardware verification. | healthInfo, healthMonitoring, healthReminder, activeScore, cycles, trainingLoad, cyclesSwitch, healthInterval, heartRateInterval, maxOxy, sleepAdvance, sleepMode, sleepSwitch |
-| Source services | 5 | The app has separate note, recording or sync integrations. Manual local voice memos require an identifiable microphone and explicit consent. Device recordings and account sync require separate integrations. | essentialSync, recording, isEssentialNote |
+| Source services | 5 | Ear (note) setup links to the official Essential listings. Local Ear (3) and Ear (3a) voice memos require a matching microphone and consent. The PWA cannot sync recordings with an Essential account. | essentialSync, recording, isEssentialNote |
 | Audio routing | 5 | Group mode and Auracast connection status are read-only. Discovery, creating groups and joining broadcasts remain unavailable. | supportAuracast, supportPartyMode, supportStereMode |
 | Pairing management | 3 | The current host list supports secondary connection changes. Forgetting a device is a separate persistent operation with no verified web flow. | dualConnectionDelete |
 | Calibration | 11 | Existing profiles may be selectable. Ear (2) and Ear expose Mimi intensity on compatible versions. The measurement and calibration procedures are missing. | transparencyModeCalibration, personalizedAnc, audiodo, mimi |
@@ -208,8 +208,8 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 ### Ear (note) · B191
 
 - **Mapped (0)** —
-- **Partial (0)** —
-- **Missing (1)** isEssentialNote
+- **Partial (1)** isEssentialNote
+- **Missing (0)** —
 
 ### Headphone (1) Pro · B192
 

@@ -1,8 +1,8 @@
 # Android command index
 
-The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 63 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
+The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 67 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
 
-Of 20 additional values in the web client, 18 also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.
+Of 22 additional values in the web client, 18 also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.
 
 ## ARMv7 cross-check
 
@@ -20,8 +20,10 @@ The pinned library contains 97 distinct immediate values in the selected audio r
 | 0xC067 | 0x20162cc, 0x3917050 | audioOptions.ts |
 | 0xC06B | 0x2f2a8f4 | settings.ts, session.ts |
 | 0xC078 | 0x2016fac, 0x2ec4ff0 | session.ts, audioOptions.ts |
+| 0xE019 | — | session.ts |
 | 0xE025 | — | session.ts |
 | 0xE026 | — | settings.ts |
+| 0xE029 | — | settings.ts |
 | 0xF05C | 0x2012f2c | audioOptions.ts |
 | 0xF05F | 0x2ec0a1c | settings.ts |
 | 0xF060 | 0x36aa0c0 | audioOptions.ts |
@@ -106,14 +108,14 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xC014 | GET_VOLUME | — | — | — |
 | 0xC015 | GET_CODEC_CAPABILITY | — | — | — |
 | 0xC016 | GET_MANUFACTURE | — | — | — |
-| 0xC017 | GET_BOX_LED_COLOR | — | settings.ts | — |
+| 0xC017 | GET_BOX_LED_COLOR | — | settings.ts, session.ts | — |
 | 0xC018 | GET_KEY_CONFIGURATION | keyConfiguration | settings.ts, session.ts | 1 |
 | 0xC019 | GET_DEVICE_WORKING_STATUS | — | — | — |
 | 0xC01C | GET_DEVICE_MODEL | deviceModel | settings.ts | — |
 | 0xC01D | GET_NOISE_REDUCTION_CONFIGURATION | — | — | — |
 | 0xC01E | GET_CURRENT_NOISE_REDUCTION | noiseReduction | settings.ts, session.ts | 1 |
 | 0xC01F | GET_EQ_MODE | eQMode, eqMode | settings.ts, session.ts, presets.ts | 4 |
-| 0xC020 | GET_PERSONALIZED_ANC | personalizedAnc | audioOptions.ts | 1 |
+| 0xC020 | GET_PERSONALIZED_ANC | personalizedAnc | session.ts, audioOptions.ts | 1 |
 | 0xC021 | GET_PERSONALIZED_NOISE_VALUE | — | — | 1 |
 | 0xC022 | GET_MIMI_ENABLE | mimiSwitch | audioOptions.ts | — |
 | 0xC023 | GET_MIMI_INTENSITY | mimiIntensity | settings.ts | — |
@@ -126,14 +128,14 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xC03D | GET_SUPPORTED_NOTIFICATION | — | — | — |
 | 0xC03E | GET_REGISTERED_NOTIFICATION | — | — | — |
 | 0xC03F | GET_HOST_UTC_TIME | utcTime | — | — |
-| 0xC041 | GET_HOST_LAG_MODE | lagMode | settings.ts | 1 |
+| 0xC041 | GET_HOST_LAG_MODE | lagMode | settings.ts, session.ts | 1 |
 | 0xC042 | GET_HOST_VERSION_DEVICE | — | settings.ts, session.ts | 2 |
 | 0xC043 | GET_ADAPTIVE_EQ_MODE | — | — | — |
 | 0xC044 | GET_CUSTOM_EQ_VALUE, GET_SIMPLE_CUSTOM_EQ | customEQValue, simpleCustomEQ | settings.ts, session.ts | 1 |
 | 0xC04C | GET_ADVANCE_CUSTOM_EQ_MODE | advanceCustomEQMode | session.ts, audioOptions.ts | 3 |
 | 0xC04D | GET_ADVANCE_CUSTOM_EQ_VALUE | advanceCustomEQValue | settings.ts, session.ts | 1 |
 | 0xC04E | GET_BASS_BOOST | bassBoost, bassBoostSwitch, lowSoundSwitch | settings.ts | 1 |
-| 0xC04F | GET_SPATIAL_AUDIO | spatialAudio, spatialAudioSwitch | session.ts, audioOptions.ts | 1 |
+| 0xC04F | GET_SPATIAL_AUDIO | spatialAudio, spatialAudioSwitch | settings.ts, session.ts, audioOptions.ts | 1 |
 | 0xC050 | GET_DIRAC_OPTEO_EQ | diracOpteoEQ | settings.ts, presets.ts | 1 |
 | 0xC051 | GET_ANC_FIR_MODE | — | — | — |
 | 0xC053 | GET_BASS_ENHANCER_MODE | — | — | — |
@@ -143,7 +145,7 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xC057 | GET_SYSTEM_AUDIO | — | — | — |
 | 0xC058 | GET_HEADTRACK_START | — | — | 1 |
 | 0xC059 | GET_LE_AUDIO_CONNECT_MODE | — | — | — |
-| 0xC05C | GET_BOX_VERSION | — | — | 1 |
+| 0xC05C | GET_BOX_VERSION | — | settings.ts, session.ts | 1 |
 | 0xC062 | GET_MUTUALLY_EXCLUSIVE | mutuallyExclusive | — | 1 |
 | 0xC063 | GET_SKY_WALK_SUPPORT | — | — | — |
 | 0xC068 | GET_STUDIO_MODE | studioMode | settings.ts, session.ts, audioOptions.ts | 1 |
@@ -155,11 +157,11 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xE001 | EVENT_BATTERY_CHANGED | — | settings.ts | — |
 | 0xE002 | EVENT_DEVICE_STATUS_CHANGED | — | — | — |
 | 0xE003 | EVENT_NOISE_REDUCTION_LEVEL_CHANGED | — | settings.ts | — |
-| 0xE005 | EVENT_GAME_MODE_CHANGED | — | — | — |
+| 0xE005 | EVENT_GAME_MODE_CHANGED | — | session.ts | — |
 | 0xE006 | EVENT_DUAL_DEVICE_SWITCH_STATE | — | session.ts | — |
 | 0xE009 | EVENT_WORKING_STATUS_CHANGE | — | — | — |
-| 0xE00B | EVENT_LED_COLOR_SYNC_NOTIFICATION | — | — | — |
-| 0xE00C | EVENT_PERSONALIZE_SYNC_NOTIFICATION | — | — | — |
+| 0xE00B | EVENT_LED_COLOR_SYNC_NOTIFICATION | — | session.ts | — |
+| 0xE00C | EVENT_PERSONALIZE_SYNC_NOTIFICATION | — | session.ts | — |
 | 0xE00D | EVENT_TIP_FIT_RESULT | — | settings.ts | — |
 | 0xE00E | EVENT_DUAL_DEVICE_CONNECT_STATE | — | session.ts | — |
 | 0xE014 | EVENT_MAGIC_BUTTON | — | settings.ts | — |

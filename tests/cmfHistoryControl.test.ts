@@ -17,6 +17,27 @@ function watch(t: TestContext, id: "D395" | "D398" | "D399" = "D399") {
   const calls = () => query.mock.calls.map((c) => c.arguments).filter((args) => args[0] !== 0x5c)
   return { s, replies, calls }
 }
+for (const id of ["D395", "D398", "D399"] as const) {
+  test(id + " finder is a session-scoped listener with no outbound commands", async (t) => {
+    const { s, calls } = watch(t, id)
+    const subscribe = () => s.listenFinder(() => {})
+    assert.throws(subscribe)
+    await s.battery()
+    if (id === "D399") assert.throws(subscribe)
+    else {
+      const release = subscribe()
+      assert.throws(subscribe)
+      release()
+      const releaseNext = subscribe()
+      release()
+      assert.throws(subscribe)
+      releaseNext()
+    }
+    s.close()
+    assert.throws(subscribe)
+    assert.equal(calls().length, 0)
+  })
+}
 test("a D398 linked workout pulse is a single explicit snapshot, never a workout control", async (t) => {
   const { s, replies, calls } = watch(t, "D398")
   await assert.rejects(s.workoutPulse())

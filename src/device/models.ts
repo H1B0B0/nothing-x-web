@@ -220,12 +220,19 @@ export function versionAllows(model: Model, version: string | undefined, key: st
 export function stickNoiseReduction(version?: string) {
   return /^\d+\.\d+\.2\.\d+$/.test(version ?? "")
 }
+// This catalogue flag routes Ear (note) setup to the separate Essential app.
+const essentialStores = [
+  ["Google Play", "https://play.google.com/store/apps/details?id=com.nothing.napkin"],
+  ["App Store", "https://apps.apple.com/app/id6770790125"],
+] as const
+
 export function profile(model: Model, version?: string) {
   const readOnly = model === "B191"
   const speaker = model.startsWith("E")
   const stereo = ["B164", "B175", "B170", "B186", "B192"].includes(model)
   return {
     readOnly,
+    essentialStores: model === "B191" ? essentialStores : undefined,
     speaker,
     controls: controls(model, version),
     fitTest: ["B155", "B171", "B172", "B195", "B162", "B184", "B179", "B197", "B173", "B190"].includes(

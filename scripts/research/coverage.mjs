@@ -137,6 +137,7 @@ for (const [id, row] of Object.entries(inventory)) {
     if (hasStandby(base) && [30, 60, 120, 180, 240].every((n) => standbyMinutes.includes(n)))
       implemented.add("powerOffTime")
     if (base === "B190") subset.add("recording")
+    if (p.essentialStores) subset.add("isEssentialNote")
     if (p.speaker) {
       for (const key of ["supportPartyMode", "supportStereMode"]) subset.add(key)
       if (speakerBassSteps.join() === "2,4,6,8,10") implemented.add("ultraBass")

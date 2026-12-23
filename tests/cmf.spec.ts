@@ -5,10 +5,12 @@ import { crc32 } from "node:zlib"
 // Synthetic owner and watch, separate Node implementation of the wire format.
 const example = Buffer.alloc(16, 0x21)
 const iv = Buffer.from("5051525354555657606162636465665a", "hex")
+type WatchEvents = { finder?: (...bodies: number[][]) => Promise<void> }
 async function connect(
   page: Page,
   mode: "ready" | "silent" | "denied" | "stale" | "wrong" = "ready",
   id = "D398",
+  events?: WatchEvents,
 ) {
   let key = Buffer.from(example)
   let wake = 0,
@@ -64,6 +66,13 @@ async function connect(
       h.writeUInt16BE(group, 3)
       h.writeUInt16BE(command, 9)
       return [...h, ...response]
+    }
+    if (events) {
+      events.finder = (...bodies) =>
+        page.evaluate(
+          (bytes) => (window as unknown as { cmfReceive(data: number[]): void }).cmfReceive(bytes),
+          bodies.flatMap((body) => reply(1, body, 0x5b)),
+        )
     }
     if (cmd === 0x8049) return mode === "denied" ? reply(0xa061, [0]) : reply(0x49, [0, 1, 2, 3, 4, 5])
     if (cmd === 0x804b) {
@@ -190,7 +199,7 @@ async function connect(
       expect(payload.includes("secret")).toBe(false)
       if (payload[0] === 2 && !paused) {
         paused = true
-        return [...reply(0xa05c, []), ...reply(0xa05d, [1, 0])]
+        return [...reply(0xa05c, []), ...reply(1, [1], 0x5b), ...reply(0xa05d, [1, 0])]
       }
       return reply(0xa05c, [])
     }
@@ -221,6 +230,7 @@ async function connect(
         ...(id === "D399" ? reply(5, [1]) : reply(0xa057, Array(8).fill(0))),
         ...(id === "D399" ? reply(0xa0c1, [1, ...Array(33).fill(0)]) : []),
         ...reply(1, [...activity], 0x56),
+        ...reply(1, [1], 0x5b),
         ...reply(1, [...hr], 0x53),
         ...reply(1, [...workout], 0x57),
         ...reply(5, [2]),
@@ -239,6 +249,11 @@ async function connect(
         document.body.dataset.listen = "0"
       },
     })
+    function cmfReceive(data: number[]) {
+      rx.value = new DataView(Uint8Array.from(data).buffer)
+      rx.dispatchEvent(new Event("characteristicvaluechanged"))
+    }
+    Object.assign(window, { cmfReceive })
     const tx = {
       properties: { write: true },
       writeValueWithResponse: async (data: Uint8Array) => {
@@ -246,8 +261,7 @@ async function connect(
           window as unknown as { cmfResponse: (d: number[]) => Promise<number[]> }
         ).cmfResponse([...data])
         if (!result.length) return
-        rx.value = new DataView(Uint8Array.from(result).buffer)
-        rx.dispatchEvent(new Event("characteristicvaluechanged"))
+        cmfReceive(result)
         if (model === "D399" && new DataView(data.buffer, data.byteOffset).getUint16(9) === 0x8005)
           await new Promise((r) => setTimeout(r, 50))
       },
@@ -297,6 +311,9 @@ for (const model of ["D398", "D395", "D399"]) {
   test("private session is opt-in, readback and history are scoped to " + model, async ({ page }) => {
     const commands = await connect(page, "ready", model)
     await expect(page.getByText(/Batterie CMF · 86/)).toBeVisible()
+    await expect(page.getByText("Retrouver cet appareil", { exact: true })).toHaveCount(
+      model === "D399" ? 0 : 1,
+    )
     await expect(page.getByText("Notification de test")).toHaveCount(1)
     expect(commands).toEqual([
       0xffff8049,
@@ -387,8 +404,78 @@ test("access denied closes the session without data queries", async ({ page }) =
   expect(log).toEqual([0xffff8049])
 })
 
+async function armFinder(page: Page) {
+  await page.getByRole("button", { name: "Activer la sonnerie depuis la montre", exact: true }).click()
+  await expect(page.getByText(/Sur la montre, lancez la recherche/)).toBeVisible()
+}
+
+test("D395 finder ignores malformed events, repeated starts and requests without consent", async ({
+  page,
+}) => {
+  const events: WatchEvents = {}
+  const log = await connect(page, "ready", "D395", events)
+  await expect(page.getByText("Retrouver cet appareil", { exact: true })).toBeVisible()
+  const send = events.finder!
+  const ringing = page.getByText("Sonnerie en cours")
+  await send([1])
+  await armFinder(page)
+  await send([], [2], [1, 0], [1, 1])
+  await expect(ringing).toHaveCount(0)
+  await send([1], [1])
+  await expect(ringing).toBeVisible()
+  await send([0], [1])
+  await expect(page.getByText(/Sur la montre, lancez la recherche/)).toBeVisible()
+  const stop = page.getByRole("button", { name: "Arrêter et désactiver la sonnerie" })
+  await stop.click()
+  await armFinder(page)
+  await send([1])
+  await expect(ringing).toBeVisible()
+  await stop.click()
+  await send([0], [1])
+  await expect(ringing).toHaveCount(0)
+  expect(log.slice(4)).toEqual([])
+})
+
+test("hiding the page disarms the finder and closes its audio output", async ({ page }) => {
+  await page.addInitScript(() => {
+    class ObservedAudio extends AudioContext {
+      async close() {
+        await super.close()
+        document.body.dataset.finderAudio = this.state
+      }
+    }
+    Object.assign(window, { AudioContext: ObservedAudio })
+  })
+  const events: WatchEvents = {}
+  await connect(page, "ready", "D398", events)
+  await armFinder(page)
+  await events.finder!([1])
+  await expect(page.getByText("Sonnerie en cours")).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true })
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  await expect(page.locator("body")).toHaveAttribute("data-finder-audio", "closed")
+  await expect(page.getByText("Sonnerie en cours")).toHaveCount(0)
+  await expect(page.locator("body")).toHaveAttribute("data-listen", "0")
+})
+
+test("D398 finder stays independent of history and stops after four seconds", async ({ page }) => {
+  const log = await connect(page)
+  await armFinder(page)
+  await section(page, "Santé")
+  await page.getByText("Lire mon historique").click()
+  await expect(page.getByText("Sonnerie en cours")).toBeVisible()
+  await expect(page.getByText("81 bpm")).toBeVisible()
+  await expect(page.getByText(/Sur la montre, lancez la recherche/)).toBeVisible({ timeout: 7000 })
+  expect(log.slice(4)).toEqual([0xffff8005, 0xffff9057])
+  await page.getByText("Fermer la session", { exact: true }).click()
+  await expect(page.getByText(/Sur la montre, lancez la recherche/)).toHaveCount(0)
+})
+
 test("local media uses a generic track number and releases the channel", async ({ page }) => {
   const log = await connect(page)
+  await armFinder(page)
   await page.getByText("Lecteur musical").click()
   const wave = Buffer.alloc(80044, 128)
   Buffer.from(
@@ -401,6 +488,8 @@ test("local media uses a generic track number and releases the channel", async (
   await expect(page.locator("audio")).toHaveJSProperty("readyState", 4)
   await expect.poll(() => log.includes(0xffff905c)).toBe(true)
   await expect(page.locator("audio")).toHaveJSProperty("paused", true)
+  await expect(page.getByText("Sonnerie en cours")).toBeVisible()
+  await page.getByRole("button", { name: "Arrêter et désactiver la sonnerie" }).click()
   await page.getByText("Quitter le lecteur").click()
   await expect(page.locator("audio")).toHaveCount(0)
   await page.getByText("Lire sur la montre").click()

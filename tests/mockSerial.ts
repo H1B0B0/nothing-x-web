@@ -53,6 +53,9 @@ export async function mockSerial(page: Page, initial = true, initialEq = 0) {
                   break
                 case 0xc002:
                   return reply(command, id, [2, 2, +(ringing === 2), 3, +(ringing === 3)])
+                case 0xc05c:
+                  document.body.dataset.caseVersionBytes = String(bytes[5])
+                  return reply(command, id, [1, 0, 3, 21, 1, 0, 2, 8])
                 case 0xc042:
                   document.body.dataset.firmwareReads = String(++firmwareReads)
                   break

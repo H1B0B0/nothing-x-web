@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   ArrowLeft,
+  ArrowUpRight,
   Bluetooth,
   BluetoothSearching,
   ChevronRight,
@@ -87,6 +88,7 @@ export function DevicePicker({
 
   const search = normalize(query)
   const revision = revisions[model]?.toLowerCase() === search ? revisions[model] : undefined
+  const { essentialStores, experimental } = profile(model)
   const known = localStorage.getItem("lastConnectedModel") === model
   if (detail)
     return (
@@ -114,25 +116,57 @@ export function DevicePicker({
               {revision ?? model}
             </p>
           </div>
-          {profile(model).experimental && (
-            <p className="text-sm text-soft max-sm:text-center">
-              Profil expérimental · La connexion et les commandes restent à confirmer sur ce modèle.
-            </p>
+          {essentialStores ? (
+            <div className="space-y-3 text-center">
+              <p className="text-sm leading-relaxed text-soft">
+                Associez vos Ear (note) dans l’application Essential de Nothing pour enregistrer et
+                retrouver vos notes.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {essentialStores.map(([store, url]) => (
+                  <a
+                    key={store}
+                    className="pill inline-flex min-h-11 items-center gap-2 bg-ink text-page"
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {store} <ArrowUpRight size={16} aria-hidden />
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              {experimental && (
+                <p className="text-sm text-soft max-sm:text-center">
+                  Profil expérimental · La connexion et les commandes restent à confirmer sur ce modèle.
+                </p>
+              )}
+              <p className="text-sm leading-relaxed text-soft max-sm:mx-auto max-sm:max-w-xs max-sm:text-center max-sm:text-balance">
+                {device.detected
+                  ? "Vérifiez que ce modèle correspond à l’appareil déjà autorisé."
+                  : "Associez l’appareil en Bluetooth, puis sélectionnez-le dans le navigateur."}
+              </p>
+            </>
           )}
-          <p className="text-sm leading-relaxed text-soft max-sm:mx-auto max-sm:max-w-xs max-sm:text-center max-sm:text-balance">
-            {device.detected
-              ? "Vérifiez que ce modèle correspond à l’appareil déjà autorisé."
-              : "Associez l’appareil en Bluetooth, puis sélectionnez-le dans le navigateur."}
-          </p>
         </div>
         <div className="space-y-2">
+          {essentialStores && (
+            <p className="text-center text-xs leading-relaxed text-soft">
+              Essai web en lecture seule · Batterie et version si disponibles. Aucun accès aux notes.
+            </p>
+          )}
           <button
             disabled={!navigator.serial}
-            className="pill flex min-h-12 w-full items-center justify-center gap-2 bg-ink text-page max-sm:min-h-14 max-sm:text-base"
+            className={
+              "pill flex min-h-12 w-full items-center justify-center gap-2 max-sm:min-h-14 max-sm:text-base " +
+              (essentialStores ? "bg-tile" : "bg-ink text-page")
+            }
             onClick={modelLink && !known ? device.chooseAnother : device.connect}
           >
             <Bluetooth size={20} aria-hidden="true" />
-            Connecter
+            {essentialStores ? "Tester la lecture Bluetooth" : "Connecter"}
           </button>
           {device.detected && (
             <button className="pill w-full" onClick={device.chooseAnother}>

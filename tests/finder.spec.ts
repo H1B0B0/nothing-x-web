@@ -50,3 +50,15 @@ test("audio diagnosis reports only replies seen during the check", async ({ page
   expect(text).not.toMatch(/79%|83%|Ordinateur|Téléphone|0xf002/)
   await expect(page.locator("body")).not.toHaveAttribute("data-ring", /.+/)
 })
+
+test("Ear (3) reads case versions only when opening settings", async ({ page }) => {
+  await mockSerial(page)
+  await page.goto("/#model=B173")
+  await page.getByRole("button", { name: "Connecter", exact: true }).click()
+  const settings = page.getByRole("button", { name: "Réglages", exact: true })
+  await expect(settings).toBeVisible()
+  await expect(page.locator("body")).not.toHaveAttribute("data-case-version-bytes", /.+/)
+  await settings.click()
+  await expect(page.getByText("Boîtier 1.0.3.21 · MCU 1.0.2.8")).toBeVisible()
+  await expect(page.locator("body")).toHaveAttribute("data-case-version-bytes", "0")
+})

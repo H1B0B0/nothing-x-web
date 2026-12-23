@@ -25,6 +25,7 @@ import { Session, type Battery, type Option, type Setting } from "../device/cmf/
 import { Personal } from "./CmfPersonal"
 import { CmfWeather } from "./CmfWeather"
 import { CmfPlayer } from "./CmfPlayer"
+import { CmfFinder } from "./CmfFinder"
 import { Select } from "./Controls"
 
 export type Run = (job: (s: Session) => Promise<string>) => void
@@ -586,6 +587,9 @@ export default function CmfPanel({
         >
           {status}
         </p>
+      )}
+      {battery && current.current?.supportsFinder && (
+        <CmfFinder session={current.current} show={section === "Montre" && !music} />
       )}
       {music && current.current ? (
         <CmfPlayer session={current.current} exit={() => setMusic(false)} />
