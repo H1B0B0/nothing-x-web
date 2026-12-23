@@ -333,6 +333,6 @@ test("an unreadable pairing store cannot trigger first pairing or block manual e
   await expect(page.getByText(/Stockage local inaccessible/)).toBeVisible()
   await expect(page.getByRole("button", { name: "Envoyer la demande" })).toHaveCount(0)
   await expect(page.locator("body")).not.toHaveAttribute("data-setup")
-  await page.getByText("Utiliser une clé existante").click()
+  await page.getByText("Utiliser une clé existante", { exact: true }).click()
   await expect(page.getByLabel("Clé CMF")).toBeVisible()
 })
