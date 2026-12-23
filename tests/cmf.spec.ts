@@ -16,6 +16,15 @@ async function connect(
     paused = false
   let quiet = 0
   let contacts: number[] = []
+  const planner: Record<number, number[]> = {
+    0x90a2: [1, 0, 0, 22, 0, 0, 0, 15, 0, 0, 0, 7, 0, 0, 0, 30, 0, 0, 0],
+    0x90c5: [1, 0],
+    0x906d: [1, 0, 2, 1, 2, 93, 0, 97, 0, 1, 3, 92, 0, 4, 0, 90, 2],
+    0x906f: [1, 1, 14, 0],
+    0x9071: [1, 0, 0, 1, 3, 1, 2, 0, 1, 5, 28, 103, 10, 0, 0, 103, 10, 0, 0, 103, 11, 0, 0],
+    0x9072: [1, 0],
+    0x9074: [1, 224, 1],
+  }
   let answers = [2, 2, 14, 1, 0, 65, 21, 2, 0, 79, 75]
   const parts: Buffer[] = []
   const log: number[] = []
@@ -54,7 +63,21 @@ async function connect(
       return response
     }
     if (cmd === 0x804d) return reply(4, [1])
-    if (family === 0x5c) return mode === "silent" ? [] : reply(1, [86, 0])
+    if (family === 0x5c) {
+      expect(cmd).toBe(id === "D399" ? 2 : 1)
+      return mode === "silent" ? [] : reply(1, [86, 0])
+    }
+    if (cmd === 0x9079) {
+      expect([...payload]).toEqual([0])
+      const value = Buffer.alloc(9)
+      value[0] = 1
+      value.writeUInt32LE(1750000000, 1)
+      value.writeUInt32LE(121000, 5)
+      return reply(0xa079, [...value])
+    }
+    if (family === 0x9b && cmd === 2) return reply(1, [payload[0], 1])
+    if (cmd === 0x9096) return reply(0xa096, [1, 1])
+    if (cmd === 0x908c) return reply(0xa08c, [1, 1, 44, 1, 0, 0])
     if (family === 0x62 && cmd === 2) {
       reads++
       return reply(1, [mode === "stale" && reads > 1 ? 1 : wake])
@@ -78,11 +101,21 @@ async function connect(
       answers = [...payload]
       return reply(0xa073, [])
     }
-    if (cmd === 0x906d) return reply(0xa06d, [1, 0, 2, 1, 2, 93, 0, 97, 0, 1, 3, 92, 0, 4, 0, 90, 2])
+    if (planner[cmd]) {
+      expect(family).toBe(0xffff)
+      if (payload.length === 1) {
+        expect(payload[0]).toBe(0)
+        if (mode === "stale" && reads++ > 0) return reply(cmd + 0x1000, [1, 194, 1])
+        return reply(cmd + 0x1000, planner[cmd])
+      }
+      expect(payload[0]).toBe(1)
+      if (mode !== "wrong") planner[cmd] = [...payload]
+      return reply(cmd + 0x1000, cmd === 0x90a2 ? [...payload] : [0])
+    }
     if (cmd === 0x906b) {
       expect(payload.length).toBe(199)
       expect(payload.includes("Paris")).toBe(true)
-      return reply(0xa06b, [])
+      return [...reply(0xa06b, Array(32).fill(1)), ...reply(0xa06b, [])]
     }
     if (family === 0x95) {
       expect([...payload]).toEqual([180, 72, 30, 1])
@@ -101,8 +134,8 @@ async function connect(
       }
       return reply(0xa05c, [])
     }
-    if (cmd === 0x8005) return reply(5, [1])
-    if (cmd === 0x9057) {
+    if (cmd === 0x8005 && id !== "D399") return reply(5, [1])
+    if (cmd === 0x9057 || (cmd === 0x8005 && id === "D399")) {
       const hr = Buffer.alloc(8)
       hr.writeUInt32LE(1750000000)
       hr.writeUInt32LE(81, 4)
@@ -113,8 +146,19 @@ async function connect(
       workout.writeUInt32LE(1750000760, 26)
       workout.writeUInt16LE(42, 32)
       workout.writeUInt32LE(56200, 50)
+      const activity = Buffer.alloc(32)
+      activity.writeUInt32LE(1750000000)
+      activity.writeUInt32LE(1045, 4)
+      activity.writeUInt32LE(760, 8)
+      if (id === "D399") {
+        activity.writeUInt16LE(60, 12)
+        activity.writeUInt16LE(123, 14)
+        activity.writeUInt16LE(200, 17)
+      }
       return [
-        ...reply(0xa057, Array(8).fill(0)),
+        ...(id === "D399" ? reply(5, [1]) : reply(0xa057, Array(8).fill(0))),
+        ...(id === "D399" ? reply(0xa0c1, [1, ...Array(33).fill(0)]) : []),
+        ...reply(1, [...activity], 0x56),
         ...reply(1, [...hr], 0x53),
         ...reply(1, [...workout], 0x57),
         ...reply(5, [2]),
@@ -142,6 +186,8 @@ async function connect(
         if (!result.length) return
         rx.value = new DataView(Uint8Array.from(result).buffer)
         rx.dispatchEvent(new Event("characteristicvaluechanged"))
+        if (model === "D399" && new DataView(data.buffer, data.byteOffset).getUint16(9) === 0x8005)
+          await new Promise((r) => setTimeout(r, 50))
       },
     }
     const server = {
@@ -178,19 +224,42 @@ async function connect(
   page.on("dialog", (dialog) => dialog.accept())
   return log
 }
+async function section(page: Page, name: string) {
+  const button = page
+    .getByRole("group", { name: "Commandes de la montre" })
+    .getByRole("button", { name, exact: true })
+  await button.click()
+  await expect(button).toHaveAttribute("aria-pressed", "true")
+}
 for (const model of ["D398", "D395", "D399"]) {
   test("private session is opt-in, readback and history are scoped to " + model, async ({ page }) => {
     const commands = await connect(page, "ready", model)
     await expect(page.getByText(/Batterie CMF · 86/)).toBeVisible()
     await expect(page.getByText("Notification de test")).toHaveCount(model === "D399" ? 0 : 1)
-    expect(commands).toEqual([0xffff8049, 0xffff804b, 0xffff804d, 0x5c0001])
+    expect(commands).toEqual([
+      0xffff8049,
+      0xffff804b,
+      0xffff804d,
+      model === "D399" ? 0x5c0002 : 0x5c0001,
+    ])
     await page.getByText("Lire sur la montre").click()
     await page.getByRole("checkbox", { name: "Lever du poignet" }).check()
     await page.getByRole("button", { name: "Enregistrer", exact: true }).click()
     await expect(page.getByText(/Valeur vérifiée sur la montre/)).toBeVisible()
     expect(commands.slice(4)).toEqual([0x620002, 0x620002, 0x620001, 0x620002])
+    await section(page, "Santé")
+    if (model !== "D395") {
+      await page.getByText("Lire le score d’activité").click()
+      await expect(page.getByText("121 points")).toBeVisible()
+    }
     await page.getByText("Lire mon historique").click()
     await expect(page.getByText(/81 bpm/)).toBeVisible()
+    await expect(page.getByText(/1045 pas/)).toBeVisible()
+    if (model === "D399") {
+      await expect(page.getByText(/60 kcal actives · 200 kcal au total/)).toBeVisible()
+      await expect(page.getByText(/Programme du coach · 0 élément/)).toBeVisible()
+      expect(commands).not.toContain(0xffff9057)
+    } else expect(commands).toContain(0xffff9057)
     await page.getByText(/12 min 0 s/).click()
     await expect(page.getByText("Score d’activité · 56")).toBeVisible()
     expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
@@ -258,6 +327,7 @@ test("owner edits are verified and scoped to the open watch panel", async ({ pag
   await page.getByRole("checkbox", { name: "Ne pas déranger" }).check()
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click()
   await expect(page.getByText(/Valeur vérifiée sur la montre/)).toBeVisible()
+  await section(page, "Outils")
   await page.getByText("Contacts favoris").click()
   await page.getByText("Lire les contacts").click()
   await page.getByText("Ajouter un contact").click()
@@ -272,8 +342,10 @@ test("owner edits are verified and scoped to the open watch panel", async ({ pag
   await page.getByLabel("Réponse 1", { exact: true }).fill("À bientôt")
   await page.getByText("Enregistrer la réponse 1").click()
   await expect(page.getByText(/Réponses rapides · liste vérifiée/)).toBeVisible()
+  await section(page, "Écran")
   await page.getByText("Lire les widgets").click()
-  await expect(page.getByText("Écran 2 · Lecture seule")).toBeVisible()
+  await expect(page.getByText("Écran 2", { exact: true })).toBeVisible()
+  await section(page, "Outils")
   await page.getByText("Profil d’activité").click()
   for (const [name, n] of [
     ["height", "180"],
@@ -338,6 +410,7 @@ test("weather is opt-in and previewed before a multipart transfer", async ({ pag
             },
     })
   })
+  await section(page, "Outils")
   await page.getByText("Météo · 7 jours").click()
   await page.getByLabel("Ville météo").fill("Paris")
   expect(urls).toEqual([])
@@ -351,4 +424,135 @@ test("weather is opt-in and previewed before a multipart transfer", async ({ pag
   await page.getByText("Envoyer la météo à la montre").click()
   await expect(page.getByText(/Accusé de réception reçu/)).toBeVisible()
   expect(log.slice(-2)).toEqual([0xffff906b, 0xffff906b])
+})
+test("planner reads, edits and verifies five watch records with a mobile layout", async ({ page }) => {
+  const log = await connect(page)
+  const open = async (name: string) => {
+    await page
+      .locator("summary")
+      .filter({ hasText: new RegExp("^" + name + "$") })
+      .click()
+    await page.getByText("Lire · " + name, { exact: true }).click()
+  }
+  await section(page, "Outils")
+  await open("Horloge mondiale")
+  await page.getByLabel("Ville à ajouter").selectOption("7")
+  await page.getByText("Ajouter la ville").click()
+  await expect(page.getByRole("button", { name: "Retirer Amsterdam" })).toBeVisible()
+  expect(log.slice(-4)).toEqual(Array(4).fill(0xffff906f))
+  await open("Rappels")
+  await page.getByText("Créer un rappel").click()
+  await page.getByLabel("Titre du rappel").fill("École")
+  await page.getByLabel("Date et heure locales").fill("2035-09-02T08:30")
+  await page.getByLabel("Répétition", { exact: true }).selectOption("5")
+  await page.getByLabel("Lun", { exact: true }).check()
+  await page.getByText("Enregistrer le rappel").click()
+  await expect(page.locator("summary").filter({ hasText: "École" })).toBeVisible()
+  await page.locator("summary").filter({ hasText: "École" }).click()
+  await page.getByText("Supprimer le rappel").click()
+  await expect(page.getByText(/Rappels · modification vérifiée/)).toBeVisible()
+  await expect(page.getByText("École")).toHaveCount(0)
+  await section(page, "Santé")
+  await open("Suivi du cycle")
+  await page.getByLabel("Prévisions de la montre").check()
+  await page.getByText("Enregistrer le suivi").click()
+  await expect(page.getByLabel("Prévisions de la montre")).toBeChecked()
+  await page.locator("summary").filter({ hasText: "Suivi du cycle" }).click()
+  await expect(page.getByLabel("Prévisions de la montre")).toHaveCount(0)
+  await open("Objectif de sommeil")
+  await page.getByLabel("Durée en minutes", { exact: true }).fill("495")
+  await page.getByText("Enregistrer l’objectif de sommeil").click()
+  await expect(page.getByText(/Objectif de sommeil · modification vérifiée/)).toBeVisible()
+  await expect(page.getByLabel("Durée en minutes", { exact: true })).toHaveValue("495")
+  await section(page, "Écran")
+  await page.getByText("Lire les widgets").click()
+  await page.getByText("Placer en tête").click()
+  await expect(page.getByText(/Widgets · modification vérifiée/)).toBeVisible()
+  await page.getByText("Modifier les widgets").first().click()
+  await page.getByLabel("Écran 1 · Widget 1").selectOption("37")
+  await page.getByText("Remplacer le widget 1").first().click()
+  await expect(
+    page
+      .locator("span")
+      .filter({ hasText: /^Stress$/ })
+      .first(),
+  ).toBeVisible()
+  expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    "École",
+  )
+})
+for (const mode of ["stale", "wrong"] as const)
+  test("planner refuses " + mode + " watch snapshots", async ({ page }) => {
+    const log = await connect(page, mode)
+    await section(page, "Santé")
+    await page.locator("summary").filter({ hasText: "Objectif de sommeil" }).click()
+    await page.getByText("Lire · Objectif de sommeil").click()
+    await page.getByLabel("Durée en minutes", { exact: true }).fill("500")
+    await page.getByText("Enregistrer l’objectif de sommeil").click()
+    await expect(
+      page.getByText(mode === "stale" ? /La montre a changé/ : /Valeur relue différente/),
+    ).toBeVisible()
+    expect(log.filter((c) => c === 0xffff9074)).toHaveLength(mode === "stale" ? 2 : 4)
+  })
+test("a chosen contact and a weight in pounds are previewed locally", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "contacts", {
+      value: { select: async () => [{ name: ["Ana"], tel: ["+33 1234", "+33 2345"] }] },
+    }),
+  )
+  const log = await connect(page)
+  await section(page, "Outils")
+  await page.getByText("Contacts favoris").click()
+  await page.getByText("Lire les contacts").click()
+  await page.getByText("Ajouter un contact").click()
+  await page.getByText("Choisir un contact du téléphone").click()
+  await expect(page.locator("input[name=phone]")).toHaveValue("")
+  await page.getByRole("button", { name: "+332345" }).click()
+  await expect(page.locator("input[name=phone]")).toHaveValue("+332345")
+  expect(log).not.toContain(0xd50001)
+  await page.getByText("Ajouter à la montre").click()
+  await expect(page.getByText("Ana", { exact: true })).toBeVisible()
+  await page.getByText("Profil d’activité").click()
+  await page.getByLabel("Taille en cm").fill("180")
+  await page.getByLabel("Poids en kg").fill("60")
+  await page.getByLabel("Unité de poids").selectOption("lb")
+  await expect(page.getByLabel("Poids en lb")).toHaveValue("")
+  await page.getByLabel("Poids en lb").fill("159")
+  await page.getByLabel("Âge en années").fill("30")
+  await page.getByLabel("Sexe du profil").selectOption("1")
+  await page.getByText("Remplacer le profil").click()
+  await expect.poll(() => log.at(-1)).toBe(0x950001)
+  await expect(page.getByLabel("Poids en lb")).toHaveValue("")
+})
+test("D399 verifies a cross-midnight schedule and a separate quick gesture flag", async ({ page }) => {
+  const log = await connect(page, "ready", "D399")
+  await page.locator("summary").filter({ hasText: "Ne pas déranger · Horaires" }).click()
+  await page.getByText("Lire · Ne pas déranger · Horaires").click()
+  await page.getByLabel("Mode silencieux de la montre").selectOption("scheduled")
+  await page.locator('input[name="end"]').fill("06:45")
+  await page.getByText("Enregistrer le mode silencieux").click()
+  await expect(page.getByText(/Horaires · modification vérifiée/)).toBeVisible()
+  await expect(page.locator('input[name="end"]')).toHaveValue("06:45")
+  await page.locator("summary").filter({ hasText: "Gestes rapides" }).click()
+  await page.getByText("Lire · Gestes rapides").click()
+  await page.getByText("Activer les gestes rapides", { exact: true }).click()
+  await expect(page.getByText("Désactiver les gestes rapides")).toBeVisible()
+  expect(log.slice(-8)).toEqual([...Array(4).fill(0xffff90a2), ...Array(4).fill(0xffff90c5)])
+})
+test("D399 distinguishes monitoring flags from the configured measurement interval", async ({
+  page,
+}) => {
+  const log = await connect(page, "ready", "D399")
+  await page.getByText("Unités, suivi et objectifs").click()
+  for (const name of ["Suivi cardiaque", "Suivi SpO₂", "Suivi du stress"]) {
+    await page.getByRole("button", { name: "Lire · " + name }).click()
+    await expect(page.getByText(name + " · activé", { exact: true })).toBeVisible()
+  }
+  await section(page, "Santé")
+  await page.getByText("Lire le suivi avancé du sommeil").click()
+  await expect(page.getByText("Suivi avancé activé")).toBeVisible()
+  await page.getByText("Lire l’intervalle de mesure du pouls").click()
+  await expect(page.getByText(/Intervalle configuré · 5 min/)).toBeVisible()
+  expect(log.slice(-5)).toEqual([0x9b0002, 0x9b0002, 0x9b0002, 0xffff9096, 0xffff908c])
 })

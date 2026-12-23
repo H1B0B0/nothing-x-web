@@ -1,10 +1,23 @@
+import {
+  BellRing,
+  BellDot,
+  Music2,
+  Power,
+  SlidersHorizontal,
+  ImagePlus,
+  BatteryCharging,
+  BatteryMedium,
+  BatteryLow,
+  BatteryFull,
+} from "lucide-react"
+import { RowTitle, WatchNav, type WatchSection } from "./CmfNavigation"
+import { Planner } from "./CmfPlanner"
+import { Measurements, sportNames } from "./CmfMeasurements"
 import { useEffect, useRef, useState } from "react"
 import DialEditor from "./DialEditor"
 import { watchModels, type WatchModel } from "../device/watchModels"
 import { parseOwnerKey, type Bytes } from "../device/cmf/frames"
-import { gpx } from "../device/cmf/workouts"
-import { sports, alarms, reminder, quietHours } from "../device/cmf/records"
-import { recordNames } from "../device/watchData"
+import { sports, alarmOptions, reminder, quietHours } from "../device/cmf/records"
 import { Session, type Battery, type Option, type Setting } from "../device/cmf/session"
 import { Personal } from "./CmfPersonal"
 import { CmfWeather } from "./CmfWeather"
@@ -12,7 +25,8 @@ import { CmfPlayer } from "./CmfPlayer"
 import { Select } from "./Controls"
 
 export type Run = (job: (s: Session) => Promise<string>) => void
-type Result = Awaited<ReturnType<Session["history"]>>
+const shortcut =
+  "flex flex-col items-center justify-center gap-2 rounded-[20px] bg-tile px-1 py-4 text-xs font-medium leading-tight text-balance hover:brightness-110 [overflow-wrap:anywhere]"
 const primary = "pill bg-ink text-page w-full"
 const action = "pill bg-tile"
 const input = "rounded-xl bg-tile px-3 py-3 w-full min-w-0"
@@ -36,34 +50,47 @@ const choices: Record<Option, string[]> = {
   stress: ["Suivi du stress", "Arrêter", "Activer"],
 }
 
-const sportNames: Record<number, string> = {
-  1: "Marche",
-  2: "Course",
-  3: "Course en salle",
-  4: "Marche en montagne",
-  5: "Vélo",
-  6: "Corde à sauter",
-  8: "Basket",
-  10: "Tennis de table",
-  12: "Tennis",
-  14: "Rameur",
-  15: "Yoga",
-  16: "Entraînement libre",
-  19: "Musculation",
-  24: "Elliptique",
-  25: "Marche en salle",
-  26: "Randonnée",
-  33: "Boxe",
-  38: "Tapis de course",
-  44: "Pilates",
-  92: "HIIT",
-  114: "Vélo en salle",
+const weekdays = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+function AlarmDays({ initial }: { initial: number }) {
+  const [mask, setMask] = useState(initial)
+  const count = weekdays.filter((_, i) => mask & (1 << i)).length
+  const summary =
+    count === 0 ? "Une seule fois" : count === 7 ? "Tous les jours" : count + " j par semaine"
+  return (
+    <fieldset className="min-w-0">
+      <legend>Répétition</legend>
+      <input type="hidden" name="repeat" value={mask} />
+      <div className="my-2 grid grid-cols-7 gap-1">
+        {weekdays.map((day, i) => {
+          const selected = !!(mask & (1 << i))
+          return (
+            <button
+              key={day}
+              type="button"
+              aria-label={day}
+              aria-pressed={selected}
+              className={"rounded-full py-3 text-xs " + (selected ? "bg-ink text-page" : "bg-tile")}
+              onClick={() => setMask((m) => m ^ (1 << i))}
+            >
+              {day.slice(0, 2)}
+            </button>
+          )
+        })}
+      </div>
+      <p className={note} aria-live="polite">
+        {summary}
+      </p>
+    </fieldset>
+  )
 }
+
 function Editor({
+  id,
   setting,
   data,
   apply,
 }: {
+  id: WatchModel["id"]
   setting: Setting
   data: Bytes
   apply: (enabled: boolean, value: string, index: number, fields?: FormData) => void
@@ -85,7 +112,8 @@ function Editor({
         ))}
       </div>
     )
-  const list = setting === "alarm" ? alarms(data) : []
+  const options = setting === "alarm" ? alarmOptions(data, id) : undefined
+  const list = options?.rows ?? []
   const interval = setting === "water" || setting === "standing" ? reminder(data) : undefined
   const rows = list.length
     ? list.map((a) => ({
@@ -98,7 +126,7 @@ function Editor({
       : [{ label: settings[setting], enabled: !!data.at(-1), value: "" }]
   if (interval)
     rows[0] = { label: settings[setting], enabled: interval.enabled, value: String(interval.minutes) }
-  if (!rows.length) return <p>Aucune alarme reçue.</p>
+  if (!rows.length) return <p>Aucune alarme reçue. Créez la première sur la montre.</p>
   return rows.map(({ label, enabled, value }, i) => (
     <form
       key={i}
@@ -106,6 +134,17 @@ function Editor({
       onSubmit={(e) => {
         e.preventDefault()
         const fields = new FormData(e.currentTarget)
+        const button = (e.nativeEvent as SubmitEvent).submitter
+        if (button instanceof HTMLButtonElement && button.name === "operation") {
+          fields.set("operation", button.value)
+          if (button.value === "duplicate" && rows.some((row) => row.value === fields.get("value"))) {
+            const time = e.currentTarget.elements.namedItem("value") as HTMLInputElement
+            time.setCustomValidity("Choisissez une autre heure pour la copie.")
+            time.reportValidity()
+            time.setCustomValidity("")
+            return
+          }
+        }
         apply(fields.has("enabled"), String(fields.get("value") ?? ""), i, fields)
       }}
     >
@@ -113,7 +152,7 @@ function Editor({
         <input name="enabled" type="checkbox" className="size-5 shrink-0" defaultChecked={enabled} />
         {label}
       </label>
-      {setting === "alarm" && (
+      {list[i]?.canRename && (
         <label className="block">
           Nom de l’alarme
           <input
@@ -146,12 +185,33 @@ function Editor({
           />
         </label>
       )}
+      {list[i]?.canRepeat && <AlarmDays initial={list[i].repeat} />}
       <button className={primary}>Enregistrer</button>
+      {(options?.canDuplicate || options?.canRemove) && (
+        <details className="space-y-2">
+          <summary className="cursor-pointer text-sm">Autres actions</summary>
+          {options.canDuplicate && (
+            <>
+              <p className={note}>
+                Choisissez une autre heure puis ajoutez une copie pour conserver l’original.
+              </p>
+              <button className={action} name="operation" value="duplicate">
+                Ajouter une copie
+              </button>
+            </>
+          )}
+          {options.canRemove && (
+            <button className={action} name="operation" value="remove" formNoValidate>
+              Supprimer l’alarme
+            </button>
+          )}
+        </details>
+      )}
     </form>
   ))
 }
 
-function Settings({ run }: { run: Run }) {
+function Settings({ run, id }: { run: Run; id: WatchModel["id"] }) {
   const [setting, setSetting] = useState<Setting>("wake")
   const [data, setData] = useState<Bytes>()
   const [edition, setEdition] = useState(0)
@@ -166,11 +226,13 @@ function Settings({ run }: { run: Run }) {
           setData(undefined)
         }}
       >
-        {Object.entries(settings).map(([k, label]) => (
-          <option key={k} value={k}>
-            {label}
-          </option>
-        ))}
+        {Object.entries(settings)
+          .filter(([k]) => id !== "D399" || k !== "dnd")
+          .map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
       </Select>
       <button
         className={primary}
@@ -187,17 +249,21 @@ function Settings({ run }: { run: Run }) {
       {data && (
         <Editor
           key={edition}
+          id={id}
           setting={setting}
           data={data}
           apply={(enabled, value, index, fields) => {
-            if (
-              !confirm(
-                setting === "alarm"
-                  ? "Réécrire la liste des alarmes avec cette modification ?"
-                  : "Modifier ce réglage sur la montre ?",
-              )
-            )
-              return
+            let question = "Modifier ce réglage sur la montre ?"
+            if (setting === "alarm") {
+              const operation = fields?.get("operation")
+              question =
+                operation === "remove"
+                  ? "Supprimer l’alarme nº " + (index + 1) + " et remplacer la liste sur la montre ?"
+                  : operation === "duplicate"
+                    ? "Ajouter une copie à " + value + " et remplacer la liste sur la montre ?"
+                    : "Réécrire la liste des alarmes avec cette modification ?"
+            }
+            if (!confirm(question)) return
             run(async (s) => {
               setData(undefined)
               setData(await s.change(setting, data, enabled, value, index, fields))
@@ -245,17 +311,18 @@ function Photo({ run }: { run: Run }) {
   const [progress, setProgress] = useState<number>()
   return (
     <details className={group}>
-      <summary className="cursor-pointer">Installer un cadran photo · Essai</summary>
+      <RowTitle icon={ImagePlus}>Installer un cadran photo · Essai</RowTitle>
       <p className={note}>
-        Une place libre est nécessaire. Le fond est transmis par Bluetooth sans chiffrement applicatif
-        des pixels. Choisissez une image non sensible. Gardez cette fenêtre visible.
+        Vérifiez sur la montre qu’une place est libre. Certains cadrans installés séparément peuvent
+        manquer dans la liste. Le fond est transmis par Bluetooth sans chiffrement applicatif des pixels.
+        Choisissez une image non sensible. Gardez cette fenêtre visible.
       </p>
       <DialEditor
         model={watchModels.find((m) => m.id === "D398")}
         install={(full, thumb, style) => {
           if (
             confirm(
-              "Ajouter et activer ce cadran sur la Watch Pro 2 ? Transfert expérimental. Une coupure peut laisser un cadran incomplet.",
+              "Vous confirmez avoir vérifié qu’une place est libre pour ajouter et activer ce cadran sur la Watch Pro 2 ? Transfert expérimental. Une coupure peut laisser un cadran incomplet.",
             )
           )
             run(async (s) => {
@@ -272,51 +339,29 @@ function Photo({ run }: { run: Run }) {
     </details>
   )
 }
-function Cards({ run }: { run: Run }) {
-  const [screens, setScreens] = useState<Awaited<ReturnType<Session["cards"]>>>()
-  return (
-    <section className={group}>
-      <button
-        className={action}
-        onClick={() =>
-          run(async (s) => {
-            setScreens(undefined)
-            const list = await s.cards()
-            setScreens(list)
-            return list.length + " écrans de widgets."
-          })
-        }
-      >
-        Lire les widgets
-      </button>
-      {screens?.map((row, i) => (
-        <div key={i} className="space-y-2">
-          <p className={note}>Écran {i + 1} · Lecture seule</p>
-          <div className="flex flex-wrap gap-2">
-            {row.map((card, j) => (
-              <span className="rounded-xl bg-tile px-3 py-2" key={j}>
-                {card.sport ? (sportNames[card.sport] ?? "Sport " + card.sport) : card.name}
-              </span>
-            ))}
-          </div>
-        </div>
-      ))}
-    </section>
-  )
-}
-
 function Options({ run }: { run: Run }) {
   return (
     <details className={group}>
-      <summary className="cursor-pointer">Unités, suivi et objectifs</summary>
+      <RowTitle icon={SlidersHorizontal}>Unités, suivi et objectifs</RowTitle>
       <p className={note}>
-        Envoi sans relecture. Le suivi enregistre des données de santé sur la montre et consomme de la
-        batterie. Les alertes médicales restent inchangées.
+        Vérifiez les réglages sur la montre après chaque envoi. Le suivi enregistre des données de santé
+        sur la montre et consomme de la batterie. Les alertes médicales restent inchangées.
       </p>
       {Object.entries(choices).map(([id, [label, ...values]]) => (
         <div key={id} className="flex flex-wrap items-center justify-between gap-2">
           <span>{label}</span>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
+            {(id === "pulse" || id === "oxygen" || id === "stress") && (
+              <button
+                className={action}
+                aria-label={"Lire · " + label}
+                onClick={() =>
+                  run(async (s) => label + ((await s.monitoring(id)) ? " · activé" : " · désactivé"))
+                }
+              >
+                Lire
+              </button>
+            )}
             {values.map((text, i) => (
               <button
                 key={text}
@@ -364,145 +409,6 @@ function Options({ run }: { run: Run }) {
         <button className={primary}>Remplacer les objectifs</button>
       </form>
     </details>
-  )
-}
-function Measurements({ run }: { run: Run }) {
-  const [routes, setRoutes] = useState(false)
-  const [result, setResult] = useState<Result>()
-  const [count, setCount] = useState(0)
-  return (
-    <section className={group}>
-      <h3>Activité et santé</h3>
-      <p className={note}>
-        Lit l’historique disponible. Cela peut modifier ce qui reste à synchroniser avec une autre
-        application. Gardez cette fenêtre visible pendant le transfert. Les résultats disparaissent à la
-        fermeture de la session.
-      </p>
-      <label className="flex items-start gap-2">
-        <input
-          className="size-5 shrink-0"
-          type="checkbox"
-          checked={routes}
-          onChange={(e) => {
-            setRoutes(e.target.checked)
-            setResult(undefined)
-            setCount(0)
-          }}
-        />{" "}
-        Inclure les tracés GPS de mes séances pour un export GPX local
-      </label>
-      <button
-        className={primary}
-        onClick={() => {
-          if (confirm("Lire mes données de santé dans cette fenêtre ?"))
-            run(async (s) => {
-              setCount(0)
-              setResult(undefined)
-              const data = await s.history(setCount, routes)
-              setResult(data)
-              return (
-                "Transfert terminé · " + data.count + " relevés · " + data.skipped + " éléments ignorés"
-              )
-            })
-        }}
-      >
-        Lire mon historique
-      </button>
-      {!result && count > 0 && <p>{count} relevés reçus…</p>}
-      {result && (
-        <div className="max-h-80 space-y-3 overflow-auto">
-          <p className={note}>
-            Relevés disponibles par jour local. Moyennes indicatives. Certains formats peuvent manquer.
-          </p>
-          {result.workouts.map((w) => (
-            <details key={w.start} className="space-y-2 rounded-2xl bg-tile p-4 tabular-nums">
-              <summary className="cursor-pointer">
-                {sportNames[w.sport] ?? "Sport " + w.sport} · {Math.floor(w.duration / 60)} min{" "}
-                {w.duration % 60} s
-              </summary>
-              <p>{new Date(w.start * 1000).toLocaleString("fr-FR")}</p>
-              <p>
-                {w.kcal} kcal{w.bpm > 0 && " · " + w.bpm + " bpm"}
-              </p>
-              {w.steps !== undefined && (
-                <p>
-                  {w.steps} pas · {w.metres} m
-                </p>
-              )}
-              {w.running && (
-                <>
-                  <p>
-                    Allure moyenne · {w.running.pace} s/km · Meilleure · {w.running.bestPace} s/km
-                  </p>
-                  <p>
-                    {w.running.cadence} pas/min · Foulée {w.running.stride} cm
-                  </p>
-                </>
-              )}
-              {w.points.length >= 2 && (
-                <button
-                  className={action}
-                  onClick={() => {
-                    if (
-                      !confirm(
-                        "Ce fichier contient les lieux et heures de la séance. Le télécharger sur cet appareil ?",
-                      )
-                    )
-                      return
-                    const a = document.createElement("a")
-                    a.href = URL.createObjectURL(
-                      new Blob([gpx(w.points)], { type: "application/gpx+xml" }),
-                    )
-                    a.download = "CMF-" + w.start + ".gpx"
-                    a.click()
-                    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-                  }}
-                >
-                  Exporter le GPX · {w.points.length} points
-                </button>
-              )}
-              {w.extra && (
-                <>
-                  <p>Charge d’entraînement · {w.extra.load}</p>
-                  <p>Score d’activité · {Math.round(w.extra.score)}</p>
-                  <p>
-                    Effet aérobie · {w.extra.aerobic} · Anaérobie · {w.extra.anaerobic}
-                  </p>
-                  <p>Récupération estimée · {w.extra.recovery} min</p>
-                  <p className={note}>Temps par zone cardiaque, de 1 à 5</p>
-                  <div className="grid grid-cols-5 gap-1">
-                    {w.extra.zones.map((v, i) => (
-                      <span key={i}>{v} min</span>
-                    ))}
-                  </div>
-                </>
-              )}
-            </details>
-          ))}
-          {result.rows.map((day) => (
-            <div className="space-y-1 rounded-2xl bg-tile p-4 tabular-nums" key={day.date}>
-              <strong>
-                {new Date(day.date + "T12:00").toLocaleDateString("fr-FR", { dateStyle: "long" })}
-              </strong>
-              {day.steps !== undefined && (
-                <p>
-                  {day.steps} pas · {day.metres} m · {day.kcal?.toFixed(1)} kcal
-                </p>
-              )}
-              {day.sleepSeconds !== undefined && (
-                <p>Sommeil · {Math.round(day.sleepSeconds / 60)} min</p>
-              )}
-              {Object.entries(day.metrics).map(([key, v]) => (
-                <p key={key}>
-                  {recordNames[key as keyof typeof recordNames]} · {Math.round(v.sum / v.count)}
-                  {key === "oxygen" ? " %" : key === "stress" ? "" : " bpm"}
-                </p>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
   )
 }
 function Clock({ check }: { check: (observed: string, start: Date) => void }) {
@@ -571,6 +477,7 @@ export default function CmfPanel({
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const current = useRef<Session | null>(null)
+  const [section, setSection] = useState<WatchSection>("Montre")
   const [music, setMusic] = useState(false)
   const [active, setActive] = useState(false)
   const [battery, setBattery] = useState<Battery>()
@@ -581,6 +488,7 @@ export default function CmfPanel({
     current.current?.close()
     current.current = null
     setMusic(false)
+    setSection("Montre")
     setActive(false)
     setBattery(undefined)
     setBusy(false)
@@ -620,20 +528,49 @@ export default function CmfPanel({
     }
   }
   return (
-    <div className="mt-4 space-y-4 text-sm">
-      <p className={note}>
-        Accès expérimental · {id}. La session se ferme après 15 minutes, en arrière-plan ou en repliant
-        ce panneau.
-      </p>
-      {status && (
-        <p role="status" className="sticky top-2 z-10 rounded-2xl bg-tile p-4 shadow-sm">
-          {status}
+    <div className="mt-4 space-y-4 text-sm accent-accent">
+      {active ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.12em] text-soft">
+              <span className="size-1.5 rounded-full bg-accent" />
+              {id} · {battery ? "Connectée" : "Ouverture"}
+            </div>
+            {battery && (
+              <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
+                {battery.charging ? (
+                  <BatteryCharging size={16} aria-hidden="true" />
+                ) : battery.level < 20 ? (
+                  <BatteryLow size={16} className="text-accent" aria-hidden="true" />
+                ) : battery.level > 75 ? (
+                  <BatteryFull size={16} aria-hidden="true" />
+                ) : (
+                  <BatteryMedium size={16} aria-hidden="true" />
+                )}
+                Batterie CMF · {battery.level} % {battery.charging && "· en charge"}
+              </p>
+            )}
+          </div>
+          <button
+            className="flex min-h-11 items-center gap-2 rounded-full bg-tile px-3 text-xs font-medium hover:brightness-110"
+            onClick={() => stop()}
+          >
+            <Power size={15} aria-hidden="true" />
+            {busy ? "Interrompre et fermer" : "Fermer la session"}
+          </button>
+        </div>
+      ) : (
+        <p className={note}>
+          La session se ferme après 15 minutes, en arrière-plan ou en repliant ce panneau.
         </p>
       )}
-      {active && (
-        <button className={action} onClick={() => stop()}>
-          {busy ? "Interrompre et fermer" : "Fermer la session"}
-        </button>
+      {status && (
+        <p
+          role="status"
+          className="sticky top-2 z-10 rounded-2xl bg-tile px-4 py-3 text-xs leading-relaxed shadow-sm"
+        >
+          {status}
+        </p>
       )}
       {music && current.current ? (
         <CmfPlayer session={current.current} exit={() => setMusic(false)} />
@@ -669,9 +606,7 @@ export default function CmfPanel({
                     run(async (session) => {
                       const data = await session.open(key)
                       if (current.current === session) setBattery(data)
-                      return data
-                        ? "Session CMF ouverte."
-                        : "Échange initial terminé. Aucune donnée reçue."
+                      return data ? "" : "Échange initial terminé. Aucune donnée reçue."
                     })
                   } catch {
                     setStatus("La clé doit contenir 32 caractères hexadécimaux.")
@@ -685,39 +620,79 @@ export default function CmfPanel({
             </div>
           ) : battery ? (
             <>
-              <p>
-                Batterie CMF · {battery.level} % {battery.charging && "· en charge"}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button className={action} onClick={() => setMusic(true)}>
-                  Lecteur musical
-                </button>
-                <button
-                  className={action}
-                  onClick={() => {
-                    if (confirm("Faire sonner ou vibrer la montre ?")) run((s) => s.find())
-                  }}
-                >
-                  Faire sonner
-                </button>
-                {id !== "D399" && (
-                  <button className={action} onClick={() => run((s) => s.notify())}>
-                    Notification de test
-                  </button>
-                )}
-              </div>
-              <Settings run={run} />
-              {id === "D398" && <Faces run={run} />}
-              {id === "D398" && (
+              <WatchNav
+                section={section}
+                screen={id !== "D395"}
+                select={(next) => {
+                  setSection(next)
+                  setStatus("")
+                }}
+              />
+              {section === "Montre" && (
                 <>
-                  <Photo run={run} />
-                  <Cards run={run} />
+                  <div className={"grid gap-2 " + (id === "D399" ? "grid-cols-2" : "grid-cols-3")}>
+                    <button className={shortcut} onClick={() => setMusic(true)}>
+                      <Music2 size={20} aria-hidden="true" />
+                      Lecteur musical
+                    </button>
+                    <button
+                      className={shortcut}
+                      onClick={() => {
+                        if (confirm("Faire sonner ou vibrer la montre ?")) run((s) => s.find())
+                      }}
+                    >
+                      <BellRing size={20} aria-hidden="true" />
+                      Faire sonner
+                    </button>
+                    {id !== "D399" && (
+                      <button className={shortcut} onClick={() => run((s) => s.notify())}>
+                        <BellDot size={20} aria-hidden="true" />
+                        Notification de test
+                      </button>
+                    )}
+                  </div>
+                  <Settings run={run} id={id} />
+                  {id === "D399" && (
+                    <>
+                      <Planner section="quick" run={run} />
+                      <Planner section="quiet" run={run} />
+                    </>
+                  )}
+                  <Options run={run} />
                 </>
               )}
-              <Options run={run} />
-              <CmfWeather run={run} id={id} />
-              <Personal run={run} id={id} />
-              <Measurements run={run} />
+              {section === "Écran" && id !== "D395" && (
+                <>
+                  <Faces run={run} />
+                  {id === "D398" && <Photo run={run} />}
+                  <Planner section="screens" run={run} readOnly={id === "D399"} />
+                </>
+              )}
+              {section === "Outils" && (
+                <div className="space-y-2">
+                  {id !== "D395" && (
+                    <>
+                      <Planner section="clocks" run={run} />
+                      <Planner section="tasks" run={run} />
+                    </>
+                  )}
+                  <CmfWeather run={run} id={id} />
+                  <Personal run={run} id={id} />
+                </div>
+              )}
+              {section === "Santé" && id !== "D395" && (
+                <>
+                  <Planner section="sleep" run={run} />
+                  <Planner section="cycle" run={run} />
+                </>
+              )}
+              {/* A history sync can consume records. Keep results until the session closes. */}
+              <div hidden={section !== "Santé"}>
+                <Measurements run={run} id={id} />
+              </div>
+              <p className="text-center font-mono text-[10px] uppercase tracking-widest text-soft">
+                Session locale · 15 min max.
+              </p>
             </>
           ) : (
             !busy && (

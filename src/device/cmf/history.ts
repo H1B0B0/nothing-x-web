@@ -1,5 +1,6 @@
 import { workouts, Tracks } from "./workouts.ts"
 import { records, type RecordKind } from "../watchData.ts"
+import { activity, coachCount } from "./measurements.ts"
 import type { Packet } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
 
@@ -17,32 +18,49 @@ type Day = {
   steps?: number
   metres?: number
   kcal?: number
+  standing?: number
+  total?: number
+  activityTime?: number
   sleepSeconds?: number
-  metrics: Partial<Record<Metric, { sum: number; count: number }>>
+  sleep?: { start: number; end: number; totals: number[] }[]
+  metrics: Partial<Record<Metric, { sum: number; count: number; min: number; max: number }>>
 }
 export class History {
   private tracks?: Tracks
+  private pulse = new Map<number, number>()
+  private model?: WatchModel["id"]
+  coachEntries?: number
   constructor(includeRoutes = false) {
     if (includeRoutes) this.tracks = new Tracks()
   }
   private sessions = new Map<number, ReturnType<typeof workouts>[number]>()
   get workouts() {
-    return (this.tracks ?? new Tracks()).match([...this.sessions.values()])
+    return (this.tracks ?? new Tracks()).match([...this.sessions.values()], this.pulse)
   }
   private days = new Map<string, Day>()
   private seen = new Set<string>()
   skipped = 0
   get count() {
-    return this.seen.size + this.sessions.size
+    return this.seen.size + this.sessions.size + this.pulse.size
   }
   get rows() {
     return [...this.days.values()].sort((a, b) => b.date.localeCompare(a.date))
   }
   add({ family, command, body }: Packet, id: WatchModel["id"]) {
+    if (this.model && id !== this.model) throw Error("La montre a changé.")
+    this.model = id
     if (family === 0xffff && command === 0xa05a) {
       if (this.tracks) {
         if (!body.length || body.length % 12) this.skipped++
         else this.tracks.add(body)
+      }
+      return
+    }
+    if (id === "D399" && family === 0xffff && command === 0xa0c1) {
+      try {
+        this.coachEntries = coachCount(body)
+      } catch {
+        this.skipped++
       }
       return
     }
@@ -61,42 +79,70 @@ export class History {
       }
       return
     }
-    const kind = kinds.get(family)
+    const workoutHr = family === 0xe0
+    const kind = workoutHr ? "hr" : kinds.get(family)
     if (command !== 1 || !kind) return
-    if ((kind === "stress" && id === "D399") || (kind === "activity" && id === "D395")) {
-      this.skipped++
-      return
-    }
     const size = kind === "sleep" ? body.length : kind === "activity" ? 32 : kind === "rest" ? 5 : 8
-    if (!size || body.length % size) {
+    if (!size || body.length % size || (id === "D399" && kind === "activity" && body.length > 192)) {
       this.skipped++
       return
     }
     for (let i = 0; i < body.length; i += size) {
       let rec
       try {
-        rec = records(kind, new DataView(body.buffer, body.byteOffset + i, size))
+        const view = new DataView(body.buffer, body.byteOffset + i, size)
+        if (kind === "activity") rec = { kind: "activity" as const, ...activity(id, view) }
+        else {
+          const sample = records(kind, view)
+          if (sample.kind === "activity") throw Error()
+          rec = sample
+        }
       } catch {
         this.skipped++
         continue
       }
+      if (workoutHr && rec.kind === "hr") {
+        if (this.pulse.size >= 50000 && !this.pulse.has(rec.start)) throw Error("Historique trop long.")
+        this.pulse.set(rec.start, rec.average)
+        continue
+      }
       const key = kind + rec.start
       if (this.seen.has(key)) continue
-      const time = new Date(1000 * rec.end)
+      const time = new Date(1000 * (rec.kind === "activity" ? rec.start : rec.end))
       const date = new Date(+time - time.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
       if (this.seen.size >= 50000 || (!this.days.has(date) && this.days.size >= 365))
         throw Error("Historique trop long.")
       const day: Day = this.days.get(date) ?? { date, metrics: {} }
       if (rec.kind === "activity") {
-        day.steps = (day.steps ?? 0) + rec.steps
-        day.metres = (day.metres ?? 0) + rec.metres
-        day.kcal = (day.kcal ?? 0) + rec.kcal
+        // The same daily counter can be pushed with a later timestamp.
+        if (!day.activityTime || rec.start > day.activityTime) {
+          day.steps = rec.steps
+          day.metres = rec.metres
+          day.kcal = rec.kcal
+          day.standing = rec.standing
+          day.total = rec.total
+          day.activityTime = rec.start
+        }
       } else if (rec.kind === "sleep") {
+        const sessions = (day.sleep ??= [])
+        const { start, end } = rec
+        if (sessions.length >= 96 || sessions.some((s) => start < s.end && end > s.start)) {
+          this.skipped++
+          continue
+        }
+        sessions.push({ start: rec.start, end: rec.end, totals: rec.totals })
         day.sleepSeconds = (day.sleepSeconds ?? 0) + rec.totals[0] + rec.totals[1] + rec.totals[2]
       } else {
-        const metric = (day.metrics[rec.kind] ??= { sum: 0, count: 0 })
+        const metric = (day.metrics[rec.kind] ??= {
+          sum: 0,
+          count: 0,
+          min: rec.average,
+          max: rec.average,
+        })
         metric.sum += rec.average
         metric.count++
+        metric.min = Math.min(metric.min, rec.average)
+        metric.max = Math.max(metric.max, rec.average)
       }
       this.seen.add(key)
       this.days.set(date, day)

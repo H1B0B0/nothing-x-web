@@ -24,12 +24,12 @@ export function NoiseModes({ device: { state, change, pending, profile } }: { de
             key={n}
             disabled={!state.anc || !!state.studio}
             aria-busy={pending.anc !== undefined && (n === 1 ? active : n === state.anc)}
-            className="group flex flex-col items-center gap-2 bg-transparent text-xs sm:text-sm"
+            className="group flex flex-col items-center gap-3 rounded-2xl bg-transparent text-xs text-soft aria-pressed:font-medium aria-pressed:text-ink sm:text-sm"
             aria-pressed={n === 1 ? active : n === state.anc}
             onClick={() => change({ anc: n === 1 ? resume : n })}
           >
-            <span className="grid size-16 place-items-center rounded-full bg-tile group-aria-busy:ring-2 group-aria-busy:ring-offset-2 group-aria-busy:ring-offset-panel group-aria-busy:ring-accent/50 group-hover:brightness-125 group-aria-pressed:bg-accent group-aria-pressed:text-white sm:size-[72px]">
-              <Icon size={28} strokeWidth={1.6} />
+            <span className="grid size-[60px] place-items-center rounded-full bg-tile text-ink ring-offset-panel group-aria-pressed:bg-accent group-aria-pressed:text-white group-aria-pressed:ring-1 group-aria-pressed:ring-accent/70 group-aria-pressed:ring-offset-4 group-aria-busy:ring-2 motion-safe:transition-transform group-enabled:group-hover:scale-105 sm:size-[72px]">
+              <Icon size={28} strokeWidth={1.75} />
             </span>
             {label}
           </button>
@@ -44,7 +44,7 @@ export function Sound({ device: d }: { device: Device }) {
   return (
     <div className="grid min-w-0 gap-4 lg:gap-5">
       {p.anc ? (
-        <section className="card flex flex-col justify-between gap-6 max-sm:px-4">
+        <section className="card flex flex-col justify-between gap-6 max-sm:px-4 max-sm:py-5">
           <h2 className="title flex items-center gap-3">
             <Waves size={22} />
             Contrôle du bruit
@@ -78,7 +78,37 @@ export function Sound({ device: d }: { device: Device }) {
       ) : (
         <section className="card space-y-5">
           <h2 className="title">Écoute</h2>
-          {p.speaker ? (
+          {state.speakerGroup ? (
+            <div className="space-y-2" role="status">
+              <p>
+                {
+                  { single: "Enceinte seule", stereo: "Mode stéréo", party: "Mode fête (Party Mode)" }[
+                    state.speakerGroup.mode
+                  ]
+                }
+              </p>
+              {state.speakerGroup.channel && (
+                <p className="text-sm text-soft">
+                  Canal {state.speakerGroup.channel === "left" ? "gauche" : "droit"}
+                </p>
+              )}
+              {state.speakerGroup.peerBattery !== undefined && (
+                <p className="text-sm text-soft">
+                  Seconde enceinte · {state.speakerGroup.peerBattery} %
+                </p>
+              )}
+              <p className="text-sm text-soft">
+                {
+                  {
+                    single: "Gérez les groupes dans Nothing X.",
+                    stereo: "La double connexion est désactivée en stéréo.",
+                    party:
+                      "En mode fête, la double connexion, les commandes, l’égaliseur et les basses sont indisponibles.",
+                  }[state.speakerGroup.mode]
+                }
+              </p>
+            </div>
+          ) : p.speaker ? (
             <p className="text-sm text-soft">Consultez les modes de l’enceinte dans Réglages.</p>
           ) : (
             <p className="text-sm text-soft">Le contrôle du bruit est indisponible sur ce profil.</p>
@@ -92,7 +122,7 @@ export function Sound({ device: d }: { device: Device }) {
           )}
         </section>
       )}
-      <section className="card flex flex-col justify-between max-sm:px-4">
+      <section className="card flex flex-col justify-between max-sm:px-4 max-sm:py-5">
         <div className="row">
           <h2 className="title flex items-center gap-3">
             <SlidersHorizontal size={21} />
@@ -125,8 +155,10 @@ export function Sound({ device: d }: { device: Device }) {
                 !!state.studio ||
                 !!state.precision ||
                 !!state.night ||
-                (p.speaker && (state.spatial !== 0 || state.night !== 0)) ||
+                (p.speaker &&
+                  (state.spatial !== 0 || state.night !== 0 || state.speakerGroup?.mode === "party")) ||
                 !!state.endurance ||
+                !!state.moreVolume ||
                 state.leakage === 2
               }
               aria-busy={d.pending.eq === n}

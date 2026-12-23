@@ -67,6 +67,8 @@ export const actions: Record<number, string> = {
   36: "Renforcement des aigus",
   37: "Enregistrement",
   29: "Micro on/off",
+  31: "Actualités Nothing",
+  32: "Nothing Radio",
   33: "Essential Space",
   17: "Faible latence",
   23: "Volume",
@@ -78,7 +80,7 @@ export const gestures: Record<number, string> = {
   2: "Double pression",
   3: "Triple pression",
   7: "Appui long",
-  9: "Double appui long",
+  9: "Double pression puis maintien",
 }
 type Slots = Record<number, number[]>
 function slots(model: Model, version?: string): Slots {
@@ -201,12 +203,15 @@ export const revisions: Partial<Record<Model, string>> = {
 // No version is assumed for an unknown reply. The normal read guards still apply.
 export function versionAllows(model: Model, version: string | undefined, key: string) {
   const match = version?.match(/^\d+\.\d+\.(\d+)\.(\d+)$/)
+  if (key === "adapterVolume")
+    return model === "B174" && !!match && Number(match[1]) === 1 && Number(match[2]) === 27
   if (!match) return true
   const atLeast = (patch: number) =>
     Number(match[1]) > 1 || (Number(match[1]) === 1 && Number(match[2]) >= patch)
   if (key === "advanced" && model === "B155") return atLeast(95)
   if (key === "advanced" && model === "B157") return atLeast(80)
   if (key === "soundProfile" && model === "B170") return atLeast(75)
+  if (key === "moreVolume" && model === "B189") return atLeast(84)
   if (key === "dual" && model === "E494") return atLeast(49)
   if (key === "dual" && model === "E495") return atLeast(41)
   return true

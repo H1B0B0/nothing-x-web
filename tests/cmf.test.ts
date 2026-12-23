@@ -82,17 +82,18 @@ test("existing CMF records preserve hidden bytes, indexes, quiet hours and other
   assert.deepEqual(installed(Uint8Array.of(1, 0, 1, 7, 17, 1, 0, 0, 255, 255, 255, 255)).ids, [273])
   assert.throws(() => installed(Uint8Array.of(1, 1, 1, 7, 17, 1, 0, 0, 255, 255, 255, 255)))
 })
-test("watch history de-duplicates timestamps and excludes incompatible versions", () => {
+test("watch history de-duplicates timestamps and excludes devices from other sessions", () => {
   const data = new History()
   const activity = { family: 86, command: 1, body: new Uint8Array(32) }
   new Uint32Array(activity.body.buffer).set([1750000000, 40, 22, 2800])
-  for (const model of ["D398", "D398", "D395"] as const) data.add(activity, model)
+  for (let i = 0; i < 2; i++) data.add(activity, "D398")
+  assert.throws(() => data.add(activity, "D395"))
   const sample = { family: 0x9d, command: 1, body: activity.body.slice(0, 8) }
-  data.add(sample, "D399")
-  data.add(sample, "D395")
+  assert.throws(() => data.add(sample, "D399"))
+  data.add(sample, "D398")
   data.add({ ...sample, body: sample.body.slice(1) }, "D398")
   assert.equal(data.count, 2)
-  assert.equal(data.skipped, 3)
+  assert.equal(data.skipped, 1)
   assert.equal(data.rows[0].steps, 40)
   assert.equal(data.rows[0].kcal, 2.8)
   assert.equal(data.rows[0].metrics.stress?.sum, 40)

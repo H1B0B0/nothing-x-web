@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build && node scripts/offline.mjs && node scripts/guides/build.mjs",
     "preview": "vite preview",
     "test": "node --test tests/*.test.ts",
+    "test:compat": "node scripts/research/coverage.mjs tests/fixtures/nothing-x-3.10.7.json --check && node scripts/research/replay.mjs tests/fixtures/nothing-x-3.10.7.json",
     "test:e2e": "playwright test"
   },
   "engines": {

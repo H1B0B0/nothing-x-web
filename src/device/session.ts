@@ -1,9 +1,10 @@
+import { sameControls } from "./gesturePlan.ts"
 import { observation } from "./diagnostics.ts"
 import { available, ring, ringState } from "./finder.ts"
 import { Multipoint } from "./multipoint.ts"
 import { Decoder, encode, type Request } from "./protocol.ts"
 import { profile, versionAllows, stickNoiseReduction, type Model } from "./models.ts"
-import { decode, queries, update, type State, type Change } from "./settings.ts"
+import { decode, dualRestriction, queries, update, type State, type Change } from "./settings.ts"
 
 export type Preview = Pick<State, "anc" | "eq" | "bass">
 
@@ -14,6 +15,14 @@ export type Timings = {
   sound?: { control: keyof Preview; sent: number; confirmed?: number }
 }
 type Job = { read: number; change: Change; requested: number }
+
+const versionedReads: Partial<Record<number, string>> = {
+  0xc027: "dual",
+  0xc04c: "advanced",
+  0xc05a: "soundProfile",
+  0xc061: "adapterVolume",
+  0xc078: "moreVolume",
+}
 
 export class Session {
   readonly multipoint = new Multipoint(() => this.pump())
@@ -93,7 +102,7 @@ export class Session {
   }
 
   refresh() {
-    for (const command of queries(this.model)) this.reads.add(command)
+    for (const command of queries(this.model, this.state.firmware)) this.reads.add(command)
     if (this.model === "B157" && stickNoiseReduction(this.state.firmware)) this.reads.add(0xc01e)
     this.pump()
   }
@@ -234,20 +243,24 @@ export class Session {
       const next = this.reads.values().next()
       if (next.done) return
       this.reads.delete(next.value)
-      const key =
-        next.value === 0xc027
-          ? "dual"
-          : next.value === 0xc04c
-            ? "advanced"
-            : next.value === 0xc05a
-              ? "soundProfile"
-              : undefined
+      const key = versionedReads[next.value]
       if (key && !versionAllows(this.model, this.state.firmware, key)) continue
       await this.exchange(this.readRequest(next.value))
     }
   }
 
   private async apply({ change, read, requested }: Job) {
+    if (change.gestureBatch) {
+      // A bulk update may have waited behind individual changes. Require a
+      // fresh, valid report and recompute the reviewed diff in update().
+      const before = this.revisions.get("gestures")
+      await this.exchange([0xc018], 350)
+      if (this.closed) return
+      if (this.revisions.get("gestures") === before) {
+        this.onWarning("Lecture des gestes impossible. Aucun changement envoyé.")
+        return
+      }
+    }
     // A previous command may have enabled a mutually exclusive mode.
     let setting: ReturnType<typeof update>
     try {
@@ -263,7 +276,8 @@ export class Session {
     const { write, patch } = setting
     const { gesture } = change
     const key = Object.keys(patch)[0] as keyof State
-    const replaced = () => this.closed || (!gesture && this.changes.some((job) => job.read === read))
+    const replaced = () =>
+      this.closed || (!gesture && !change.gestureBatch && this.changes.some((job) => job.read === read))
     const sent = Math.round(performance.now() - requested)
     await this.exchange(write)
     if (replaced()) return
@@ -276,16 +290,18 @@ export class Session {
       if (replaced()) return
       if (
         this.revisions.get(key) !== before &&
-        (gesture
-          ? this.state.gestures?.some(
-              (g) =>
-                g.side === gesture.side &&
-                g.common === gesture.common &&
-                g.type === gesture.type &&
-                g.action === gesture.action,
-            )
-          : (patch.bass?.enabled === false && this.state.bass?.enabled === false) ||
-            JSON.stringify(this.state[key]) === JSON.stringify(patch[key]))
+        (change.gestureBatch
+          ? sameControls(patch.gestures!, this.state.gestures)
+          : gesture
+            ? this.state.gestures?.some(
+                (g) =>
+                  g.side === gesture.side &&
+                  g.common === gesture.common &&
+                  g.type === gesture.type &&
+                  g.action === gesture.action,
+              )
+            : (patch.bass?.enabled === false && this.state.bass?.enabled === false) ||
+              JSON.stringify(this.state[key]) === JSON.stringify(patch[key]))
       ) {
         confirmed = true
         break
@@ -305,7 +321,12 @@ export class Session {
       }
     }
     this.publish()
-    if (!confirmed) this.onWarning("Réglage non confirmé. Retour à la dernière valeur reçue.")
+    if (!confirmed)
+      this.onWarning(
+        change.gestureBatch
+          ? "Gestes non confirmés. Vérifiez les valeurs sur l’appareil."
+          : "Réglage non confirmé. Retour à la dernière valeur reçue.",
+      )
   }
 
   private readRequest(command: number): Request {
@@ -378,6 +399,10 @@ export class Session {
           )
             this.multipoint.receive(frame.data)
           if (command === 0xe00e && frame.data.length === 8) this.multipoint.onEvent()
+          if (command === 0xe025 && this.model === "B192") {
+            this.reads.add(0xc06b)
+            this.pump()
+          }
           if (command === 0xe006 && profile(this.model).dual) {
             this.multipoint.onEvent()
             this.reads.add(0xc027)
@@ -386,12 +411,18 @@ export class Session {
           const patch = decode(frame, this.state, this.model)
           if (this.observe && command >= 0xc000 && command < 0xd000 && this.latest.has(command))
             this.observe(command, observation(command, patch))
-          if ("dual" in patch && !patch.dual) this.multipoint.close()
+          if (("dual" in patch && !patch.dual) || dualRestriction(patch)) this.multipoint.close()
           if (Object.keys(patch).length) {
             for (const key of Object.keys(patch) as (keyof State)[]) {
               if (patch[key] !== undefined) this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1)
             }
             if (this.model === "B157" && stickNoiseReduction(patch.firmware)) this.reads.add(0xc01e)
+            if (
+              patch.firmware &&
+              patch.firmware !== this.state.firmware &&
+              versionAllows(this.model, patch.firmware, "adapterVolume")
+            )
+              this.reads.add(0xc061)
             if (patch.fit) clearTimeout(this.fitTimer)
             if (patch.eq !== undefined) {
               if (patch.eq === profile(this.model).customMode) this.reads.add(0xc044)

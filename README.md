@@ -36,6 +36,12 @@ After the audio device reports that dual connection is on, open **Réglages → 
 
 In **Commandes**, open **Guide des gestes** for the selected control. The CMF Buds Pro 2 (B172/B187) and Clip Pro (B189) have separate **Boîtier** and **Boîtier en appel** settings when those buttons are reported. Noise control gestures can cycle through two or three modes on supported models.
 
+**Gestes par défaut** previews the assignments you can restore for a matching firmware. On supported earbuds you can also copy compatible actions between sides. The app checks the assignments before and after a group change. Fixed actions and phone services can still require Nothing OS.
+
+### Audio status and volume
+
+CMF Speaker S and M report single, stereo or party mode. Headphone Pro can show whether an Auracast source is connected. These controls show status only. Ear (2) and Ear can adjust the intensity of an existing Mimi profile. Compatible Ear (open) and CMF Clip Pro firmware may expose adaptive or enhanced volume respectively. Lower the playback level before enabling enhanced volume. See [model and version limits](docs/research/audio-v7.md).
+
 ### Find a connected device
 
 Open **Réglages → Retrouver mon appareil**. The chime can be very loud. Move the headphones or earbuds away from everyone’s ears before confirming. Ear (1) rings both sides together. Other supported earbuds offer separate buttons. The app requests a stop after eight seconds, when the panel closes or when the page becomes hidden. A lost connection can prevent the stop from reaching the device. Keep it away from your ears until the sound has stopped.
@@ -72,11 +78,20 @@ A recognised CMF Watch Pro, Watch Pro 2 or Watch 3 Pro exposing the command serv
 
 **Privacy.** Opening the experimental session does not search for a city or copy phone contacts. A weather search sends the city name to [Open-Meteo](https://open-meteo.com/). Selecting a result sends its rounded coordinates and time zone to that service. It can see your IP address. Review the forecast before sending it to the watch. Weather data by [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Self-hosters should check the [API terms](https://open-meteo.com/en/terms) before commercial use.
 
-After a valid battery reply, use **Lire sur la montre** to inspect a setting. The app checks for concurrent edits and verifies changes to existing alarms and labels, reminder intervals and quiet hours, call reminders, simple Do Not Disturb, wrist wake and sports order. Compatible watches also support editing favourites and existing quick replies with readback. The latter requires a Watch Pro 2 or Watch 3 Pro. A Watch Pro 2 can display the layout of its home screens. A local message can be sent to a Watch Pro or Watch Pro 2. Sending your age, height, weight and sex replaces the watch profile after confirmation. For units, hour format, health monitoring and daily goals, check the result on the watch. An acknowledgement only confirms the response. The local player accepts your own audio files and shares a generic track number with the watch. It controls only playback inside this page.
+After a valid battery reply, use **Montre** for settings and quick actions, **Écran** for compatible watch faces and widgets, **Outils** for personal lists and weather, and **Santé** for measurements. Switching sections discards unsaved edits. Measurements from a sync stay in memory until the session closes or the music player opens. **Lire sur la montre** reads one setting. The app checks for concurrent edits and verifies changes to compatible alarm lists, favourites, reminders, wrist wake, call reminders and sports order.
+
+| Watch | Additional controls in an owner session |
+| --- | --- |
+| Watch Pro and Watch Pro 2 | Change alarm weekdays, duplicate or remove compatible alarms, send a local message and use simple Do Not Disturb. |
+| Watch Pro 2 and Watch 3 Pro | Edit existing quick replies, manage task reminders and world clocks, set sleep duration, review existing cycle preferences and list compatible faces. |
+| Watch Pro 2 | Reorder home screens, replace same-size widgets and toggle loop scrolling. |
+| Watch 3 Pro | Manage scheduled Do Not Disturb and the quick gesture switch. Read pulse interval, advanced sleep status and compatible widget layouts. |
+
+Availability depends on the records returned by your watch. On supported phones, you can import a single contact you select. Review its name and number before sending it. Entering weight in pounds converts it to kilograms. Sending your age, height, weight and sex replaces the watch profile after confirmation. The local player handles only audio files you open here. Check units, health monitoring and goals on the watch after sending them.
 
 **Clock warning.** Some versions require a time update before sending data. The PWA never sets the time automatically. [Gadgetbridge reports](https://gadgetbridge.org/gadgets/wearables/nothing/) that moving a Watch Pro 2 backwards can cause a factory reset. Close the session if the date or zone differs, if you cannot establish that the watch is behind, or if you cannot accept data loss. The manual check depends on your observation. It cannot verify the watch clock independently.
 
-**Lire mon historique** asks for a separate confirmation. A transfer may affect what another app can sync later. Keep the page visible. The app groups compatible records by local day and discards results on session close. Missing or unexpected records can make totals incomplete. Supported workout summaries include duration, heart rate and energy. Some records also carry training load or running metrics. GPS records are discarded by default. Check the route option before reading history to enable local GPX export. Downloaded files can reveal locations and times and remain on disk. The summaries are for personal reference only.
+**Santé → Lire mon historique** asks for a separate confirmation. A transfer may affect what another app can sync later. Keep the page visible. The app groups compatible records by local day and discards results on session close. Missing or unexpected records can make totals incomplete. Supported workout summaries include duration, heart rate and energy. Some records also carry training load or running metrics. GPS records are discarded by default. Check the route option before reading history to enable local GPX export. Downloaded files can reveal locations and times and remain on disk. The summaries are for personal reference only.
 
 These paths have been tested against simulated watches. See the [protocol notes and model limits](docs/research/README.md#experimental-owner-session) before using them on hardware.
 
@@ -84,7 +99,7 @@ These paths have been tested against simulated watches. See the [protocol notes 
 
 Choose **Ajouter un appareil → Montres CMF → Créer un cadran photo** with or without a connected watch. Select the watch, crop a local photo and export a PNG at its display resolution. The clock overlay is a preview. Watch Pro 2 additionally offers an experimental BIN background with a thumbnail. The standalone editor runs offline and keeps the photo local.
 
-Inside a Watch Pro 2 owner session, **Installer un cadran photo · Essai** can attempt a direct Bluetooth transfer with a free slot and at least 30% battery. Choose a non-sensitive image. The pixels have no application-layer encryption. Keep the PWA visible until the watch confirms the new face. This flow has only been simulated. Interruptions can leave an incomplete face. No arbitrary binary upload or deletion is offered.
+Inside a Watch Pro 2 owner session, **Écran → Installer un cadran photo · Essai** can attempt a direct Bluetooth transfer with a free slot and at least 30% battery. Check free space directly on the watch because the list can omit sideloaded faces. Choose a non-sensitive image. The pixels have no application-layer encryption. Keep the PWA visible until the watch confirms the new face. This flow has only been simulated. Interruptions can leave an incomplete face. No arbitrary binary upload or deletion is offered.
 
 ### Watch diagnostics
 

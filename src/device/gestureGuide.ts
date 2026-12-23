@@ -1,4 +1,4 @@
-import type { Model } from "./models.ts"
+import { actions, gestures, type Model } from "./models.ts"
 
 // Fixed gestures and in-call contexts from Android ear_white_list. A call action
 // may share a button with the media action. Never write it into a media slot.
@@ -20,7 +20,8 @@ export function gestureGuide(model: Model, side: number) {
   }
   if (model === "B181")
     return [
-      ["Double toucher", "Lecture, pause ou réponse à un appel"],
+      ["Double toucher", "Lecture, pause, répondre ou raccrocher"],
+      ["Toucher prolongé en appel", "Refuser un appel"],
       ["Glissement", "Volume"],
     ]
   if (["B172", "B179", "B184"].includes(model))
@@ -37,6 +38,7 @@ export function gestureGuide(model: Model, side: number) {
     return [
       ["Pression simple", "Lecture, pause ou réponse à un appel"],
       ["Double pression sur la molette", "Changer de source Bluetooth"],
+      ["Double pression sur le bouton", "Refuser un appel"],
       ["Rotation", "Volume"],
       ["Maintien du bouton", "Associer un appareil"],
     ]
@@ -63,4 +65,26 @@ export function gestureGuide(model: Model, side: number) {
       ["Double pression", "Refuser un appel"],
     ]
   return []
+}
+
+const touch: Record<number, string> = {
+  2: "Double toucher",
+  3: "Triple toucher",
+  7: "Toucher prolongé",
+  9: "Double toucher puis maintien",
+}
+export function gestureName(model: Model, side: number, button: number, type: number) {
+  if (button === 5) return "Réglage"
+  if (
+    (side === 2 || side === 3) &&
+    ["B181", "B163", "B168", "B172", "B179", "B184", "B185", "B193", "B195", "B197"].includes(model) &&
+    touch[type]
+  )
+    return touch[type]
+  return gestures[type] ?? "Geste " + type
+}
+
+export function actionName(action: number, allowed: number[]) {
+  if (action === 10 && allowed.includes(20)) return "Bruit · les 3 modes"
+  return actions[action] ?? "Action " + action
 }

@@ -1,8 +1,9 @@
 import type { Bytes } from "./frames.ts"
+import type { WatchModel } from "../watchModels.ts"
 const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 
-// D398. Preserve the raw repeat mask and flags until weekdays and one-off
-// behaviour have been confirmed. A malformed record must never look enabled.
+// The 40-byte alarm format stores the weekday mask separately from flags.
+// Reject extended records and preserve flags verbatim.
 export function alarmRecord(bytes: Uint8Array) {
   if (bytes.length !== 40 || bytes[5] > 1) return
   const seconds = viewOf(bytes).getUint32(0)
@@ -36,29 +37,77 @@ export function alarms(bytes: Bytes) {
     return rec
   })
 }
+// CMF Watch Pro / Pro 2. WatchCommands.Days and Gadgetbridge Alarm agree:
+// bit 0 is Monday, bit 6 Sunday, and an empty mask means once.
+export function alarmOptions(bytes: Bytes, model?: WatchModel["id"]) {
+  const rows = alarms(bytes).map((a, i) => {
+    const slot = bytes.subarray(i * 40 + 8, i * 40 + 40)
+    const end = slot.indexOf(0)
+    return {
+      ...a,
+      canRename: end < 0 || !slot.subarray(end).some(Boolean),
+      canRepeat: (model === "D395" || model === "D398") && a.repeat < 128,
+    }
+  })
+  // Both writers send the complete list with consecutive zero-based indexes.
+  // Never clone or move a row with an unrecognised layout or hidden data.
+  const compact = rows.every(
+    (a, i) => a.index === i && a.canRepeat && a.canRename && (a.flags === 0 || a.flags === 0xff),
+  )
+  return {
+    rows,
+    canDuplicate: compact && rows.length > 0 && rows.length < 5,
+    canRemove: compact && rows.length > 1,
+  }
+}
 export function changeAlarm(
   bytes: Bytes,
   index: number,
   hhmm: string,
   enabled: boolean,
   label?: string,
+  edit?: { model: WatchModel["id"]; operation?: string; repeat?: string },
 ) {
-  if (!alarms(bytes)[index] || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) throw Error(invalid)
+  const { rows, canDuplicate, canRemove } = alarmOptions(bytes, edit?.model)
+  const current = rows[index]
+  if (!current) throw Error(invalid)
+  if (edit?.operation === "remove") {
+    if (!canRemove) throw Error(invalid)
+    const out = new Uint8Array(bytes.length - 40)
+    out.set(bytes.subarray(0, index * 40))
+    out.set(bytes.subarray((index + 1) * 40), index * 40)
+    for (let i = index; i < rows.length - 1; i++) out[i * 40 + 4] = i
+    return out
+  }
+  const duplicate = edit?.operation === "duplicate"
+  if (edit?.operation !== undefined && !(duplicate && canDuplicate)) throw Error(invalid)
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) throw Error(invalid)
   const [h, m] = hhmm.split(":").map(Number)
-  const out = bytes.slice()
-  viewOf(out).setUint32(index * 40, h * 3600 + m * 60)
-  out[index * 40 + 5] = Number(enabled)
-  if (label !== undefined && label !== alarms(bytes)[index].name) {
+  const seconds = h * 3600 + m * 60
+  const offset = duplicate ? bytes.length : index * 40
+  const out = new Uint8Array(bytes.length + (duplicate ? 40 : 0))
+  out.set(bytes)
+  if (duplicate) {
+    if (rows.some((a) => a.seconds === seconds)) throw Error("Choisissez une autre heure pour la copie.")
+    out.set(bytes.subarray(index * 40, index * 40 + 40), offset)
+    out[offset + 4] = rows.length
+  }
+  viewOf(out).setUint32(offset, seconds)
+  out[offset + 5] = Number(enabled)
+  if (edit?.repeat !== undefined) {
+    if (!current.canRepeat || !/^(0|[1-9]\d{0,2})$/.test(edit.repeat)) throw Error(invalid)
+    out[offset + 6] = range(Number(edit.repeat), 0, 127)
+  }
+  if (label !== undefined && label !== current.name) {
     const encoded = new TextEncoder().encode(label)
-    const slot = out.subarray(index * 40 + 8, index * 40 + 40)
-    const end = slot.indexOf(0)
+    const slot = out.subarray(offset + 8, offset + 40)
     if (
       encoded.length > 32 ||
       /[\p{Cc}\p{Cf}]/u.test(label) ||
       new TextDecoder().decode(encoded) !== label
     )
       throw Error("Nom invalide ou trop long · 32 octets maximum.")
-    if (end >= 0 && slot.subarray(end).some(Boolean)) throw Error(invalid)
+    if (!current.canRename) throw Error(invalid)
     slot.fill(0)
     slot.set(encoded)
   }
@@ -177,13 +226,11 @@ export function installed(bytes: Bytes) {
     index >= total ||
     total > capacity ||
     capacity > 64 ||
-    bytes.length !== 8 + total * 4 ||
-    viewOf(bytes).getUint32(bytes.length - 4) !== 0xffffffff
+    (bytes.length !== 4 + total * 4 &&
+      (bytes.length !== 8 + total * 4 || viewOf(bytes).getUint32(bytes.length - 4) !== 0xffffffff))
   )
     throw Error(invalid)
-  return {
-    index,
-    capacity,
-    ids: Array.from({ length: total }, (_, i) => viewOf(bytes).getUint32(4 + i * 4, true)),
-  }
+  const ids = Array.from({ length: total }, (_, i) => viewOf(bytes).getUint32(4 + i * 4, true))
+  if (ids.includes(0) || new Set(ids).size !== total) throw Error(invalid)
+  return { index, capacity, ids }
 }

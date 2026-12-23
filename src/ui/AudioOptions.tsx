@@ -8,11 +8,23 @@ import type { Device } from "../device/useDevice"
 import { Select, Switch } from "./Controls"
 
 export function AudioOptions({ device: d }: { device: Device }) {
-  const options = audioOptions(d.model).filter((o) => d.state[o.key] !== undefined)
-  if (!options.length && !d.profile.customMode && !d.state.standby) return null
+  const options = audioOptions(d.model, d.state.firmware).filter((o) => d.state[o.key] !== undefined)
+  if (!options.length && !d.profile.customMode && !d.state.standby && d.state.auracast === undefined)
+    return null
   return (
     <section className="space-y-4 border-t border-soft/20 pt-5">
       <h3 className="font-medium">Réglages audio</h3>
+      {d.state.auracast !== undefined && (
+        <div className="space-y-1">
+          <div className="row" role="status">
+            Auracast
+            <span className="text-sm text-soft">
+              {d.state.auracast ? "Source connectée" : "Aucune source"}
+            </span>
+          </div>
+          <p className="text-xs text-soft">Choisissez la diffusion dans Nothing X.</p>
+        </div>
+      )}
       {d.state.standby && (
         <div className="space-y-2">
           <label className="row flex-wrap text-sm">
@@ -41,7 +53,7 @@ export function AudioOptions({ device: d }: { device: Device }) {
           </p>
         </div>
       )}
-      {d.profile.speaker && d.state.speakerBass && (
+      {d.profile.speaker && d.state.speakerBass && d.state.speakerGroup?.mode !== "party" && (
         <div>
           <Switch
             label="Boost Bass"
@@ -154,6 +166,15 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
   function apply(next: number) {
     if (current === next) return
     if (
+      (o.key === "moreVolume" || o.key === "adapterVolume") &&
+      next &&
+      d.status === "live" &&
+      !window.confirm(
+        "Baissez le volume avant d’activer ce mode. Le niveau sonore peut augmenter brusquement. Continuer ?",
+      )
+    )
+      return
+    if (
       o.restart &&
       d.status === "live" &&
       !window.confirm("Ce réglage peut redémarrer l’appareil et interrompre le son. Continuer ?")
@@ -178,6 +199,8 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
     "ancProfile",
     "transparency",
     "endurance",
+    "moreVolume",
+    "adapterVolume",
   ].includes(o.key)
   return (
     <div className="space-y-1">
@@ -212,9 +235,40 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
       {o.key === "soundProfile" && (
         <p className="text-xs text-soft">Utilise le profil déjà configuré dans Nothing X.</p>
       )}
+      {o.key === "soundProfile" && current === 1 && d.state.mimiIntensity !== undefined && (
+        <MimiIntensity key={d.state.mimiIntensity} initial={d.state.mimiIntensity} device={d} />
+      )}
       {o.key === "codec" && (
         <p className="text-xs text-soft">Le codec utilisé dépend aussi de la source Bluetooth.</p>
       )}
+    </div>
+  )
+}
+
+function MimiIntensity({ device, initial }: { device: Device; initial: number }) {
+  const [value, setValue] = useState(initial)
+  return (
+    <div className="space-y-2 pt-3">
+      <label className="block text-sm">
+        <span className="row">
+          Intensité Mimi <span className="font-mono">{value} %</span>
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={value}
+          className="h-7 w-full accent-accent"
+          onChange={(event) => setValue(Number(event.target.value))}
+        />
+      </label>
+      <button
+        className="pill w-full bg-tile"
+        disabled={value === initial}
+        onClick={() => device.change({ mimiIntensity: value })}
+      >
+        Appliquer l’intensité
+      </button>
     </div>
   )
 }
@@ -288,14 +342,18 @@ function Bands({ device, initial }: { device: Device; initial: Band[] }) {
 export function CustomEq({ device }: { device: Device }) {
   const { state, profile } = device
   const current = state.eq === profile.customMode
-  if (profile.speaker && (state.spatial !== 0 || state.night !== 0)) return null
+  if (
+    profile.speaker &&
+    (state.spatial !== 0 || state.night !== 0 || state.speakerGroup?.mode === "party")
+  )
+    return null
   if (!profile.customMode || state.eq === undefined || state.advanced || state.precision || state.studio)
     return null
   return (
     <div className="space-y-3">
       <button
         className="pill w-full aria-pressed:bg-ink aria-pressed:text-page"
-        disabled={!!state.endurance || state.leakage === 2}
+        disabled={!!state.endurance || !!state.moreVolume || state.leakage === 2}
         aria-pressed={current}
         onClick={() => (current ? device.refresh() : device.change({ eq: profile.customMode }))}
       >

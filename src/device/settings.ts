@@ -1,3 +1,4 @@
+import { applyGestures, sameSlot, type GestureBatch } from "./gesturePlan.ts"
 import {
   readSimple,
   simplePacket,
@@ -15,6 +16,9 @@ export type Gesture = { side: number; common: number; type: number; action: numb
 export type Battery = { percent: number; charging: boolean }
 export const standbyMinutes = [30, 60, 120, 240]
 export const hasStandby = (model: Model) => model === "B175" || model === "B186"
+const hasMimi = (model?: Model) => model === "B155" || model === "B171"
+const validIntensity = (n: number | undefined) =>
+  n !== undefined && Number.isInteger(n) && n >= 0 && n <= 100
 export type State = OptionsState & {
   battery?: Record<number, Battery>
   firmware?: string
@@ -34,6 +38,13 @@ export type State = OptionsState & {
   standby?: { selector: number; minutes: number } | null
   nightMinutes?: number | null
   speakerBass?: { enabled: boolean; strength: number }
+  speakerGroup?: {
+    mode: "single" | "stereo" | "party"
+    peerBattery?: number
+    channel?: "left" | "right"
+  }
+  auracast?: boolean
+  mimiIntensity?: number
   bass?: { enabled: boolean; level: number }
   dual?: boolean
   latency?: boolean
@@ -41,10 +52,18 @@ export type State = OptionsState & {
   mic?: boolean
   walkie?: boolean
   gestures?: Gesture[]
+  magicEvent?: { action: number; at: number }
   leds?: string[]
 }
 export function demo(model: Model): State {
-  const firmware = model === "B157" ? "1.0.2.0" : undefined
+  const firmware =
+    model === "B157"
+      ? "1.0.2.0"
+      : model === "B174"
+        ? "1.0.1.27"
+        : model === "B189"
+          ? "1.0.1.84"
+          : undefined
   const p = profile(model, firmware)
   const cell = (percent: number) => ({ percent, charging: false })
   if (p.readOnly) return { battery: Object.fromEntries(p.batteryIds.map((id) => [id, cell(80)])) }
@@ -58,9 +77,17 @@ export function demo(model: Model): State {
     ...(p.customMode ? demoSimple() : {}),
     bands: audioOptions(model).some((o) => o.key === "advanced") ? neutralBands() : undefined,
     ...(hasStandby(model) ? { standby: { selector: 1, minutes: 30 } } : {}),
-    ...(p.speaker ? { nightMinutes: 0, speakerBass: { enabled: false, strength: 5 } } : {}),
+    ...(p.speaker
+      ? {
+          nightMinutes: 0,
+          speakerBass: { enabled: false, strength: 5 },
+          speakerGroup: { mode: "single" as const },
+        }
+      : {}),
+    ...(hasMimi(model) ? { mimiIntensity: 50 } : {}),
+    ...(model === "B192" ? { auracast: false } : {}),
     bass: p.bassSteps ? { enabled: false, level: 0 } : undefined,
-    ...Object.fromEntries(audioOptions(model).map((o) => [o.key, 0])),
+    ...Object.fromEntries(audioOptions(model, firmware).map((o) => [o.key, 0])),
     dual: p.dual ? false : undefined,
     latency: false,
     inEar: p.inEar ? true : undefined,
@@ -78,13 +105,15 @@ export function demo(model: Model): State {
   }
 }
 
-export function queries(model: Model) {
+export function queries(model: Model, firmware?: string) {
   const p = profile(model)
   if (p.readOnly) return [0xc007, 0xc042]
   return [
     0xc007,
     0xc042,
     ...(p.anc ? [0xc01e] : []),
+    ...(p.speaker ? [0xc045] : []),
+    ...(model === "B192" ? [0xc06b] : []),
     p.eqRead,
 
     ...(p.bassSteps || p.speaker ? [0xc04e] : []),
@@ -95,7 +124,8 @@ export function queries(model: Model) {
     ...(p.superMic ? [0xc05e, 0xc060] : []),
     ...(hasStandby(model) ? [0xc011] : []),
     ...(model === "B181" ? [0xc017] : []),
-    ...audioOptions(model).map((o) => o.read),
+    ...audioOptions(model, firmware).map((o) => o.read),
+    ...(hasMimi(model) ? [0xc023] : []),
     0xc01c,
     0xc00c,
     0xc00d,
@@ -134,6 +164,32 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
             ? { selector: d[0], minutes: d[1] }
             : null,
       }
+    case 0xe026:
+    case 0xc045: {
+      if (!model || !profile(model).speaker) return {}
+      const mode = (["single", "stereo", "party"] as const)[d[0]]
+      if (!mode) return {}
+      // Keep only group status. Bytes 3–8 can identify another speaker.
+      if (mode !== "stereo" || d.length < 9) return { speakerGroup: { mode } }
+      const percent = d[2] & 127
+      return {
+        speakerGroup: {
+          mode,
+          channel: (d[1] & 1) === 0 ? "left" : "right",
+          ...(percent >= 1 && percent <= 100 ? { peerBattery: percent } : {}),
+        },
+      }
+    }
+    case 0xc06b:
+      // The address and optional name of the broadcast source remain private.
+      if (model !== "B192" || !flag(d[0])) return {}
+      if (!d[0]) return { auracast: false }
+      return d.length >= 8 && d[7] <= d.length - 8 ? { auracast: true } : {}
+    case 0xc023: {
+      if (!hasMimi(model) || d.length !== 4) return {}
+      const level = new DataView(d.buffer, d.byteOffset, 4).getFloat32(0, true)
+      return level >= 0 && level <= 1 ? { mimiIntensity: Math.round(level * 100) } : {}
+    }
     case 0xc072: {
       if (!model || !profile(model).speaker || !flag(d[0]) || !(d.length === 1 || d.length === 3))
         return {}
@@ -167,10 +223,12 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       const firmware = version.replace(/[^a-zA-Z0-9._-]/g, "")
       const patch: State = { firmware }
       if (model) {
-        for (const key of ["dual", "advanced", "soundProfile"] as const) {
+        for (const key of ["dual", "advanced", "soundProfile", "moreVolume"] as const) {
           if (!versionAllows(model, firmware, key)) patch[key] = undefined
         }
         if (!versionAllows(model, firmware, "advanced")) patch.bands = undefined
+        if (model === "B174" && !versionAllows(model, firmware, "adapterVolume"))
+          patch.adapterVolume = undefined
       }
       return patch
     }
@@ -242,11 +300,20 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return flag(d[0]) ? { mic: d[0] === 1 } : {}
     case 0xc060:
       return flag(d[0]) ? { walkie: d[0] === 1 } : {}
+    case 0xe014:
+      // ConnectViewModel handles action 31. Ignore other events rather than
+      // guessing a button or launching a service when the user has not asked.
+      if (model && profile(model, current.firmware).controls.length && d.length === 1 && d[0] === 31)
+        return { magicEvent: { action: d[0], at: Date.now() } }
+      return {}
     case 0xc018: {
       if (d.length !== 1 + 4 * d[0]) return {}
       const gestures: Gesture[] = []
-      for (let i = 1; i < d.length; i += 4)
-        gestures.push({ side: d[i], common: d[i + 1], type: d[i + 2], action: d[i + 3] })
+      for (let i = 1; i < d.length; i += 4) {
+        const row = { side: d[i], common: d[i + 1], type: d[i + 2], action: d[i + 3] }
+        if (gestures.some((g) => sameSlot(g, row))) return {}
+        gestures.push(row)
+      }
       return { gestures }
     }
     case 0xc017: {
@@ -262,14 +329,21 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
     }
     default:
       if (!model) return {}
-      const values = readOption(model, command | 0x8000, d)
+      const values = readOption(model, command | 0x8000, d, current.firmware)
       return Object.keys(values).every((key) => versionAllows(model, current.firmware, key))
         ? values
         : {}
   }
 }
 
+export function dualRestriction(state: State) {
+  if (state.auracast) return "Indisponible pendant une diffusion Auracast"
+  if (state.speakerGroup && state.speakerGroup.mode !== "single") return "Indisponible en groupe"
+}
+
 export function bassRestriction(model: Model, state: State) {
+  if (model === "B189" && state.moreVolume)
+    return "Désactivez le volume renforcé pour activer le Boost Bass."
   if (model === "B170" && state.spatial !== 0)
     return state.spatial
       ? "Désactivez l’audio spatial pour activer le Boost Bass."
@@ -286,6 +360,7 @@ export type Change = Partial<
     | "battery"
     | "firmware"
     | "gestures"
+    | "magicEvent"
     | "studio"
     | "precisionBands"
     | "precision"
@@ -293,6 +368,8 @@ export type Change = Partial<
     | "nightMinutes"
     | "finder"
     | "speakerBass"
+    | "speakerGroup"
+    | "auracast"
     | "fit"
     | "reportedModel"
     | "colorId"
@@ -300,7 +377,7 @@ export type Change = Partial<
     | "filters"
     | "lastAnc"
   >
-> & { gesture?: Gesture; speakerBoost?: boolean; standbyDelay?: number }
+> & { gesture?: Gesture; gestureBatch?: GestureBatch; speakerBoost?: boolean; standbyDelay?: number }
 export function update(
   model: Model,
   state: State,
@@ -314,6 +391,32 @@ export function update(
     )
   )
     throw Error("Profil en lecture seule")
+  if (change.dual !== undefined && dualRestriction(state)) throw Error("Double connexion indisponible")
+  if (
+    state.speakerGroup?.mode === "party" &&
+    (change.speakerBoost !== undefined ||
+      change.eq !== undefined ||
+      change.gains ||
+      change.gesture ||
+      change.gestureBatch)
+  )
+    throw Error("Réglage indisponible en mode fête")
+  if (change.mimiIntensity !== undefined) {
+    if (
+      !hasMimi(model) ||
+      state.soundProfile !== 1 ||
+      !validIntensity(state.mimiIntensity) ||
+      !validIntensity(change.mimiIntensity)
+    )
+      throw Error("Intensité Mimi indisponible")
+    const data = new Uint8Array(4)
+    new DataView(data.buffer).setFloat32(0, change.mimiIntensity / 100, true)
+    return {
+      read: 0xc023,
+      write: [0xf016, [...data]],
+      patch: { mimiIntensity: change.mimiIntensity },
+    }
+  }
   if (change.standbyDelay !== undefined) {
     const previous = state.standby,
       minutes = change.standbyDelay
@@ -349,7 +452,10 @@ export function update(
   }
   if (
     (change.eq !== undefined || change.gains) &&
-    (state.precision || state.night || (p.speaker && (state.spatial !== 0 || state.night !== 0)))
+    (state.precision ||
+      state.moreVolume ||
+      state.night ||
+      (p.speaker && (state.spatial !== 0 || state.night !== 0)))
   )
     throw Error("Mode audio incompatible")
   if (
@@ -424,14 +530,23 @@ export function update(
     return setting([0xf05f, [+mic]], 0xc05e, { mic })
   if (p.superMic && walkie !== undefined && state.mic && state.walkie !== undefined)
     return setting([0xf061, [+walkie]], 0xc060, { walkie })
+  if (change.gestureBatch) {
+    const { payload, gestures } = applyGestures(
+      model,
+      state.firmware,
+      state.gestures,
+      change.gestureBatch,
+    )
+    return setting([0xf003, payload], 0xc018, { gestures })
+  }
   if (
     g &&
     p.controls.some(
       (c) => c.side === g.side && c.button === g.common && c.slots[g.type]?.includes(g.action),
     )
   ) {
-    const match = (row: Gesture) => row.side === g.side && row.type === g.type && row.common === g.common
-    if (state.gestures?.some(match))
+    const match = (row: Gesture) => sameSlot(row, g)
+    if (state.gestures?.filter(match).length === 1)
       return setting([0xf003, [1, g.side, g.common, g.type, g.action]], 0xc018, {
         gestures: state.gestures.map((row) => (match(row) ? g : row)),
       })

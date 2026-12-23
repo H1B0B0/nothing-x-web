@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib"
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
@@ -196,8 +197,10 @@ test("D398 transfer follows watch demand over the separate service and sends the
     writeValueWithResponse: async (chunk: Bytes) => {
       const view = new DataView(chunk.buffer)
       if (view.getUint16(9) === 0x9064) {
-        assert.equal(view.getUint16(1), chunk.length - 7)
-        const part = chunk.slice(11)
+        assert.equal(view.getUint16(1), chunk.length - 11)
+        assert.ok(chunk.length <= 175)
+        const part = chunk.slice(11, -4)
+        assert.equal(view.getUint32(chunk.length - 4, true), crc32(part))
         assert.deepEqual(part, expected.slice(cursor, cursor + part.length))
         cursor += part.length
         if (view.getUint16(5) === view.getUint16(7)) await demand()

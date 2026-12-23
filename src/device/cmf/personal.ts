@@ -75,8 +75,17 @@ export function quickReplies(b: Bytes) {
 export function editReply(b: Bytes, index: number, value: string) {
   const row = quickReplies(b)[index]
   if (!row) throw Error(invalid)
-  const message = validate(value.trim(), 128)
+  const message = validate(value.trim(), 120)
   return Uint8Array.of(...b.slice(0, row.start + 1), message.length, 0, ...message, ...b.slice(row.end))
+}
+
+export function kilograms(value: number, unit: "kg" | "lb") {
+  if (
+    !Number.isInteger(value) ||
+    (unit === "lb" ? value < 67 || value > 551 : value < 30 || value > 250)
+  )
+    throw Error("Poids hors limites.")
+  return unit === "kg" ? value : Math.round(value * 0.45359237)
 }
 
 export function profile(height: number, weight: number, age: number, sex: number) {
@@ -118,27 +127,51 @@ const cards: [number, string][] = [
   [86, "Téléphone"],
   [91, "Sport"],
   [92, "Musique"],
-  [93, "Séances"],
+  [93, "Objectifs"],
   [94, "Score d’activité"],
   [96, "Cycle"],
   [98, "Météo"],
 ]
-// D398 only. Invalid assembly IDs can make screens disappear. Never write a card list.
+// Only replace tiles with another option of the same size. Existing sports
+// carry a separate parameter and remain untouched.
+const wide = new Set([1, 7, 13, 19, 25, 31, 37, 43, 49, 54, 72, 77, 82, 87, 92, 93, 94, 95, 96, 97, 98])
+function cardName(id: number) {
+  return cards.find(([limit]) => id <= limit)?.[1]
+}
+export function alternatives(id: number) {
+  if (!id || !cardName(id) || id === 64 || cardName(id) === "Sport") return []
+  const options = []
+  for (let i = 1; i <= 98; i++) {
+    const name = cardName(i)
+    if (!name || name === "Sport" || i === 64 || wide.has(i) !== wide.has(id)) continue
+    options.push({ id: i, name: name + " · " + i })
+  }
+  return options
+}
+// An unknown group blocks editing the entire list. Preserve full-screen IDs.
 export function widgets(b: Bytes) {
-  if (b[0] !== 1 || b[1] !== 0 || !b[2] || b[2] > 12) throw Error(invalid)
+  if (b[0] !== 1 || b[1] > 1 || !b[2] || b[2] > 12) throw Error(invalid)
   let pos = 3
   const screens = Array.from({ length: b[2] }, () => {
     const tag = b[pos++],
       count = b[pos++]
+    if (tag === 2) {
+      if (pos >= b.length) throw Error(invalid)
+      const id = count + 256 * b[pos++]
+      if (!id) throw Error(invalid)
+      return [{ id, sport: 0, full: true, name: "Plein écran nº " + id }]
+    }
     if (tag !== 1 || !count || count > 4) throw Error(invalid)
+    let slots = 0
     return Array.from({ length: count }, () => {
       const id = b[pos++],
         sport = b[pos++]
-      const name = cards.find(([limit]) => id <= limit)?.[1]
+      const name = cardName(id)
+      slots += wide.has(id) ? 2 : 1
       if (
+        slots > 4 ||
         !name ||
         id === 64 ||
-        id === 95 ||
         sport === undefined ||
         Boolean(sport) !== (name === "Sport")
       )

@@ -49,7 +49,7 @@ export async function sessionKey(nonce: Bytes, owner: Bytes) {
     input.fill(0)
   }
 }
-function crc32(data: Uint8Array) {
+export function crc32(data: Uint8Array) {
   let crc = -1
   for (const byte of data) {
     crc ^= byte

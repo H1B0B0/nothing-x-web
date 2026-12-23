@@ -1,4 +1,4 @@
-import type { Model } from "./models.ts"
+import { versionAllows, type Model } from "./models.ts"
 import type { Request } from "./protocol.ts"
 
 // Match the options advertised by Nothing X to the wire values shared with Ear (web).
@@ -39,6 +39,8 @@ export type OptionKey =
   | "soundProfile"
   | "leakage"
   | "endurance"
+  | "moreVolume"
+  | "adapterVolume"
   | "advanced"
   | "studio"
   | "detail"
@@ -46,8 +48,10 @@ export type OptionKey =
   | "night"
 export type OptionsState = Partial<Record<OptionKey, number>>
 export type AudioOption = ReturnType<typeof option>
-export function audioOptions(model: Model) {
+export function audioOptions(model: Model, firmware?: string) {
   const options: AudioOption[] = []
+  if (model === "B174" && versionAllows(model, firmware, "adapterVolume"))
+    options.push(option("adapterVolume", "Volume adaptatif", 0xc061, 0xf063))
   if (
     [
       "B193",
@@ -98,6 +102,7 @@ export function audioOptions(model: Model) {
       ]),
     )
     options.push(option("endurance", "Longue autonomie", 0xc067, 0xf068, toggle, true))
+    options.push(option("moreVolume", "Volume renforcé", 0xc078, 0xf07e))
   }
   if (model === "B192") {
     // The main and precision EQs share gain compensation. Never write just one.
@@ -149,9 +154,15 @@ export function audioOptions(model: Model) {
   return options
 }
 
-export function readOption(model: Model, command: number, data: Uint8Array): OptionsState {
-  const match = audioOptions(model).find((o) => o.read === command)
+export function readOption(
+  model: Model,
+  command: number,
+  data: Uint8Array,
+  firmware?: string,
+): OptionsState {
+  const match = audioOptions(model, firmware).find((o) => o.read === command)
   if (!match || !data.length) return {}
+  if ((match.key === "moreVolume" || match.key === "adapterVolume") && data.length !== 1) return {}
   if (match.key === "detail") {
     if (data.length !== 2 || data[0] > 1 || data[1] > 2) return {}
     return { detail: data[0] === 0 ? 0 : data[1] + 1 }
@@ -163,6 +174,8 @@ export function readOption(model: Model, command: number, data: Uint8Array): Opt
 }
 
 type Current = OptionsState & {
+  firmware?: string
+  eq?: number
   nightMinutes?: number | null
   speakerBass?: { enabled: boolean }
   bass?: { enabled: boolean }
@@ -189,6 +202,21 @@ export function blocked(model: Model, state: Current, key: OptionKey, choice: nu
       return "Vérifiez que l’audio spatial et le Boost Bass sont désactivés."
   }
   if (!choice) return
+  if (model === "B189") {
+    if (key === "moreVolume" && !/^\d+\.\d+\.\d+\.\d+$/.test(state.firmware ?? ""))
+      return "Version de l’appareil inconnue."
+    if (
+      key === "moreVolume" &&
+      (state.spatial !== 0 ||
+        state.endurance !== 0 ||
+        state.bass?.enabled !== false ||
+        state.eq === undefined ||
+        ![1, 2, 3, 4, 5].includes(state.eq))
+    )
+      return "Désactivez l’audio spatial, la longue autonomie et le Boost Bass, puis choisissez un préréglage."
+    if (state.moreVolume && (key === "spatial" || key === "endurance"))
+      return "Désactivez le volume renforcé."
+  }
   if (key === "spatial") {
     if (model === "B170" && state.bass?.enabled !== false)
       return "Vérifiez que le Boost Bass est désactivé."
@@ -204,7 +232,7 @@ export function blocked(model: Model, state: Current, key: OptionKey, choice: nu
 }
 
 export function writeOption(model: Model, state: Current, change: OptionsState) {
-  const option = audioOptions(model).find((o) => change[o.key] !== undefined)
+  const option = audioOptions(model, state.firmware).find((o) => change[o.key] !== undefined)
   if (!option) return
   const { key, write, read, choices } = option
   const next = change[key]!

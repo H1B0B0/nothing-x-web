@@ -16,6 +16,8 @@ AUDIO_CALLS = {0x1F84E28, 0x2001804}
 # Only user-facing command pairs are retained. The labels are hypotheses until
 # checked against a legitimate session for the selected watch revision.
 WATCH = {
+    (0x005C, 2): "Battery status query",
+    (0x0095, 1): "Activity profile",
     (0x005D, 1): "Find watch",
     (0x005E, 1): "Activity goals",
     (0x005F, 1): "Time format",
@@ -26,6 +28,17 @@ WATCH = {
     (0xFFFF, 0x9067): "Length unit",
     (0xFFFF, 0x9068): "Temperature unit",
     (0xFFFF, 0x906B): "Weather",
+    (0xFFFF, 0x906D): "Home screen widgets",
+    (0xFFFF, 0x9071): "Cycle preferences",
+    (0xFFFF, 0x9072): "Task reminders",
+    (0xFFFF, 0x9079): "Activity score",
+    (0xFFFF, 0x908C): "Health monitoring interval",
+    (0xFFFF, 0x9092): "Crown and gesture assignments",
+    (0xFFFF, 0x9096): "Advanced sleep monitoring",
+    (0xFFFF, 0x90A2): "Scheduled Do Not Disturb",
+    (0xFFFF, 0x90C5): "Quick gesture switch",
+    (0xFFFF, 0x90E0): "Stand reminder v2",
+    (0xFFFF, 0x90E1): "Water reminder v2",
     (0xFFFF, 0x906E): "Message notification",
     (0xFFFF, 0x9073): "Quick replies",
     (0xFFFF, 0x9074): "Sleep target",

@@ -29,10 +29,10 @@ export function Modal({
       }}
       className={
         "m-auto max-h-[90dvh] w-[94vw] rounded-[32px] bg-panel text-ink backdrop:bg-black/65 backdrop:backdrop-blur-sm " +
-        (wide ? "max-w-[550px]" : "max-w-[480px]")
+        (wide ? "max-w-[620px]" : "max-w-[480px]")
       }
     >
-      <section className="space-y-5 p-6 sm:p-8">
+      <section className={wide ? "space-y-4 p-5 sm:p-7" : "space-y-5 p-6 sm:p-8"}>
         <div className="row">
           <h2 tabIndex={-1} className="text-2xl font-medium tracking-tight outline-none!">
             {title}

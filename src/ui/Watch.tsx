@@ -1,7 +1,17 @@
+import { RowTitle } from "./CmfNavigation"
+import { ProductTile } from "./Graphics"
 import { LivePulse } from "./LivePulse"
 import { WatchChannels } from "./WatchChannels"
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { BluetoothOff, BluetoothSearching, RefreshCw, Watch as WatchIcon } from "lucide-react"
+import {
+  Activity as Pulse,
+  ImagePlus,
+  SlidersHorizontal,
+  BluetoothOff,
+  BluetoothSearching,
+  RefreshCw,
+  Watch as WatchIcon,
+} from "lucide-react"
 import type { Watches, WatchInfo } from "../device/useWatches"
 import { watchIdentity, type WatchModel } from "../device/watchModels"
 
@@ -11,10 +21,10 @@ function WatchFiles({ model }: { model?: WatchModel }) {
   const [open, setOpen] = useState(false)
   return (
     <details
-      className={model ? "card" : "rounded-3xl bg-tile px-5 py-4"}
+      className={model ? "card py-4 sm:py-4" : "rounded-3xl bg-tile px-5 py-4"}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary className="cursor-pointer font-medium">Activité · Fichiers locaux</summary>
+      <RowTitle icon={Pulse}>Activité · Fichiers locaux</RowTitle>
       {open && (
         <Suspense fallback={<p>Ouverture…</p>}>
           <Activity d398={!model || model.id === "D398"} />
@@ -28,10 +38,10 @@ function Dial({ model }: { model?: WatchModel }) {
   const [open, setOpen] = useState(false)
   return (
     <details
-      className={model ? "card" : "rounded-3xl bg-tile px-5 py-4"}
+      className={model ? "card py-4 sm:py-4" : "rounded-3xl bg-tile px-5 py-4"}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary className="cursor-pointer font-medium">Créer un cadran photo</summary>
+      <RowTitle icon={ImagePlus}>Créer un cadran photo</RowTitle>
       {open && (
         <Suspense fallback={<p>Ouverture…</p>}>
           <DialEditor model={model} />
@@ -100,22 +110,7 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
         ))}
       <div className="grid grid-cols-3 gap-2">
         {models.map((m) => (
-          <button
-            key={m.id}
-            onClick={() => pair(m)}
-            aria-label={m.name + " " + m.id}
-            className="group flex flex-col items-center rounded-3xl bg-tile px-1 py-3 hover:brightness-110"
-          >
-            <img
-              src={m.image}
-              alt=""
-              className="mb-2 h-24 w-full object-contain drop-shadow-lg motion-safe:transition-transform group-hover:scale-105"
-            />
-            <span className="grid h-10 place-items-center text-balance text-xs font-medium sm:text-sm">
-              {m.name.replace("CMF ", "")}
-            </span>
-            <span className="font-mono text-[11px] text-soft">{m.id}</span>
-          </button>
+          <ProductTile key={m.id} name={m.name} code={m.id} src={m.image} select={() => pair(m)} />
         ))}
       </div>
       <button
@@ -154,7 +149,7 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
   ]
   return (
     <section className="grid gap-4 md:grid-cols-[1.14fr_1fr] lg:gap-5">
-      <div className="card product relative isolate flex min-w-0 flex-col items-center justify-between overflow-hidden text-[#121213]">
+      <div className="card product relative isolate flex min-w-0 flex-col md:sticky md:top-6 md:self-start items-center justify-between overflow-hidden text-[#121213]">
         <div className="dots absolute inset-0 -z-10" />
         <div className="row w-full">
           <div className="min-w-0">
@@ -175,7 +170,7 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
           <img
             src={watch.image}
             alt={model?.name}
-            className="my-7 h-60 w-full object-contain drop-shadow-[0_20px_16px_#0003] sm:h-80"
+            className="my-7 h-60 w-full object-contain drop-shadow-[0_20px_16px_#0003] sm:h-80 xl:h-96"
           />
         ) : (
           <WatchIcon size={64} className="my-12" />
@@ -209,7 +204,7 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
           </div>
         </div>
       </div>
-      <div className="grid min-w-0 content-start gap-4 lg:gap-5">
+      <div className="grid min-w-0 content-start gap-3">
         <div className="card">
           <div className="row mb-3">
             <h2 className="title">Informations</h2>
@@ -247,8 +242,8 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
           </p>
         </div>
         {model && watch.vendor && (
-          <details className="card" onToggle={(e) => setAdvanced(e.currentTarget.open)}>
-            <summary className="cursor-pointer font-medium">Commandes CMF · Expérimental</summary>
+          <details className="card py-4 sm:py-4" onToggle={(e) => setAdvanced(e.currentTarget.open)}>
+            <RowTitle icon={SlidersHorizontal}>Commandes CMF · Expérimental</RowTitle>
             {advanced && (
               <Suspense fallback={<p>Ouverture…</p>}>
                 <CmfPanel server={watch.server} id={model.id} key={watch.source.id + model.id} />

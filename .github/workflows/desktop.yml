@@ -2,7 +2,7 @@ name: Desktop PWA
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'public/**', 'tests/**', '.github/workflows/desktop.yml']
+    paths: ['src/**', 'public/**', 'tests/**', 'scripts/research/**', 'docs/research/coverage.md', 'package.json', '.github/workflows/desktop.yml']
   pull_request:
 permissions:
   contents: read
@@ -26,6 +26,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Replay Android model profiles and verify the feature matrix
+        run: npm run test:compat
       - run: npm run build
       - name: Check audio controls, floating window and PWA installation in Chrome
         env:

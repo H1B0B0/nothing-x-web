@@ -40,3 +40,29 @@ Les identifiants, les variantes et les fonctions ont été recoupés avec les ta
 Les visuels des montres proviennent des pages produit [CMF Watch Pro](https://nothing.tech/products/cmf-watch-pro), [CMF Watch Pro 2](https://intl.nothing.tech/products/cmf-watch-pro-2) et [CMF Watch 3 Pro](https://nothing.tech/products/cmf-watch-3-pro). Les visuels des références B191, B193, E494 et E495 proviennent du [catalogue produit de Nothing](https://d1zc89dd4u2mk2.cloudfront.net/device_sku/1778663698029_Larvitar%20-%20Dark%20grey@2x%20(1).png). Ces illustrations restent la propriété de leurs ayants droit.
 
 Les QR codes sont générés et lus localement avec [qr](https://github.com/paulmillr/qr), de Paul Miller, sous [licence MIT](public/QR-LICENSE.txt). Les formats de données CMF étudiés sont référencés dans la [note sur les montres](docs/research/README.md#cmf-watches).
+
+### CMF Watch Client
+
+The watch-city ID and IANA zone correspondence in `src/device/cmf/cities.ts` uses [WorldClockCatalog](https://github.com/ArunaK-netizen/cmf_watch_client/blob/01474d12e75267bca859f1697ed5d0dfb22222a2/android/app/src/main/java/com/cmfwatch/companion/features/WorldClockCatalog.kt). The watch message layout references are documented in the research notes.
+
+MIT License
+
+Copyright (c) 2026 CMF Watch Client Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

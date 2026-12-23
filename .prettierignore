@@ -4,3 +4,4 @@ playwright-report
 test-results
 package-lock.json
 public
+tests/fixtures/nothing-x-3.10.7.json

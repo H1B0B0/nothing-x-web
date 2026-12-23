@@ -1,3 +1,5 @@
+import { RowTitle } from "./CmfNavigation"
+import { Radio } from "lucide-react"
 import { useState } from "react"
 import { inspectChannels } from "../device/watchChannels"
 import type { WatchInfo } from "../device/useWatches"
@@ -44,8 +46,8 @@ export function WatchChannels({ watch }: { watch: WatchInfo }) {
     }
   }
   return (
-    <details className="card">
-      <summary className="cursor-pointer font-medium">Diagnostic Bluetooth</summary>
+    <details className="card py-4 sm:py-4">
+      <RowTitle icon={Radio}>Diagnostic Bluetooth</RowTitle>
       <div className="mt-4 space-y-3 text-sm">
         <p className="leading-relaxed text-soft">
           Vérifiez les services CMF visibles dans ce navigateur. Un service exposé peut encore nécessiter

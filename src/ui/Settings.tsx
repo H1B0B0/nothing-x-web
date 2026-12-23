@@ -1,3 +1,4 @@
+import { dualRestriction } from "../device/settings"
 import { VoiceMemo } from "./VoiceMemo"
 import { Diagnostics } from "./Diagnostics"
 import { Finder } from "./Finder"
@@ -125,14 +126,14 @@ export function Settings({
               toggle={(latency) => d.change({ latency })}
             />
           )}
-          {d.profile.dual && (
+          {d.profile.dual && !dualRestriction(d.state) && (
             <Switch
               label="Double connexion"
               value={d.state.dual}
               toggle={(dual) => d.change({ dual })}
             />
           )}
-          {d.profile.dual && d.state.dual && d.active && (
+          {d.profile.dual && d.state.dual && d.active && !dualRestriction(d.state) && (
             <Sources key={"hosts-" + d.active.id} manager={d.active.session.multipoint} />
           )}
           {d.profile.superMic && <MicOptions device={d} floatMenu={floatMenu} />}

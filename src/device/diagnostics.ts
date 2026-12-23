@@ -10,6 +10,9 @@ const labels: Record<number, string> = {
   0xc050: "Égaliseur",
   0xc04e: "Boost Bass",
   0xc011: "Veille automatique",
+  0xc023: "Intensité Mimi",
+  0xc045: "Groupe d’enceintes",
+  0xc06b: "Source Auracast",
   0xc041: "Faible latence",
   0xc00e: "Détection de port",
   0xc027: "Double connexion",
@@ -25,9 +28,9 @@ const labels: Record<number, string> = {
   0xc06d: "Bandes de précision",
 }
 export function checkList(model: Model, state: State) {
-  const options = audioOptions(model)
+  const options = audioOptions(model, state.firmware)
   const p = profile(model, state.firmware)
-  const list = new Set(queries(model))
+  const list = new Set(queries(model, state.firmware))
   if (p.anc) list.add(0xc01e)
   if (p.customMode && p.customMode === state.eq) list.add(0xc044)
   if (state.advanced === 1) list.add(0xc04d)

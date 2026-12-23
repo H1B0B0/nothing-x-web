@@ -298,3 +298,31 @@ test("startup repeats read requests if the device wakes late", async ({ page }) 
   await page.evaluate(() => window.dispatchEvent(new Event("battery-test")))
   await expect(page.getByText("79%")).toBeVisible()
 })
+
+test("all catalogue families and regional hardware codes have a single illustrated entry", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  await page.goto("/#model")
+  const picker = page.getByRole("dialog")
+  const search = picker.getByRole("searchbox")
+  for (const [family, id] of [
+    ["écouteurs", "B173"],
+    ["ecouteur", "B155"],
+    ["montre", "D398"],
+    ["casque", "B170"],
+    ["enceinte", "E494"],
+  ]) {
+    await search.fill(family)
+    const photo = picker.getByRole("button", { name: new RegExp(id) }).locator("img")
+    await expect(photo).toBeVisible()
+    await photo.evaluate((img: HTMLImageElement) => img.decode())
+    expect(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  for (const id of ["B183", "B187", "B198", "B201"]) {
+    await search.fill(id)
+    await picker.getByRole("button", { name: new RegExp(id) }).click()
+    await expect(picker.getByText(id, { exact: true })).toBeVisible()
+    await picker.getByText("Tous les appareils").click()
+  }
+})

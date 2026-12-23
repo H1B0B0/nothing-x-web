@@ -85,13 +85,26 @@ for (const [id, row] of Object.entries(inventory)) {
       "musicPlayback",
       "temperature",
       "wakeOn",
+      "weight",
+      "todayActivities",
+      "stress",
     ])
       subset.add(key)
     if (rule.protocols.quickReplyProtocol === 1) subset.add("quickReply")
-    if (id === "D398") subset.add("widgets")
+    if (id === "D398" || id === "D399")
+      for (const key of ["widgets", "reminder", "worldClock", "cycles"]) subset.add(key)
+    if (id === "D399")
+      for (const key of [
+        "cyclesSwitch",
+        "quickGestures",
+        "dndScheduled",
+        "aiCoach",
+        "sleepAdvance",
+        "healthInterval",
+        "heartRateInterval",
+      ])
+        subset.add(key)
     if (rule.protocols.appNotificationProtocol === 1) subset.add("appNotification")
-    if (rule.protocols.stressProtocol === 1) subset.add("stress")
-    if (rule.protocols.todayActivitiesProtocol === 2) subset.add("todayActivities")
   }
   if (!watch) {
     const p = profile(base)
@@ -119,7 +132,11 @@ for (const [id, row] of Object.entries(inventory)) {
     if (p.presetIds.length && p.eqRead === 0xc01f) implemented.add("eq")
     if (hasStandby(base)) subset.add("powerOffTime")
     if (base === "B190") subset.add("recording")
-    if (p.speaker) subset.add("ultraBass")
+    if (p.speaker)
+      for (const key of ["ultraBass", "supportPartyMode", "supportStereMode"]) subset.add(key)
+    if (base === "B192") subset.add("supportAuracast")
+    if (base === "B174" && audioOptions(base, "1.0.1.27").some((o) => o.key === "adapterVolume"))
+      implemented.add("adapterVolume")
     if (p.customMode) implemented.add("customEQ")
     if (keys.includes("advanced")) subset.add("supportExplore")
     if (p.dual) implemented.add("dualConnection")
@@ -147,6 +164,7 @@ for (const [id, row] of Object.entries(inventory)) {
       studio: "supportStudio",
       precision: "supportMiddleEq",
       night: "supportSoundMode",
+      moreVolume: "supportMoreVolumeMode",
     }
     for (const k of keys) {
       if (k === "soundProfile") subset.add(["B155", "B171"].includes(base) ? "mimi" : "audiodo")
@@ -158,6 +176,8 @@ for (const [id, row] of Object.entries(inventory)) {
   const controls = labels.filter((k) => implemented.has(k)),
     limited = labels.filter((k) => subset.has(k))
   const missing = labels.filter((k) => !subset.has(k) && !implemented.has(k))
+  if (controls.length + limited.length + missing.length !== labels.length)
+    throw Error("Overlapping fields for " + id)
   linked += controls.length
   partial += limited.length
   unsupported += missing.length
@@ -205,7 +225,7 @@ const output = [
   "",
   "A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.",
   "",
-  "Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. Messages are local to the PWA. Activity scores and training load require the 54-byte summary. D399 summary format 0160 omits those metrics in this implementation. The simple DND switch needs a one-byte reply, which may be unavailable on D399.",
+  "Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. Messages are local to the PWA. Weight covers local input conversion only. Coaching covers the number of entries in a compatible course packet. D399 uses a separate schedule for Do Not Disturb. See the [watch settings](planner-v7.md) and [history notes](history-v7.md) for wire formats and limits.",
   "",
   "## Remaining work by area",
   "",
@@ -248,6 +268,13 @@ const output = [
     "",
   ]),
 ]
-writeFileSync("docs/research/coverage.md", output.join("\n"))
+const path = "docs/research/coverage.md"
+const report = output.join("\n")
+if (process.argv[3] === "--check") {
+  if (readFileSync(path, "utf8").replaceAll("\r\n", "\n") !== report)
+    throw Error("Compatibility matrix differs from the implementation. Regenerate and review " + path)
+} else {
+  writeFileSync(path, report)
+  if (process.argv[3]) writeFileSync(process.argv[3], JSON.stringify({ hardware, stats, gapsByArea }))
+}
 console.log(stats)
-if (process.argv[3]) writeFileSync(process.argv[3], JSON.stringify({ hardware, stats, gapsByArea }))

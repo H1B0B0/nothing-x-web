@@ -54,7 +54,7 @@ const md = [
   "",
   `The analysis matched ${watch.length} distinct command pairs to constant F5 constructors. Each site sets the header, family, fragment count, index and command in the same object. The first field is the command family. The second distinguishes operations. Offsets refer to the uncompressed ARMv7 libapp.so in this build.`,
   "",
-  "Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). The code is shared across devices. A match does not establish support on a particular model, the body format or authority to use a private service. No watch writes are made by this analysis.",
+  "Labels combine [Android builder observations](planner-v7.md), [sensor formats](history-v7.md), [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). The code is shared across devices. A match does not establish support on a particular model, the body format or authority to use a private service. No watch writes are made by this analysis.",
   "",
   "| Pair | Likely operation | ARM instruction offsets |",
   "| --- | --- | --- |",

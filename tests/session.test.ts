@@ -7,11 +7,20 @@ import { queries, type State } from "../src/device/settings.ts"
 
 Object.defineProperty(globalThis, "window", { value: globalThis })
 
-async function fixture(t: TestContext, pauseAt?: number, model: "B173" | "B157" = "B173") {
+async function fixture(
+  t: TestContext,
+  pauseAt?: number,
+  model: "B173" | "B157" | "B192" | "E494" | "B174" = "B173",
+) {
   let input!: ReadableStreamDefaultController<Uint8Array>
   const device = {
     requests: [] as Frame[],
     warnings: [] as string[],
+    async waitForWarning() {
+      const deadline = performance.now() + 2500
+      while (!this.warnings.length && performance.now() < deadline) await setTimeout(10)
+      assert.ok(this.warnings.length, "Timed out waiting for the session warning")
+    },
     state: {} as State,
     pending: {} as State,
     pauseAt,
@@ -109,7 +118,7 @@ test("a write acknowledgement alone never confirms the preview", async (t) => {
   session.change({ anc: 7 })
   await setImmediate()
   assert.equal(device.pending.anc, 7)
-  await setTimeout(100)
+  await device.waitForWarning()
   assert.equal(device.pending.anc, undefined)
   assert.equal(device.state.anc, 1)
   assert.equal(device.warnings.length, 1)
@@ -119,7 +128,7 @@ test("unanswered reads expire and restore the last device state", async (t) => {
   const { device, session } = await fixture(t)
   device.pauseAt = 0xc01e
   session.change({ anc: 7 })
-  await setTimeout(750)
+  await device.waitForWarning()
   assert.equal(device.state.anc, 1)
   assert.equal(device.pending.anc, undefined)
   assert.equal(device.warnings.length, 1)
@@ -151,7 +160,7 @@ test("rapid Bass Boost changes skip queued levels and a refused change restores 
 
   select(1)
   assert.equal(device.state.bass?.level, 1)
-  await setTimeout(110)
+  await device.waitForWarning()
   assert.deepEqual(device.state.bass, { enabled: true, level: 5 })
   assert.equal(device.pending.bass, undefined)
   assert.equal(device.warnings.length, 1)
@@ -206,4 +215,49 @@ test("do not replay a queued or duplicate ring, always stop on session close", a
     [2, 1],
     [2, 0],
   ])
+})
+
+test("an Auracast event triggers a fresh source check without probing unrelated settings", async (t) => {
+  const { device, session } = await fixture(t, undefined, "B192")
+  assert.equal(device.state.auracast, false)
+  const start = device.requests.length
+  device.pauseAt = 0xc06b
+  device.reply({ id: 0, command: 0xe025, data: new Uint8Array() }, [1])
+  await setImmediate()
+  assert.deepEqual(
+    device.requests.slice(start).map((frame) => frame.command),
+    [0xc06b],
+  )
+  device.reply(device.requests.at(-1)!, [1, 1, 2, 3, 4, 5, 6, 0])
+  await setImmediate()
+  assert.equal(device.state.auracast, true)
+  assert.throws(() => session.change({ dual: true }), /Double connexion/)
+})
+
+test("leaving stereo drops peer details and prevents incompatible changes in party mode", async (t) => {
+  const { device, session } = await fixture(t, undefined, "E494")
+  const event = { id: 0, command: 0xe026, data: new Uint8Array() }
+  device.reply(event, [1, 0, 85, 1, 2, 3, 4, 5, 6])
+  await setImmediate()
+  assert.deepEqual(device.state.speakerGroup, { mode: "stereo", channel: "left", peerBattery: 85 })
+  device.reply(event, [2])
+  await setImmediate()
+  assert.deepEqual(device.state.speakerGroup, { mode: "party" })
+  assert.throws(() => session.change({ eq: 1 }), /mode fête/)
+})
+
+test("Ear (open) only asks about adaptive volume after a compatible firmware reply", async (t) => {
+  const { device } = await fixture(t, undefined, "B174")
+  const version = device.requests.find((r) => r.command === 0xc042)!
+  assert.equal(
+    device.requests.some((r) => r.command === 0xc061),
+    false,
+  )
+  device.reply(version, [...new TextEncoder().encode("1.0.1.27")])
+  await setImmediate()
+  assert.equal(device.requests.at(-1)?.command, 0xc061)
+  assert.equal(device.state.adapterVolume, 0)
+  device.reply(version, [...new TextEncoder().encode("1.0.1.28")])
+  await setImmediate()
+  assert.equal(device.state.adapterVolume, undefined)
 })

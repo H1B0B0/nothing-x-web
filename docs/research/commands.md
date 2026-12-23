@@ -1,8 +1,8 @@
 # Android command index
 
-The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 60 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
+The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 63 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
 
-Of 12 additional values in the web client, 12 also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.
+Of 20 additional values in the web client, 18 also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.
 
 ## ARMv7 cross-check
 
@@ -10,27 +10,36 @@ The pinned library contains 97 distinct immediate values in the selected audio r
 
 | Additional web value | ARM instruction offsets | Web files |
 | --- | --- | --- |
+| 0xC045 | 0x200a474, 0x200a58c | settings.ts |
 | 0xC05A | 0x20121f8 | session.ts, audioOptions.ts |
 | 0xC05E | 0x200eed0 | settings.ts |
 | 0xC05F | 0x2011024 | audioOptions.ts |
 | 0xC060 | 0x200ec54 | settings.ts |
+| 0xC061 | 0x3ab3eac | session.ts, audioOptions.ts |
 | 0xC064 | 0x3a97658 | audioOptions.ts |
 | 0xC067 | 0x20162cc, 0x3917050 | audioOptions.ts |
+| 0xC06B | 0x2f2a8f4 | settings.ts, session.ts |
+| 0xC078 | 0x2016fac, 0x2ec4ff0 | session.ts, audioOptions.ts |
+| 0xE025 | — | session.ts |
+| 0xE026 | — | settings.ts |
 | 0xF05C | 0x2012f2c | audioOptions.ts |
 | 0xF05F | 0x2ec0a1c | settings.ts |
 | 0xF060 | 0x36aa0c0 | audioOptions.ts |
 | 0xF061 | 0x2ec0104 | settings.ts |
+| 0xF063 | 0x36ac40c | audioOptions.ts |
 | 0xF065 | 0x357ae7c | audioOptions.ts |
 | 0xF068 | 0x36ab5b4 | audioOptions.ts |
+| 0xF07E | 0x2ec48c8 | audioOptions.ts |
 
 ## Watch frame construction
 
-The analysis matched 26 distinct command pairs to constant F5 constructors. Each site sets the header, family, fragment count, index and command in the same object. The first field is the command family. The second distinguishes operations. Offsets refer to the uncompressed ARMv7 libapp.so in this build.
+The analysis matched 39 distinct command pairs to constant F5 constructors. Each site sets the header, family, fragment count, index and command in the same object. The first field is the command family. The second distinguishes operations. Offsets refer to the uncompressed ARMv7 libapp.so in this build.
 
-Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). The code is shared across devices. A match does not establish support on a particular model, the body format or authority to use a private service. No watch writes are made by this analysis.
+Labels combine [Android builder observations](planner-v7.md), [sensor formats](history-v7.md), [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). The code is shared across devices. A match does not establish support on a particular model, the body format or authority to use a private service. No watch writes are made by this analysis.
 
 | Pair | Likely operation | ARM instruction offsets |
 | --- | --- | --- |
+| 005C 0002 | Battery status query | 0x3f14370 |
 | 005E 0001 | Activity goals | 0x1f62ae4 |
 | 005F 0001 | Time format | 0x1f6249c |
 | 0060 0001 | Stand reminder · set | 0x35f04dc |
@@ -41,6 +50,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0062 0002 | Raise to wake · query | 0x308b524 |
 | 0063 0001 | Alarm · set | 0x3c2a724 |
 | 0063 0002 | Alarm · query | 0x3c2cb30 |
+| 0095 0001 | Activity profile | 0x1f60d3c |
 | 0099 0001 | Do not disturb · set | 0x1f5f98c, 0x3f94cd4 |
 | 0099 0002 | Do not disturb · query | 0x2f90e8c |
 | 009B 0001 | Heart rate monitoring · set | 0x35e7050, 0x3edd460 |
@@ -53,10 +63,21 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | FFFF 9067 | Length unit | 0x1f61f88 |
 | FFFF 9068 | Temperature unit | 0x1f619fc |
 | FFFF 906B | Weather | 0x1f641c0 |
+| FFFF 906D | Home screen widgets | 0x361c34c, 0x361c6c4, 0x3aac91c |
 | FFFF 906E | Message notification | 0x3f68720 |
+| FFFF 9071 | Cycle preferences | 0x1fc0b4c |
+| FFFF 9072 | Task reminders | 0x1f70c80, 0x37331d8 |
 | FFFF 9073 | Quick replies | 0x1f5d80c |
 | FFFF 9074 | Sleep target | 0x3a10934, 0x3a17640 |
+| FFFF 9079 | Activity score | 0x1fbf4cc |
 | FFFF 9083 | World clock daylight saving time | 0x361b2e4 |
+| FFFF 908C | Health monitoring interval | 0x35e8928, 0x35ecb44 |
+| FFFF 9092 | Crown and gesture assignments | 0x2fd88d0, 0x2fd9434, 0x2fe7c30, 0x2fe8338, 0x3aab830, 0x3ac4210 |
+| FFFF 9096 | Advanced sleep monitoring | 0x35e5c48, 0x35e9b64 |
+| FFFF 90A2 | Scheduled Do Not Disturb | 0x308b890, 0x399e408 |
+| FFFF 90C5 | Quick gesture switch | 0x308b254, 0x373ccf8 |
+| FFFF 90E0 | Stand reminder v2 | 0x35e9218, 0x35f07dc |
+| FFFF 90E1 | Water reminder v2 | 0x35e9854, 0x35f3c1c |
 
 ## Audio
 
@@ -83,7 +104,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC015 | GET_CODEC_CAPABILITY | — | — | — |
 | 0xC016 | GET_MANUFACTURE | — | — | — |
 | 0xC017 | GET_BOX_LED_COLOR | — | settings.ts | — |
-| 0xC018 | GET_KEY_CONFIGURATION | keyConfiguration | settings.ts | 1 |
+| 0xC018 | GET_KEY_CONFIGURATION | keyConfiguration | settings.ts, session.ts | 1 |
 | 0xC019 | GET_DEVICE_WORKING_STATUS | — | — | — |
 | 0xC01C | GET_DEVICE_MODEL | deviceModel | settings.ts | — |
 | 0xC01D | GET_NOISE_REDUCTION_CONFIGURATION | — | — | — |
@@ -92,7 +113,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC020 | GET_PERSONALIZED_ANC | personalizedAnc | audioOptions.ts | 1 |
 | 0xC021 | GET_PERSONALIZED_NOISE_VALUE | — | — | 1 |
 | 0xC022 | GET_MIMI_ENABLE | mimiSwitch | audioOptions.ts | — |
-| 0xC023 | GET_MIMI_INTENSITY | mimiIntensity | — | — |
+| 0xC023 | GET_MIMI_INTENSITY | mimiIntensity | settings.ts | — |
 | 0xC024 | GET_MIMI_PRESET_ID | mimiPreset | — | — |
 | 0xC025 | GET_MIMI_FITTING_TECH_LEVEL | mimiFetchLevel | — | — |
 | 0xC026 | GET_3D_MODE | thirdSound | — | — |
@@ -138,7 +159,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xE00C | EVENT_PERSONALIZE_SYNC_NOTIFICATION | — | — | — |
 | 0xE00D | EVENT_TIP_FIT_RESULT | — | settings.ts | — |
 | 0xE00E | EVENT_DUAL_DEVICE_CONNECT_STATE | — | session.ts | — |
-| 0xE014 | EVENT_MAGIC_BUTTON | — | — | — |
+| 0xE014 | EVENT_MAGIC_BUTTON | — | settings.ts | — |
 | 0xE015 | EVENT_HEAD_TRACK | — | — | — |
 | 0xE016 | EVENT_LE_AUDIO_CONNECT | — | — | — |
 | 0xE018 | EVENT_RECORDING | — | settings.ts | — |
@@ -159,7 +180,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xF013 | SET_CALIBRATION_FORCE | — | — | 1 |
 | 0xF014 | SET_LEAK_DETECT | — | session.ts | 2 |
 | 0xF015 | SET_MIMI_ENABLE | mimiSwitch | audioOptions.ts | — |
-| 0xF016 | SET_MIMI_INTENSITY | mimiIntensity | — | — |
+| 0xF016 | SET_MIMI_INTENSITY | mimiIntensity | settings.ts | — |
 | 0xF017 | SET_MIMI_PRESET_PAYLOAD | mimiPresetPayLoad | — | — |
 | 0xF018 | SET_MIMI_PRESET_ID | mimiPreset | — | — |
 | 0xF019 | SET_3D_SOUND | thirdSound | — | — |

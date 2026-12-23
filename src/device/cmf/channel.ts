@@ -52,10 +52,11 @@ export class Channel {
           if (family === vendor && command === 0xa061) throw Error()
           const pending = this.pending
           if (
-            pending &&
+            pending?.armed &&
             pending === expected &&
             family === pending.family &&
-            command === pending.command
+            command === pending.command &&
+            !(command === 0xa06b && body.length === 32)
           )
             pending.finish(body)
           else this.onEvent?.(packet)
@@ -131,6 +132,7 @@ export class Channel {
       const finish = (data?: Bytes) => {
         if (this.pending !== job) return
         if (data && !sent) {
+          job.armed = false
           received = data
           return
         }
@@ -152,7 +154,10 @@ export class Channel {
       this.pending = job
       const timer = setTimeout(() => {
         if (!sent) this.close("Écriture Bluetooth interrompue.")
-        else if ((family === 0x5c && command === 1) || (family === vendor && command === 0x8004))
+        else if (
+          (family === 0x5c && command === 1) ||
+          (family === vendor && (command === 0x8004 || command === 0x906b))
+        )
           finish()
         else
           this.close("Aucune confirmation de la montre. Session fermée pour éviter une réponse tardive.")

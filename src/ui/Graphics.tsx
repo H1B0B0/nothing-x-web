@@ -3,6 +3,68 @@ import { Zap } from "lucide-react"
 import { batteryLabels } from "../device/models"
 import type { Battery } from "../device/settings"
 
+export function Orbit() {
+  return (
+    <svg
+      aria-hidden
+      className="pointer-events-none absolute inset-0 size-full"
+      viewBox="0 0 600 500"
+      fill="none"
+    >
+      <g stroke="currentColor">
+        <circle cx="300" cy="250" r="238" opacity=".17" />
+        <circle cx="300" cy="250" r="218" strokeWidth="4" strokeDasharray="1 9" opacity=".34" />
+        <circle cx="300" cy="250" r="165" opacity=".13" />
+      </g>
+      <circle cx="82" cy="155" r="6" fill="var(--color-accent)" />
+      <circle cx="518" cy="345" r="4" fill="currentColor" />
+    </svg>
+  )
+}
+
+export function ProductStage({
+  src,
+  alt = "",
+  compact = false,
+}: {
+  src: string
+  alt?: string
+  compact?: boolean
+}) {
+  return (
+    <div className={"relative grid place-items-center " + (compact ? "h-52" : "h-[230px] sm:h-[360px]")}>
+      <Orbit />
+      <img
+        src={src}
+        alt={alt}
+        className="absolute size-[83%] object-contain drop-shadow-[0_16px_14px_#0003]"
+      />
+    </div>
+  )
+}
+
+type TileProps = { src: string; name: string; code: string; select: () => void }
+export function ProductTile({ src, name, code, select }: TileProps) {
+  return (
+    <button
+      onClick={select}
+      className="group flex min-w-0 flex-col items-center rounded-[22px] bg-tile px-2 py-3 hover:bg-ink hover:text-page focus-visible:-outline-offset-3"
+    >
+      <span className="relative grid aspect-square w-[84px] max-w-full place-items-center rounded-full bg-[#dedee0]">
+        <img
+          src={src}
+          alt=""
+          className="absolute size-[82%] object-contain drop-shadow-md motion-safe:transition-transform group-hover:scale-105"
+        />
+      </span>
+      <span className="mt-2 flex min-h-7 flex-1 items-center text-center text-sm font-medium leading-tight text-balance">
+        {name}
+      </span>
+      <span className="font-mono text-xs text-soft group-hover:text-page">{code}</span>
+    </button>
+  )
+}
+
 export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
   const count = 40
   return (
@@ -47,8 +109,8 @@ export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
         </g>
       </svg>
       <div className="flex flex-col text-center sm:text-left">
-        <span className="text-[13px] text-black/60">{batteryLabels[id]}</span>
-        <b className="flex items-center justify-center gap-1 text-[21px] font-medium tracking-tight sm:justify-start">
+        <span className="text-xs text-black/70 sm:text-[13px]">{batteryLabels[id]}</span>
+        <b className="flex items-center justify-center gap-1 text-xl font-medium tracking-tight tabular-nums sm:justify-start sm:text-2xl">
           {cell ? cell.percent + "%" : "—"}
           {cell?.charging && <Zap size={14} fill="currentColor" aria-label="En charge" />}
         </b>
@@ -60,28 +122,29 @@ export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
 export const Wave = memo(function Wave({ preset = 0, compact }: { preset?: number; compact?: boolean }) {
   const paths = Array.from({ length: 14 }, (_, j) => {
     const points = []
-    for (let i = 0; i <= 86; i++) {
-      const x = i / 86
+    for (let i = 0; i <= 72; i++) {
+      const x = i / 72
       const y =
         49 +
         Math.sin(x * 13 + j * 0.16 + preset * 0.9) * Math.sin(Math.PI * x) * 30 +
         Math.cos(x * 21 - j * 0.13) * 9 +
         (j - 7) * 1.3
-      points.push("M" + (i * 5 + 2) + " " + y.toFixed(1) + "h.01")
+      points.push("M" + (i * 6 + 2) + " " + y.toFixed(1) + "h.01")
     }
     return (
       <path
         key={j}
         stroke={j === 6 ? "var(--color-accent)" : "currentColor"}
-        strokeWidth={j === 6 ? 3.9 : 2.3}
-        opacity={j === 6 ? 1 : 0.74 - Math.abs(j - 6) * 0.09}
+        strokeWidth={j === 6 ? 3 : 1.65}
+        vectorEffect="non-scaling-stroke"
+        opacity={j === 6 ? 1 : 0.7 - Math.abs(j - 6) * 0.085}
         d={points.join("")}
       />
     )
   })
   return (
     <svg
-      viewBox="0 0 434 100"
+      viewBox="0 0 436 100"
       preserveAspectRatio="none"
       className={compact ? "my-2 h-14 w-full" : "my-2 h-24 w-full"}
       strokeLinecap="round"

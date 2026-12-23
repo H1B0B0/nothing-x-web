@@ -1,3 +1,5 @@
+import { CloudSun } from "lucide-react"
+import { RowTitle } from "./CmfNavigation"
 import { useEffect, useRef, useState } from "react"
 import { searchCity, forecast, weather, type Forecast, type City } from "../device/cmf/weather"
 import type { WatchModel } from "../device/watchModels"
@@ -26,8 +28,8 @@ export function CmfWeather({ run, id }: { run: Run; id: WatchModel["id"] }) {
     }
   }
   return (
-    <details className="space-y-3 border-t border-soft/15 pt-4">
-      <summary className="cursor-pointer">Météo · 7 jours</summary>
+    <details className="space-y-3 border-t border-soft/15 pt-2">
+      <RowTitle icon={CloudSun}>Météo · 7 jours</RowTitle>
       <p className="text-xs leading-relaxed text-soft">
         La recherche envoie à{" "}
         <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">

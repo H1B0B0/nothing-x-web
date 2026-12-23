@@ -5,7 +5,11 @@ export function workouts(family: number, b: Bytes) {
   if (!b.length || (!modern && family !== 0x57)) throw Error(invalid)
   // Two legacy sizes can be batched. An ambiguous multiple is not safe to split.
   const widths = modern ? [b.length] : [32, 54].filter((width) => b.length % width === 0)
-  if (widths.length !== 1 || (modern && ![16, 56, 88].includes(b.length))) throw Error(invalid)
+  // A second V3 layout has an exact extension count at byte 42. Its total
+  // size is always 3 mod 4, distinct from the fixed V3 layouts.
+  const counted = modern && b.length >= 43 && b.length === 43 + 4 * b[42]
+  if (widths.length !== 1 || (modern && !counted && ![16, 56, 88].includes(b.length)))
+    throw Error(invalid)
   const size = widths[0]
   return Array.from({ length: b.length / size }, (_, i) => {
     const v = new DataView(b.buffer, b.byteOffset + i * size, size)
@@ -29,20 +33,22 @@ export function workouts(family: number, b: Bytes) {
       kcal > 30000
     )
       throw Error(invalid)
-    const base = modern ? 56 : 10
-    const steps = size >= base + 8 ? int(base) : undefined
+    const base = counted ? 43 : modern ? 56 : 10
+    const onFoot = [1, 2, 3, 4, 25, 26, 27, 38, 39].includes(sport)
+    const steps = size >= base + 8 && onFoot ? int(base) : undefined
     const metres = size >= base + 8 ? int(base + 4) : undefined
     if ((steps ?? 0) > 300000 || (metres ?? 0) > 1500000) throw Error(invalid)
-    // Only the extended 54-byte legacy record has verified offsets for these fields.
+    if (counted && v.getUint8(16) > 2) throw Error(invalid)
+    const offset = counted ? 18 : 32
     const extra =
-      size === 54
+      size === 54 || counted
         ? {
-            load: short(32),
-            aerobic: short(34) / 100,
-            anaerobic: short(36) / 100,
-            recovery: short(38),
-            zones: [40, 42, 44, 46, 48].map(short),
-            score: int(50) / 1000,
+            load: short(offset),
+            aerobic: short(offset + 2) / 100,
+            anaerobic: short(offset + 4) / 100,
+            recovery: short(offset + 6),
+            zones: [8, 10, 12, 14, 16].map((k) => short(offset + k)),
+            score: counted ? undefined : int(50) / 1000,
           }
         : undefined
     if (
@@ -51,7 +57,7 @@ export function workouts(family: number, b: Bytes) {
         extra.anaerobic > 5 ||
         extra.recovery > 10080 ||
         extra.load > 10000 ||
-        extra.score > 10000 ||
+        (extra.score ?? 0) > 10000 ||
         extra.zones.reduce((a, t) => a + t, 0) * 60 > duration + 300)
     )
       throw Error(invalid)
@@ -76,7 +82,15 @@ export function workouts(family: number, b: Bytes) {
       run.stride < 400
         ? run
         : undefined
-    return { start, end, duration, sport, bpm, kcal, metres, steps, extra, running }
+    const pace = onFoot
+      ? counted && size >= 55
+        ? int(51)
+        : size === 54
+          ? short(18)
+          : undefined
+      : undefined
+    const averagePace = pace && pace >= 60 && pace <= 3600 ? pace : undefined
+    return { start, end, duration, sport, bpm, kcal, metres, steps, extra, running, averagePace }
   })
 }
 
@@ -103,7 +117,9 @@ export class Tracks {
     }
   }
   // Match only points within a unique workout window, irrespective of packet order.
-  match(sessions: ReturnType<typeof workouts>) {
+  match(sessions: ReturnType<typeof workouts>, samples: ReadonlyMap<number, number>) {
+    const beats = [...samples.entries()].sort(([t], [u]) => t - u)
+    let j = 0
     const fixes = [...this.points.values()].sort((a, b) => a.time - b.time)
     let i = 0,
       after = 0
@@ -117,8 +133,19 @@ export class Tracks {
           const p = fixes[i++]
           if (p.time >= w.start && p.time > after) points.push(p)
         }
+        let min = Infinity,
+          max = 0,
+          count = 0
+        while (j < beats.length && beats[j][0] <= w.end && beats[j][0] < next) {
+          const [time, bpm] = beats[j++]
+          if (time >= w.start && time > after) {
+            min = Math.min(min, bpm)
+            max = Math.max(max, bpm)
+            count++
+          }
+        }
         after = Math.max(after, w.end)
-        return { ...w, points }
+        return { ...w, points, pulse: count ? { min, max, count } : undefined }
       })
       .reverse()
   }

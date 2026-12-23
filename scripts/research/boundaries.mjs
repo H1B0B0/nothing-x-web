@@ -14,12 +14,12 @@ const groups = [
   [
     "Watch services",
     "aiDial aiCoach aiRecording chatGPT epo",
-    "The service contract, account or data provider and device transfer path are missing.",
+    "The Watch 3 Pro can show a course count. Coaching, account services, voice features and satellite assistance require additional service and device integration.",
   ],
   [
     "Weather",
     "weatherUpdate",
-    "A manual Open-Meteo search provides a one-time forecast. The watch must accept the message version and confirm receipt. Check the display manually.",
+    "A manual Open-Meteo search provides a one-time forecast. The watch can request a forecast without acknowledging delivery. Check the display manually.",
   ],
   [
     "Phone integration",
@@ -29,12 +29,12 @@ const groups = [
   [
     "Watch settings",
     "alarms commonSports dnd dndScheduled findDevice goal hour24 length reminder temperature wakeOn weight widgets worldClock workoutDetection quickGestures aiCrownShortcut videoDial",
-    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. DND requires a simple flag. D398 widgets are read-only. Units, time format and goals still need manual verification.",
+    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule and gesture switch. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Weight input converts locally. Device settings require physical verification.",
   ],
   [
     "Private health features",
     "healthInfo healthMonitoring healthReminder activeScore cycles trainingLoad cyclesSwitch healthInterval heartRateInterval maxOxy sleepAdvance sleepMode sleepSwitch",
-    "The owner can send a profile and change reminders and monitoring settings. Only extended legacy workouts expose score and load. Additional metrics, alerts and advanced schedules need validated layouts and explicit consent.",
+    "The owner can send a profile and change reminders and monitoring settings. Compatible records can show vitality, sleep and training load. Cycle changes preserve recorded dates. Additional metrics and health alerts need hardware verification.",
   ],
   [
     "Source services",
@@ -44,7 +44,7 @@ const groups = [
   [
     "Audio routing",
     "supportAuracast supportPartyMode supportStereMode",
-    "The serial profile cannot establish a second speaker link or a system broadcast route. Peer discovery and group control remain unverified.",
+    "Group mode and Auracast connection status are read-only. Discovery, creating groups and joining broadcasts remain unavailable.",
   ],
   [
     "Pairing management",
@@ -59,7 +59,7 @@ const groups = [
   [
     "Calibration",
     "transparencyModeCalibration personalizedAnc audiodo mimi",
-    "Existing profiles may be selectable. The measurement and calibration procedures are missing.",
+    "Existing profiles may be selectable. Ear (2) and Ear expose Mimi intensity on compatible versions. The measurement and calibration procedures are missing.",
   ],
   [
     "Audio processing",
@@ -69,7 +69,7 @@ const groups = [
   [
     "Gesture integrations",
     "controls magicButton smartKnob clipSmartDial",
-    "The web client maps configurable gesture slots. Platform actions, service integrations and fixed actions can depend on the phone.",
+    "The web client maps configurable gesture slots, restores compatible defaults and can copy matching controls between sides. Platform actions, service integrations and fixed actions can depend on the phone.",
   ],
   [
     "Local diagnostics",

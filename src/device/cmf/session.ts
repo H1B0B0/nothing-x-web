@@ -1,3 +1,5 @@
+import { commands, validateSection, changed, type Section, type Edit } from "./planner.ts"
+import { heartInterval, vitality } from "./measurements.ts"
 import { weather, type Forecast } from "./weather.ts"
 import type { Bytes } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
@@ -9,7 +11,6 @@ import {
   editReply,
   profile,
   message,
-  widgets,
   type Contact,
 } from "./personal.ts"
 import { History } from "./history.ts"
@@ -26,6 +27,7 @@ import {
   testNotification,
 } from "./records.ts"
 
+const sensors = { pulse: 1, oxygen: 2, stress: 4 } as const
 const bytes = Uint8Array.of.bind(Uint8Array)
 const equal = (a: Bytes, b: Bytes) => a.length === b.length && a.every((n, i) => n === b[i])
 const invalid = "Réponse absente ou inconnue. Vérifiez la montre."
@@ -56,11 +58,12 @@ export class Session {
     return this.battery()
   }
   async battery() {
-    const data = await this.channel.request(0x5c, 1, 1)
+    const watch3 = this.model === "D399"
+    const data = await this.channel.request(0x5c, watch3 ? 2 : 1, 1)
     if (!data) return
-    if (data.length !== 2 || data[0] > 100 || data[1] > 1) throw Error(invalid)
+    if (data.length !== 2 || data[0] > 100 || data[1] > (watch3 ? 3 : 1)) throw Error(invalid)
     this.ready = true
-    return { level: data[0], charging: !!data[1] }
+    return { level: data[0], charging: data[1] === 1 || data[1] === 2 }
   }
   async syncClock(observed: string, started: Date, confirmed: boolean) {
     if (this.ready || this.clockSent) throw Error("Mise à l’heure indisponible.")
@@ -112,7 +115,11 @@ export class Session {
       setting === "sports"
         ? promote(current, index)
         : setting === "alarm"
-          ? changeAlarm(current, index, value, enabled, fields?.get("label")?.toString())
+          ? changeAlarm(current, index, value, enabled, fields?.get("label")?.toString(), {
+              model: this.model,
+              repeat: fields?.get("repeat")?.toString(),
+              operation: fields?.get("operation")?.toString(),
+            })
           : setting === "water" || setting === "standing"
             ? changeReminder(
                 current,
@@ -143,7 +150,7 @@ export class Session {
       case "pulse":
       case "oxygen":
       case "stress":
-        return this.send(0x9b, bytes({ pulse: 1, oxygen: 2, stress: 4 }[option], value))
+        return this.send(0x9b, bytes(sensors[option], value))
     }
   }
   async list(type: "contacts" | "replies") {
@@ -170,12 +177,28 @@ export class Session {
     if (!equal(next, await this.list(type))) throw Error("Liste relue différente. Vérifiez la montre.")
     return next
   }
-  async cards() {
+  async planner(section: Section) {
     this.check()
-    if (this.model !== "D398") throw Error(invalid)
-    const data = await this.channel.request(vendor, 0x906d, 0xa06d, bytes(0))
-    if (!data) throw Error(invalid)
-    return widgets(data)
+    if (this.model === "D395") throw Error(invalid)
+    if ((section === "quick" || section === "quiet") && this.model !== "D399") throw Error(invalid)
+    const cmd = commands[section]
+    const b = await this.channel.request(vendor, cmd, cmd + 0x1000, bytes(0))
+    if (!b) throw Error(invalid)
+    validateSection(section, b)
+    return b
+  }
+  async editPlanner(previous: Bytes, edit: Edit) {
+    if (edit.kind === "screens" && this.model !== "D398") throw Error(invalid)
+    const next = changed(previous, edit)
+    if (!equal(previous, await this.planner(edit.kind)))
+      throw Error("La montre a changé. Relisez avant de modifier.")
+    if (equal(previous, next)) return previous
+    const cmd = commands[edit.kind]
+    const ack = await this.channel.request(vendor, cmd, cmd + 0x1000, next)
+    if (!ack || (ack.length && !equal(ack, bytes(0)) && !equal(ack, next))) throw Error(invalid)
+    const actual = await this.planner(edit.kind)
+    if (!equal(next, actual)) throw Error("Valeur relue différente. Vérifiez le réglage sur la montre.")
+    return actual
   }
   health(height: number, weight: number, age: number, sex: number) {
     return this.send(0x95, profile(height, weight, age, sex))
@@ -184,12 +207,22 @@ export class Session {
     if (this.model === "D399") throw Error(invalid)
     return this.send(0x65, message(title, text, Date.now()))
   }
-  sendWeather(city: string, data: Forecast) {
-    return this.send(vendor, weather(this.model, city, data, Date.now()), 0x906b)
+  async sendWeather(city: string, data: Forecast) {
+    this.check()
+    const result = await this.channel.request(
+      vendor,
+      0x906b,
+      0xa06b,
+      weather(this.model, city, data, Date.now()),
+      3000,
+    )
+    if (!result) return "Météo envoyée sans confirmation. Vérifiez la montre."
+    if (result.length && !equal(result, bytes(0))) throw Error(invalid)
+    return "Accusé de réception reçu. Vérifiez la météo sur la montre."
   }
   async faces() {
     this.check()
-    if (this.model !== "D398") throw Error(invalid)
+    if (this.model === "D395") throw Error(invalid)
     const result = await this.channel.request(vendor, 0x9055, 0xa055, bytes(0))
     if (!result) throw Error(invalid)
     return installed(result)
@@ -205,6 +238,8 @@ export class Session {
     const power = await this.battery()
     if (!power || power.level < 30) throw Error("Chargez la montre à 30 % minimum avant l’envoi.")
     const before = await this.faces()
+    if (before.ids.includes(0xffffffff))
+      throw Error("Un cadran photo est déjà présent. Aucun remplacement automatique.")
     if (before.ids.length >= before.capacity)
       throw Error("Aucun emplacement libre. Aucun cadran supprimé.")
     await this.channel.photo(full, thumb, style, progress)
@@ -247,10 +282,37 @@ export class Session {
     const result = await this.channel.request(vendor, 0x905c, 0xa05c, body, 2500)
     if (!result) throw Error("La montre ne répond pas au lecteur.")
   }
+  async monitoring(sensor: keyof typeof sensors) {
+    this.check()
+    const id = sensors[sensor]
+    if (!Number.isInteger(id)) throw Error(invalid)
+    const data = await this.channel.request(0x9b, 2, 1, bytes(id))
+    if (data?.length !== 2 || data[0] !== id || data[1] > 1) throw Error(invalid)
+    return data[1] === 1
+  }
+  async advancedSleep() {
+    this.check()
+    if (this.model !== "D399") throw Error(invalid)
+    const data = await this.channel.request(vendor, 0x9096, 0xa096, bytes(0))
+    if (data?.length !== 2 || data[0] !== 1 || data[1] > 1) throw Error(invalid)
+    return data[1] === 1
+  }
+  async heartInterval() {
+    this.check()
+    if (this.model !== "D399") throw Error(invalid)
+    const data = await this.channel.request(vendor, 0x908c, 0xa08c, bytes(0, 1))
+    if (!data) throw Error(invalid)
+    return heartInterval(data)
+  }
+  async vitality() {
+    this.check()
+    if (this.model === "D395") throw Error(invalid)
+    const data = await this.channel.request(vendor, 0x9079, 0xa079, bytes(0))
+    if (!data) throw Error(invalid)
+    return vitality(data)
+  }
   async history(update: (count: number) => void, includeRoutes = false) {
     this.check()
-    const first = await this.channel.request(vendor, 0x8005, 5)
-    if (first?.[0] !== 1) throw Error(invalid)
     const data = new History(includeRoutes)
     let finish!: (ok: boolean) => void
     const done = new Promise<boolean>((resolve) => {
@@ -266,10 +328,22 @@ export class Session {
       }
     }
     try {
-      const second = await this.channel.request(vendor, 0x9057, 0xa057)
-      if (!second || second.length !== 8) throw Error(invalid)
+      // Watch 3 Pro pushes records alongside the first ACK. Subscribe
+      // before requesting and use the second handshake only on older models.
+      const first = await this.channel.request(vendor, 0x8005, 5)
+      if (first?.[0] !== 1) throw Error(invalid)
+      if (this.model !== "D399") {
+        const second = await this.channel.request(vendor, 0x9057, 0xa057)
+        if (!second || second.length !== 8) throw Error(invalid)
+      }
       if (!(await done)) throw Error("Transfert interrompu. Aucune synthèse calculée.")
-      return { rows: data.rows, workouts: data.workouts, count: data.count, skipped: data.skipped }
+      return {
+        rows: data.rows,
+        workouts: data.workouts,
+        coachEntries: data.coachEntries,
+        count: data.count,
+        skipped: data.skipped,
+      }
     } catch (error) {
       this.channel.close("Transfert interrompu. Session fermée pour éviter de mélanger les mesures.")
       throw error

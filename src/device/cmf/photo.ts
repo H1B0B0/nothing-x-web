@@ -1,4 +1,4 @@
-import { Receiver, frames, type Bytes, type Packet } from "./frames.ts"
+import { crc32, Receiver, frames, type Bytes, type Packet } from "./frames.ts"
 import { photoDial } from "../dial.ts"
 
 const uuid = (end: string) => "02f00000-0000-0000-0000-00000000ffe" + end
@@ -33,18 +33,19 @@ export function photoChunks(data: Bytes, offset: number, request: Bytes) {
   const start = v.getUint32(0),
     length = v.getUint32(4)
   if (start !== offset || !length || length > 65536 || start + length > data.length) throw Error(invalid)
-  const limit = 155
+  const limit = 160
   const count = Math.ceil(length / limit)
   const chunks = Array.from({ length: count }, (_, i) => {
     const part = data.subarray(start + i * limit, start + Math.min(length, (i + 1) * limit))
-    const out = new Uint8Array(11 + part.length)
+    const out = new Uint8Array(15 + part.length)
     out[0] = 0xf5
     const header = new DataView(out.buffer)
-    // D398 photo transport counts four additional bytes in the header only.
+    // Phone-to-watch plaintext chunks include the little-endian CRC32 tail.
     ;[part.length + 4, 0xffff, count, i + 1, 0x9064].forEach((value, k) =>
       header.setUint16(1 + k * 2, value),
     )
     out.set(part, 11)
+    header.setUint32(11 + part.length, crc32(part), true)
     return out
   })
   return { chunks, end: start + length }

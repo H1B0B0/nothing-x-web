@@ -3,8 +3,11 @@ import {
   ArrowLeft,
   BluetoothSearching,
   ChevronRight,
+  Ear,
+  Headphones,
   LoaderCircle,
   Search,
+  Speaker,
   Watch as WatchIcon,
 } from "lucide-react"
 import { identify } from "../device/fastPair"
@@ -14,9 +17,15 @@ import type { Device } from "../device/useDevice"
 import { watchModels } from "../device/watchModels"
 import type { Watches } from "../device/useWatches"
 import { Watch } from "./Watch"
+import { ProductStage, ProductTile } from "./Graphics"
 
 const categories = ["Écouteurs", "Casques", "Montres CMF", "Enceintes"]
-const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "")
+const categoryIcons = [Ear, Headphones, WatchIcon, Speaker]
+const normalize = (value: string) =>
+  value
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
 
 export function DevicePicker({
   device,
@@ -61,23 +70,25 @@ export function DevicePicker({
     }
   }
 
+  const search = normalize(query)
+  const revision = revisions[model]?.toLowerCase() === search ? revisions[model] : undefined
   const known = localStorage.getItem("lastConnectedModel") === model
   if (detail)
     return (
       <>
-        <button className="flex items-center gap-2 text-sm text-soft" onClick={() => setDetail(false)}>
+        <button
+          className="flex min-h-9 items-center gap-2 text-sm text-soft hover:text-ink"
+          onClick={() => setDetail(false)}
+        >
           <ArrowLeft size={16} /> Tous les appareils
         </button>
-        <div className="rounded-3xl bg-[#eeeeef] p-5 text-center text-[#141416]">
-          <img
-            src={product?.image ?? photo(model)}
-            className="mx-auto mb-4 h-40 max-w-full object-contain"
-            alt=""
-          />
-          <h3 className="title">{devices[model]}</h3>
-          <p className="text-sm">
+        <div className="product relative isolate rounded-3xl p-4 text-center text-[#141416]">
+          <div className="dots absolute inset-0 -z-10 opacity-60" />
+          <ProductStage src={product?.image ?? photo(model)} compact />
+          <h3 className="title mt-2">{devices[model]}</h3>
+          <p className="font-mono text-sm text-black/70">
             {product ? product.color + " · " : ""}
-            {model}
+            {revision ?? model}
           </p>
         </div>
         {profile(model).experimental && (
@@ -92,7 +103,7 @@ export function DevicePicker({
         </p>
         <button
           disabled={!navigator.serial}
-          className="pill w-full bg-ink text-page"
+          className="pill min-h-12 w-full bg-ink text-page"
           onClick={modelLink && !known ? device.chooseAnother : device.connect}
         >
           Connecter
@@ -108,7 +119,6 @@ export function DevicePicker({
       </>
     )
 
-  const search = normalize(query)
   const matchingWatches = watchModels.filter((m) =>
     search
       ? [m.name, m.id, m.code, "Montres CMF"].some((s) => normalize(s).includes(search))
@@ -117,10 +127,9 @@ export function DevicePicker({
   const watch = matchingWatches.length > 0
   const results = catalogue.flatMap(({ name, models }) => {
     const [primary] = models
-    if (!search)
-      return category === categories[name.includes("Headphone") ? 1 : name.includes("Speaker") ? 3 : 0]
-        ? [primary]
-        : []
+    const family = categories[name.includes("Headphone") ? 1 : name.includes("Speaker") ? 3 : 0]
+    if (!search) return category === family ? [primary] : []
+    if (normalize(family).startsWith(search) && search.length >= 3) return [primary]
     const label = normalize(name.startsWith("CMF") ? name : "Nothing " + name)
     const match = models.find(
       (id) => (label + normalize(id)).includes(search) || revisions[id]?.toLowerCase() === search,
@@ -132,7 +141,7 @@ export function DevicePicker({
     <>
       {status !== "demo" && !watch && (
         <button
-          className="row w-full rounded-3xl bg-tile p-4 text-left"
+          className="row group w-full rounded-3xl bg-tile p-4 text-left enabled:hover:brightness-110"
           disabled={!navigator.serial}
           onClick={() => (scanning ? scan.current?.abort() : discover())}
         >
@@ -151,7 +160,10 @@ export function DevicePicker({
                   : "Ouvrez cette page dans Chrome"}
             </span>
           </span>
-          <ChevronRight className="shrink-0 text-soft" size={18} />
+          <ChevronRight
+            className="shrink-0 text-soft transition-transform group-enabled:group-hover:translate-x-1"
+            size={18}
+          />
         </button>
       )}
       {error && (
@@ -184,51 +196,44 @@ export function DevicePicker({
           <input
             type="search"
             aria-label="Rechercher un modèle"
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none!"
+            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-soft outline-none!"
             placeholder="Rechercher un modèle"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
         {!search && (
-          <div className="grid grid-cols-2 gap-1 sm:flex sm:justify-between">
-            {categories.map((name, i) => (
-              <button
-                key={name}
-                onClick={() => setCategory(name)}
-                aria-pressed={category === name}
-                className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-full px-1 text-xs text-soft aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
-              >
-                {i === 2 && <WatchIcon className="max-sm:hidden" size={16} />}
-                {name}
-              </button>
-            ))}
+          <div className="grid grid-cols-2 gap-1 rounded-[24px] bg-page p-1 sm:grid-cols-4">
+            {categories.map((name, i) => {
+              const Icon = categoryIcons[i]
+              return (
+                <button
+                  key={name}
+                  onClick={() => setCategory(name)}
+                  aria-pressed={category === name}
+                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-full px-1 text-xs font-medium text-soft hover:text-ink aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
+                >
+                  <Icon size={16} />
+                  {name}
+                </button>
+              )
+            })}
           </div>
         )}
         {watch && <Watch models={matchingWatches} add={addWatch} />}
         {results.length ? (
-          <div className="grid max-h-[min(42dvh,332px)] grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3">
+          <div className="grid max-h-[min(42dvh,368px)] grid-cols-2 gap-2 overflow-y-auto overscroll-contain [scrollbar-width:thin] min-[460px]:grid-cols-3 sm:grid-cols-4">
             {results.map((id) => (
-              <button
+              <ProductTile
                 key={id}
-                onClick={() => {
+                src={thumbnail(id)}
+                name={devices[id]}
+                code={revisions[id]?.toLowerCase() === search ? revisions[id]! : id}
+                select={() => {
                   device.select(id)
                   setDetail(true)
                 }}
-                className="group flex min-w-0 flex-col items-center rounded-3xl bg-tile px-2 py-3 text-center hover:brightness-110 focus-visible:-outline-offset-2"
-              >
-                <img
-                  src={thumbnail(id)}
-                  className="h-20 w-24 max-w-full object-contain drop-shadow-md motion-safe:transition-transform group-hover:scale-105"
-                  alt=""
-                />
-                <span className="flex h-10 items-center text-balance text-sm font-medium leading-tight">
-                  {devices[id]}
-                </span>
-                <span className="font-mono text-[11px] text-soft">
-                  {revisions[id]?.toLowerCase() === search ? revisions[id] : id}
-                </span>
-              </button>
+              />
             ))}
           </div>
         ) : (
