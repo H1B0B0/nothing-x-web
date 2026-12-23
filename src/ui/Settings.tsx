@@ -1,3 +1,4 @@
+import { VoiceMemo } from "./VoiceMemo"
 import { Diagnostics } from "./Diagnostics"
 import { Finder } from "./Finder"
 import { Sources } from "./Sources"
@@ -135,6 +136,9 @@ export function Settings({
             <Sources key={"hosts-" + d.active.id} manager={d.active.session.multipoint} />
           )}
           {d.profile.superMic && <MicOptions device={d} floatMenu={floatMenu} />}
+          {d.status === "live" && d.active && (d.model === "B173" || d.model === "B190") && (
+            <VoiceMemo key={"memo-" + d.active.id} model={d.model} request={d.state.memoRequest} />
+          )}
           <AudioOptions key={d.active?.id ?? d.model} device={d} />
           {d.state.features !== undefined && <ReportedFeatures bits={d.state.features} />}
           {d.status === "live" && d.active && <Finder key={"find-" + d.active.id} device={d} />}

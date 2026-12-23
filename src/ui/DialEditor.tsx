@@ -51,7 +51,14 @@ function draw(canvas: HTMLCanvasElement, image: ImageBitmap | undefined, v: View
   ctx.fillRect(0, 0, w, h)
 }
 
-export default function DialEditor({ model }: { model?: WatchModel }) {
+export default function DialEditor({
+  model,
+  install,
+}: {
+  model?: WatchModel
+  install?: (full: ImageData, thumb: ImageData, style: number) => void
+}) {
+  const [style, setStyle] = useState(0)
   const [selected, select] = useState<WatchModel>(model ?? watchModels[0])
   const [view, setView] = useState(initial)
   const [image, setImage] = useState<ImageBitmap>()
@@ -97,7 +104,7 @@ export default function DialEditor({ model }: { model?: WatchModel }) {
       if (token === generation.current) setBusy(false)
     }
   }
-  function save(binary: boolean) {
+  function save(binary: boolean, transfer = false) {
     const full = canvas.current!
     const name = selected.id + "-fond"
     if (!binary) {
@@ -112,6 +119,10 @@ export default function DialEditor({ model }: { model?: WatchModel }) {
     thumb.height = thumbHeight
     draw(thumb, image, view)
     const pixels = (c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, c.width, c.height)
+    if (transfer && install) {
+      install(pixels(full), pixels(thumb), style)
+      return
+    }
     download(new Blob([photoDial(selected.id, pixels(full), pixels(thumb))]), name + ".bin")
   }
   function slider(label: string, key: keyof View, min: number, max: number) {
@@ -244,9 +255,29 @@ export default function DialEditor({ model }: { model?: WatchModel }) {
         )}
       </div>
       <p className="text-xs leading-relaxed text-soft">
-        Seul le fond est exporté. La photo reste sur cet appareil. Aucun envoi vers la montre.
+        {install
+          ? "Une copie du fond sera enregistrée sur la montre. L’heure sera dessinée par la montre, son emplacement peut différer de l’aperçu."
+          : "Seul le fond est exporté. La photo reste sur cet appareil. Aucun envoi vers la montre."}
         {selected.id === "D398" && " Le format BIN est expérimental et réservé à la Watch Pro 2."}
       </p>
+      {install && (
+        <>
+          <Select
+            aria-label="Style de l’heure"
+            value={style}
+            onChange={(e) => setStyle(Number(e.target.value))}
+          >
+            {[0, 1, 2, 3, 4].map((n) => (
+              <option key={n} value={n}>
+                Horloge · style {n + 1}
+              </option>
+            ))}
+          </Select>
+          <button className="pill bg-ink text-page" disabled={busy} onClick={() => save(true, true)}>
+            Ajouter ce cadran
+          </button>
+        </>
+      )}
     </section>
   )
 }

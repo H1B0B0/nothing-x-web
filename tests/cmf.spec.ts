@@ -14,6 +14,10 @@ async function connect(
   let wake = 0,
     reads = 0,
     paused = false
+  let quiet = 0
+  let contacts: number[] = []
+  let answers = [2, 2, 14, 1, 0, 65, 21, 2, 0, 79, 75]
+  const parts: Buffer[] = []
   const log: number[] = []
   await page.exposeFunction("cmfResponse", (array: number[]) => {
     const packet = Buffer.from(array)
@@ -22,8 +26,14 @@ async function connect(
     log.push(family * 65536 + cmd)
     const decoder = createDecipheriv("aes-128-cbc", key, iv)
     const plain = Buffer.concat([decoder.update(packet.subarray(11)), decoder.final()])
-    const payload = plain.subarray(0, -4)
+    let payload = plain.subarray(0, -4)
     expect(plain.readUInt32LE(plain.length - 4)).toBe(crc32(payload))
+    if (packet.readUInt16BE(5) > 1) {
+      expect(packet.readUInt16BE(7)).toBe(parts.length + 1)
+      parts.push(payload)
+      if (parts.length < packet.readUInt16BE(5)) return []
+      payload = Buffer.concat(parts.splice(0))
+    }
     function reply(command: number, body: number[], group = family) {
       const data = Buffer.alloc(body.length + 4)
       data.set(body)
@@ -53,6 +63,35 @@ async function connect(
       if (mode !== "wrong") wake = payload[0]
       return reply(3, [])
     }
+    if (family === 0x99) {
+      if (cmd === 2) return reply(1, [quiet])
+      quiet = payload[0]
+      return reply(3, [])
+    }
+    if (family === 0xd5) {
+      if (cmd === 2) return reply(1, contacts)
+      contacts = [...payload]
+      return reply(3, [])
+    }
+    if (cmd === 0x9073) {
+      if (payload.length === 1) return reply(0xa073, answers)
+      answers = [...payload]
+      return reply(0xa073, [])
+    }
+    if (cmd === 0x906d) return reply(0xa06d, [1, 0, 2, 1, 2, 93, 0, 97, 0, 1, 3, 92, 0, 4, 0, 90, 2])
+    if (cmd === 0x906b) {
+      expect(payload.length).toBe(199)
+      expect(payload.includes("Paris")).toBe(true)
+      return reply(0xa06b, [])
+    }
+    if (family === 0x95) {
+      expect([...payload]).toEqual([180, 72, 30, 1])
+      return reply(3, [])
+    }
+    if (family === 0x65) {
+      expect(payload.includes("Bonjour")).toBe(true)
+      return reply(3, [])
+    }
     if (cmd === 0x905c) {
       expect(payload.length).toBe(131)
       expect(payload.includes("secret")).toBe(false)
@@ -67,7 +106,19 @@ async function connect(
       const hr = Buffer.alloc(8)
       hr.writeUInt32LE(1750000000)
       hr.writeUInt32LE(81, 4)
-      return [...reply(0xa057, Array(8).fill(0)), ...reply(1, [...hr], 0x53), ...reply(5, [2])]
+      const workout = Buffer.alloc(54)
+      workout.writeUInt32LE(1750000000)
+      workout.writeUInt16LE(720, 4)
+      workout.set([2, 134], 6)
+      workout.writeUInt32LE(1750000760, 26)
+      workout.writeUInt16LE(42, 32)
+      workout.writeUInt32LE(56200, 50)
+      return [
+        ...reply(0xa057, Array(8).fill(0)),
+        ...reply(1, [...hr], 0x53),
+        ...reply(1, [...workout], 0x57),
+        ...reply(5, [2]),
+      ]
     }
     throw Error("Unexpected command")
   })
@@ -140,6 +191,8 @@ for (const model of ["D398", "D395", "D399"]) {
     expect(commands.slice(4)).toEqual([0x620002, 0x620002, 0x620001, 0x620002])
     await page.getByText("Lire mon historique").click()
     await expect(page.getByText(/81 bpm/)).toBeVisible()
+    await page.getByText(/12 min 0 s/).click()
+    await expect(page.getByText("Score d’activité · 56")).toBeVisible()
     expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     await page.getByText("Fermer la session", { exact: true }).click()
     await expect(page.getByLabel("Clé CMF")).toHaveValue("")
@@ -196,4 +249,106 @@ test("local media uses a generic track number and releases the channel", async (
   await expect(page.locator("audio")).toHaveCount(0)
   await page.getByText("Lire sur la montre").click()
   await expect(page.getByRole("checkbox", { name: "Lever du poignet" })).toBeVisible()
+})
+
+test("owner edits are verified and scoped to the open watch panel", async ({ page }) => {
+  const log = await connect(page)
+  await page.getByLabel("Réglage à lire").selectOption("dnd")
+  await page.getByText("Lire sur la montre").click()
+  await page.getByRole("checkbox", { name: "Ne pas déranger" }).check()
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click()
+  await expect(page.getByText(/Valeur vérifiée sur la montre/)).toBeVisible()
+  await page.getByText("Contacts favoris").click()
+  await page.getByText("Lire les contacts").click()
+  await page.getByText("Ajouter un contact").click()
+  await page.locator("input[name=name]").fill("Élise")
+  await page.locator("input[name=phone]").fill("+33 1234")
+  await page.getByText("Ajouter à la montre").click()
+  await expect(page.getByText("Élise")).toBeVisible()
+  await page.getByText("Contacts favoris", { exact: true }).click()
+  await expect(page.getByText("Élise")).toHaveCount(0)
+  await page.getByText("Réponses rapides").click()
+  await page.getByText("Lire les réponses").click()
+  await page.getByLabel("Réponse 1", { exact: true }).fill("À bientôt")
+  await page.getByText("Enregistrer la réponse 1").click()
+  await expect(page.getByText(/Réponses rapides · liste vérifiée/)).toBeVisible()
+  await page.getByText("Lire les widgets").click()
+  await expect(page.getByText("Écran 2 · Lecture seule")).toBeVisible()
+  await page.getByText("Profil d’activité").click()
+  for (const [name, n] of [
+    ["height", "180"],
+    ["weight", "72"],
+    ["age", "30"],
+  ])
+    await page.locator("input[name=" + name + "]").fill(n)
+  await page.getByLabel("Sexe du profil").selectOption("1")
+  await page.getByText("Remplacer le profil").click()
+  await page.getByText("Message sur la montre", { exact: true }).click()
+  await page.getByLabel("Texte du message").fill("Bonjour")
+  await page.getByText("Envoyer à la montre", { exact: true }).click()
+  await expect.poll(() => log.slice(-2)).toEqual([0x950001, 0x650001])
+  expect(log.slice(4, 12)).toEqual([
+    0x990002, 0x990002, 0x990001, 0x990002, 0xd50002, 0xd50002, 0xd50001, 0xd50002,
+  ])
+  expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
+    /Élise|bientôt|Bonjour/,
+  )
+})
+test("weather is opt-in and previewed before a multipart transfer", async ({ page }) => {
+  const log = await connect(page)
+  const urls: string[] = []
+  await page.route("https://*.open-meteo.com/**", (route) => {
+    urls.push(route.request().url())
+    const t = Math.floor(Date.now() / 1000),
+      start = t - (t % 86400),
+      days = Array.from({ length: 7 }, (_, i) => start + i * 86400)
+    return route.fulfill({
+      json:
+        urls.length === 1
+          ? {
+              results: [
+                {
+                  name: "Paris",
+                  country: "France",
+                  timezone: "UTC",
+                  latitude: 48.85121,
+                  longitude: 2.3567,
+                },
+              ],
+            }
+          : {
+              current_units: { temperature_2m: "°C" },
+              daily_units: { temperature_2m_max: "°C" },
+              hourly_units: { temperature_2m: "°C" },
+              current: { temperature_2m: 18, relative_humidity_2m: 50, weather_code: 0, time: t },
+              daily: {
+                time: days,
+                temperature_2m_max: days.map(() => 20),
+                temperature_2m_min: days.map(() => 9),
+                weather_code: days.map(() => 1),
+                sunrise: days.map((d) => d + 21600),
+                sunset: days.map((d) => d + 64800),
+              },
+              hourly: {
+                time: Array.from({ length: 48 }, (_, i) => start + i * 3600),
+                weather_code: Array(48).fill(1),
+                temperature_2m: Array(48).fill(15),
+              },
+            },
+    })
+  })
+  await page.getByText("Météo · 7 jours").click()
+  await page.getByLabel("Ville météo").fill("Paris")
+  expect(urls).toEqual([])
+  await page.getByText("Rechercher la ville").click()
+  await page.getByText("Paris · France").click()
+  await expect(page.getByText("Paris · 18 °C")).toBeVisible()
+  expect(urls).toHaveLength(2)
+  expect(urls[1]).toContain("latitude=48.85&longitude=2.36&")
+  expect(urls.join("")).not.toContain(example.toString("hex"))
+  expect(log).not.toContain(0xffff906b)
+  await page.getByText("Envoyer la météo à la montre").click()
+  await expect(page.getByText(/Accusé de réception reçu/)).toBeVisible()
+  expect(log.slice(-2)).toEqual([0xffff906b, 0xffff906b])
 })

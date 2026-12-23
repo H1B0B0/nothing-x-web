@@ -1,3 +1,4 @@
+import { hasStandby } from "../../src/device/settings.ts"
 import { boundaries } from "./boundaries.mjs"
 import { positions } from "../../src/device/finder.ts"
 import { dialSizes } from "../../src/device/dial.ts"
@@ -62,6 +63,12 @@ for (const [id, row] of Object.entries(inventory)) {
     // All owner-session controls remain conditional pending hardware checks.
     for (const key of [
       "dial",
+      "dnd",
+      "frequentContacts",
+      "healthInfo",
+      "weatherUpdate",
+      "activeScore",
+      "trainingLoad",
       "exerciseReport",
       "heartRate",
       "sleep",
@@ -80,6 +87,8 @@ for (const [id, row] of Object.entries(inventory)) {
       "wakeOn",
     ])
       subset.add(key)
+    if (rule.protocols.quickReplyProtocol === 1) subset.add("quickReply")
+    if (id === "D398") subset.add("widgets")
     if (rule.protocols.appNotificationProtocol === 1) subset.add("appNotification")
     if (rule.protocols.stressProtocol === 1) subset.add("stress")
     if (rule.protocols.todayActivitiesProtocol === 2) subset.add("todayActivities")
@@ -108,6 +117,8 @@ for (const [id, row] of Object.entries(inventory)) {
         throw Error("EQ mask mismatch " + id)
     }
     if (p.presetIds.length && p.eqRead === 0xc01f) implemented.add("eq")
+    if (hasStandby(base)) subset.add("powerOffTime")
+    if (base === "B190") subset.add("recording")
     if (p.speaker) subset.add("ultraBass")
     if (p.customMode) implemented.add("customEQ")
     if (keys.includes("advanced")) subset.add("supportExplore")
@@ -194,7 +205,7 @@ const output = [
   "",
   "A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.",
   "",
-  "Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. The test notification does not mirror system notifications.",
+  "Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. Messages are local to the PWA. Activity scores and training load require the 54-byte summary. D399 summary format 0160 omits those metrics in this implementation. The simple DND switch needs a one-byte reply, which may be unavailable on D399.",
   "",
   "## Remaining work by area",
   "",

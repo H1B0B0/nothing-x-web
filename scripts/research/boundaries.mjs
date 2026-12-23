@@ -4,7 +4,7 @@ const groups = [
   [
     "Local watch files",
     "dial exerciseReport",
-    "The PWA edits backgrounds and reads GPX tracks. Installing a face or retrieving a workout from the watch needs a connected transfer session.",
+    "All models support local PNG and GPX files. Only D398 has an experimental photo transfer. Summary and route retrieval need compatible records in an owner session.",
   ],
   [
     "Watch measurements",
@@ -13,28 +13,33 @@ const groups = [
   ],
   [
     "Watch services",
-    "aiDial aiCoach aiRecording chatGPT weatherUpdate epo",
+    "aiDial aiCoach aiRecording chatGPT epo",
     "The service contract, account or data provider and device transfer path are missing.",
+  ],
+  [
+    "Weather",
+    "weatherUpdate",
+    "A manual Open-Meteo search provides a one-time forecast. The watch must accept the message version and confirm receipt. Check the display manually.",
   ],
   [
     "Phone integration",
     "appNotification notification callReminder frequentContacts calendarSync musicPlayback quickReply",
-    "A browser cannot assume system notification, call, contacts, calendar or media privileges. An owner session supports call reminders, a local player and a test message on compatible versions.",
+    "A browser cannot assume system notification, call, contacts, calendar or media privileges. An owner session can edit favourites and compatible quick replies, show a local message, control a local player and toggle call reminders.",
   ],
   [
     "Watch settings",
     "alarms commonSports dnd dndScheduled findDevice goal hour24 length reminder temperature wakeOn weight widgets worldClock workoutDetection quickGestures aiCrownShortcut videoDial",
-    "Watch settings vary by protocol. The experimental session can edit existing alarms and reorder sports after readback. Units, time format and goals still need manual verification.",
+    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. DND requires a simple flag. D398 widgets are read-only. Units, time format and goals still need manual verification.",
   ],
   [
     "Private health features",
     "healthInfo healthMonitoring healthReminder activeScore cycles trainingLoad cyclesSwitch healthInterval heartRateInterval maxOxy sleepAdvance sleepMode sleepSwitch",
-    "The owner can request monitoring settings and change reminder intervals. Additional metrics, alerts and advanced schedules need validated layouts and explicit consent.",
+    "The owner can send a profile and change reminders and monitoring settings. Only extended legacy workouts expose score and load. Additional metrics, alerts and advanced schedules need validated layouts and explicit consent.",
   ],
   [
     "Source services",
     "essentialSync recording isEssentialNote",
-    "The app has separate note, recording or sync integrations. A button assignment cannot retrieve a recording or synchronise an account.",
+    "The app has separate note, recording or sync integrations. Manual local voice memos require an identifiable microphone and explicit consent. Device recordings and account sync require separate integrations.",
   ],
   [
     "Audio routing",
@@ -49,7 +54,7 @@ const groups = [
   [
     "Audio protocol",
     "powerOffTime adapterVolume supportMoreVolumeMode",
-    "The command association, accepted values, units or transition rules still need verification for this model.",
+    "Standby accepts four minute values only after a matching three-byte report. Timing and other models’ volume ranges still need hardware verification.",
   ],
   [
     "Calibration",

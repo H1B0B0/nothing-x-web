@@ -144,3 +144,39 @@ test("header links directly to the repository on narrow and desktop screens", as
     await expect(link).toHaveAttribute("rel", /noopener/)
   }
 })
+test("local memo requires an explicit action and releases the mic before download", async ({ page }) => {
+  await connect(page)
+  await page.getByLabel("Réglages", { exact: true }).click()
+  expect(await page.evaluate(() => document.body.dataset.requested)).toBeUndefined()
+  await page.getByText("Enregistrer une note").click()
+  await expect(page.locator("body")).toHaveAttribute("data-requested", '{"exact":"headset"}')
+  await expect(page.getByText(/Enregistrement en cours/)).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event("sound")))
+  await page.waitForTimeout(300)
+  await page.getByText("Terminer la note").click()
+  await expect(page.locator("body")).toHaveAttribute("data-stopped", "yes")
+  const link = page.getByText("Télécharger la note")
+  await expect(link).toHaveAttribute("href", /^blob:/)
+  const url = await link.getAttribute("href")
+  await page.getByText("Effacer la note").click()
+  await expect(link).toHaveCount(0)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (u) =>
+          fetch(u!).then(
+            () => false,
+            () => true,
+          ),
+        url,
+      ),
+    )
+    .toBe(true)
+})
+test("memo refuses a different model and never falls back to the default device", async ({ page }) => {
+  await connect(page, "other")
+  await page.getByLabel("Réglages", { exact: true }).click()
+  await page.getByText("Enregistrer une note").click()
+  await expect(page.getByText(/Enregistrement indisponible/)).toBeVisible()
+  expect(await page.evaluate(() => document.body.dataset.requested)).toBeUndefined()
+})

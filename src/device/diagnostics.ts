@@ -9,6 +9,7 @@ const labels: Record<number, string> = {
   0xc01f: "Égaliseur",
   0xc050: "Égaliseur",
   0xc04e: "Boost Bass",
+  0xc011: "Veille automatique",
   0xc041: "Faible latence",
   0xc00e: "Détection de port",
   0xc027: "Double connexion",
@@ -42,6 +43,7 @@ export function checkList(model: Model, state: State) {
 
 // Keep only the outcome. Never retain device bytes, personal names or host lists.
 export function observation(code: number, patch: State) {
+  if (code === 0xc011) return patch.standby ? "Reçu" : "Format inconnu"
   if (code === 0xc007) return patch.battery && Object.keys(patch.battery).length ? "Reçu" : "Incomplet"
   if (code === 0xc042) return patch.firmware ? "Reçu" : "Incomplet"
   if (code === 0xc01e) return patch.anc ? "Reçu" : "Incomplet"

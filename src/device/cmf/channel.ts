@@ -1,3 +1,4 @@
+import { uploadPhoto } from "./photo.ts"
 import { frames, importKey, sessionKey, Receiver, type Bytes, type Packet } from "./frames.ts"
 
 const sentinel = () => Uint8Array.of(0xa5)
@@ -22,6 +23,7 @@ export class Channel {
   private backlog = 0
   private pending?: Pending
   private ended = false
+  private lifetime = new AbortController()
   private subscribed = false
   private server: BluetoothRemoteGATTServer
   private onEnd: (message: string) => void
@@ -170,6 +172,11 @@ export class Channel {
       void send().catch(() => this.close("Écriture Bluetooth impossible. Session fermée."))
     })
   }
+  async photo(full: ImageData, thumb: ImageData, style: number, progress: (percent: number) => void) {
+    this.check()
+    if (!this.key || this.pending) throw Error(closed)
+    await uploadPhoto(this.server, this.key, this.lifetime.signal, full, thumb, style, progress)
+  }
   private unsubscribe() {
     this.rx?.removeEventListener("characteristicvaluechanged", this.notify)
     if (this.subscribed && this.server.connected) void this.rx?.stopNotifications().catch(() => {})
@@ -178,6 +185,7 @@ export class Channel {
   close(message?: string) {
     if (this.ended) return
     this.ended = true
+    this.lifetime.abort()
     this.owner?.fill(0)
     this.pending?.fail()
     this.key = undefined

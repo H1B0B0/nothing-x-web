@@ -23,7 +23,7 @@ function stop(stream: MediaStream) {
   for (const track of stream.getTracks()) track.stop()
 }
 
-async function earInput(signal: AbortSignal) {
+export async function earInput(signal: AbortSignal, matchesLabel = isEar3) {
   const media = navigator.mediaDevices
   let devices = await media.enumerateDevices()
   signal.throwIfAborted()
@@ -42,7 +42,7 @@ async function earInput(signal: AbortSignal) {
   const matches = devices.filter(
     (d) =>
       d.kind === "audioinput" &&
-      isEar3(d.label) &&
+      matchesLabel(d.label) &&
       d.deviceId &&
       !["default", "communications"].includes(d.deviceId),
   )
@@ -56,7 +56,7 @@ async function earInput(signal: AbortSignal) {
       autoGainControl: false,
     },
   })
-  if (signal.aborted || !isEar3(stream.getAudioTracks()[0]?.label ?? "")) {
+  if (signal.aborted || !matchesLabel(stream.getAudioTracks()[0]?.label ?? "")) {
     stop(stream)
     return
   }

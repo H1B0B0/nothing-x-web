@@ -41,6 +41,7 @@ export type OptionKey =
   | "endurance"
   | "advanced"
   | "studio"
+  | "detail"
   | "precision"
   | "night"
 export type OptionsState = Partial<Record<OptionKey, number>>
@@ -102,6 +103,12 @@ export function audioOptions(model: Model) {
     // The main and precision EQs share gain compensation. Never write just one.
     options.push(
       option("studio", "Mode studio", 0xc068, 0),
+      option("detail", "Renforcement des détails", 0xc069, 0xf069, [
+        { label: "Désactivé", data: [0, 1] },
+        { label: "Faible", data: [1, 0] },
+        { label: "Moyen", data: [1, 1] },
+        { label: "Élevé", data: [1, 2] },
+      ]),
       option("advanced", "Égaliseur principal", 0xc04c, 0),
       option("precision", "Égaliseur de précision", 0xc06c, 0),
       option("spatial", "Audio spatial", 0xc04f, 0, [spatial.off, spatial.fixed, spatial.tracked]),
@@ -145,6 +152,10 @@ export function audioOptions(model: Model) {
 export function readOption(model: Model, command: number, data: Uint8Array): OptionsState {
   const match = audioOptions(model).find((o) => o.read === command)
   if (!match || !data.length) return {}
+  if (match.key === "detail") {
+    if (data.length !== 2 || data[0] > 1 || data[1] > 2) return {}
+    return { detail: data[0] === 0 ? 0 : data[1] + 1 }
+  }
   if (match.key === "night" && data.length !== 1 && data.length !== 3) return {}
   // A legacy one-byte spatial status denotes the fixed mode.
   const value = match.choices.findIndex((c) => c.data.every((byte, i) => (data[i] ?? 0) === byte))
@@ -158,6 +169,11 @@ type Current = OptionsState & {
   mic?: boolean
 }
 export function blocked(model: Model, state: Current, key: OptionKey, choice: number) {
+  if (
+    key === "detail" &&
+    (state.studio !== 0 || state.advanced !== 0 || state.precision !== 0 || state.spatial !== 0)
+  )
+    return "Vérifiez que le mode studio, les égaliseurs avancés et l’audio spatial sont désactivés."
   if (key === "voice" && !state.mic) return "Activez d’abord le Super Mic."
   if (key === "codec" && model === "B189" && state.endurance !== 0)
     return "Vérifiez le mode longue autonomie."

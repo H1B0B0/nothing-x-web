@@ -42,6 +42,12 @@ Open **Réglages → Retrouver mon appareil**. The chime can be very loud. Move 
 
 **Réglages → Diagnostic audio** watches read responses for five seconds. The optional clipboard report contains the model code, read command numbers, labels and response statuses. A missing reply can also indicate a busy connection. This check never plays sound.
 
+### Headphone settings and voice memos
+
+**Réglages** offers an experimental standby delay on CMF Headphone Pro and Headphone (a) after a matching device response. Headphone (1) Pro can expose detail enhancement with three levels. Incompatible processing modes limit the available choices.
+
+With Ear (3) or Ear (3a), **Réglages → Note vocale locale** records up to 60 seconds after you press **Enregistrer une note**. Chromium may briefly open your default input for permission. Recording requires one identifiable microphone for that model. A device request never starts recording by itself. Hiding the page while recording discards the unfinished note. Download a WebM before closing settings to keep it. The PWA does not upload recordings or sync with Essential Space.
+
 ### Bass boost
 
 On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. On CMF Speaker S and M, the experimental switch in **Réglages** preserves the intensity returned by the speaker. A missing or zero intensity disables that switch. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
@@ -58,23 +64,27 @@ On CMF Speaker S and M, **Mode nuit** requires a valid timer reply. Enabling it 
 
 Open **Montres CMF → Activité · Fichiers locaux** to inspect a GPX track, even without connecting a watch. The app draws the route locally without map tiles. It skips gaps between track segments when calculating distance and time. The experimental Watch Pro 2 file reader also accepts [decoded records](docs/research/README.md#local-activity-and-live-pulse). Closing the panel discards the results.
 
-On a connected watch, **Lire le pouls** requests standard Bluetooth heart rate notifications only when you choose it. Availability depends on the watch exposing the standard sensor to the browser. Hiding the page, switching watches or stopping the reading discards the value. No health data or coordinates are stored or sent by the app.
+On a connected watch, **Lire le pouls** requests standard Bluetooth heart rate notifications only when you choose it. Availability depends on the watch exposing the standard sensor to the browser. Hiding the page, switching watches or stopping the reading discards the value. The live pulse reader does not store or upload measurements.
 
 ### Experimental watch controls
 
 A recognised CMF Watch Pro, Watch Pro 2 or Watch 3 Pro exposing the command service can show **Commandes CMF · Expérimental**. This optional panel reconnects a previously paired watch using a 32-digit hexadecimal association key you already own. Bluetooth permission alone cannot supply it. Never send anyone your key or include it in a report. Use a trusted build. The PWA uses Web Crypto locally and does not save the key. Hiding the page, switching watches, closing the panel or reaching 15 minutes ends the session.
 
-After a valid battery reply, use **Lire sur la montre** to inspect a setting. The app checks for concurrent edits and verifies changes to existing alarms, reminder intervals, call reminders, wrist wake and sports order. For units, hour format, health monitoring and daily goals, check the result on the watch. An acknowledgement only confirms the response. The local player accepts your own audio files and shares a generic track number with the watch. It controls only playback inside this page.
+**Privacy.** Opening the experimental session does not search for a city or copy phone contacts. A weather search sends the city name to [Open-Meteo](https://open-meteo.com/). Selecting a result sends its rounded coordinates and time zone to that service. It can see your IP address. Review the forecast before sending it to the watch. Weather data by [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Self-hosters should check the [API terms](https://open-meteo.com/en/terms) before commercial use.
+
+After a valid battery reply, use **Lire sur la montre** to inspect a setting. The app checks for concurrent edits and verifies changes to existing alarms and labels, reminder intervals and quiet hours, call reminders, simple Do Not Disturb, wrist wake and sports order. Compatible watches also support editing favourites and existing quick replies with readback. The latter requires a Watch Pro 2 or Watch 3 Pro. A Watch Pro 2 can display the layout of its home screens. A local message can be sent to a Watch Pro or Watch Pro 2. Sending your age, height, weight and sex replaces the watch profile after confirmation. For units, hour format, health monitoring and daily goals, check the result on the watch. An acknowledgement only confirms the response. The local player accepts your own audio files and shares a generic track number with the watch. It controls only playback inside this page.
 
 **Clock warning.** Some versions require a time update before sending data. The PWA never sets the time automatically. [Gadgetbridge reports](https://gadgetbridge.org/gadgets/wearables/nothing/) that moving a Watch Pro 2 backwards can cause a factory reset. Close the session if the date or zone differs, if you cannot establish that the watch is behind, or if you cannot accept data loss. The manual check depends on your observation. It cannot verify the watch clock independently.
 
-**Lire mon historique** asks for a separate confirmation. A transfer may affect what another app can sync later. Keep the page visible. The app groups compatible records by local day and discards results on session close. Missing or unexpected records can make totals incomplete. The summaries are for personal reference only.
+**Lire mon historique** asks for a separate confirmation. A transfer may affect what another app can sync later. Keep the page visible. The app groups compatible records by local day and discards results on session close. Missing or unexpected records can make totals incomplete. Supported workout summaries include duration, heart rate and energy. Some records also carry training load or running metrics. GPS records are discarded by default. Check the route option before reading history to enable local GPX export. Downloaded files can reveal locations and times and remain on disk. The summaries are for personal reference only.
 
 These paths have been tested against simulated watches. See the [protocol notes and model limits](docs/research/README.md#experimental-owner-session) before using them on hardware.
 
 ### Photo watch faces
 
-Choose **Ajouter un appareil → Montres CMF → Créer un cadran photo** with or without a connected watch. Select the watch, crop a local photo and export a PNG at its display resolution. The clock overlay is a preview. Watch Pro 2 additionally offers an experimental BIN background with a thumbnail. The editor runs offline and does not upload the photo or install files on a watch.
+Choose **Ajouter un appareil → Montres CMF → Créer un cadran photo** with or without a connected watch. Select the watch, crop a local photo and export a PNG at its display resolution. The clock overlay is a preview. Watch Pro 2 additionally offers an experimental BIN background with a thumbnail. The standalone editor runs offline and keeps the photo local.
+
+Inside a Watch Pro 2 owner session, **Installer un cadran photo · Essai** can attempt a direct Bluetooth transfer with a free slot and at least 30% battery. Choose a non-sensitive image. The pixels have no application-layer encryption. Keep the PWA visible until the watch confirms the new face. This flow has only been simulated. Interruptions can leave an incomplete face. No arbitrary binary upload or deletion is offered.
 
 ### Watch diagnostics
 
@@ -100,7 +110,7 @@ With Ear (3) connected, choose **Appel · suivi micro** to enable Super Mic and 
 | CMF speakers | Speaker S and Speaker M (experimental) |
 | CMF watches | Watch Pro, Watch Pro 2 and Watch 3 Pro (standard Bluetooth data and experimental owner controls) |
 
-[Read the Android interoperability notes](docs/research/README.md) or [compare the capability tables by model](docs/research/coverage.md). The web client uses standard watch battery and device information services when present. Private controls require the optional owner session. Initial CMF pairing and installation of watch faces remain unavailable.
+[Read the Android interoperability notes](docs/research/README.md) or [compare the capability tables by model](docs/research/coverage.md). The web client uses standard watch battery and device information services when present. Private controls require the optional owner session. Initial CMF pairing remains unavailable. Only the Watch Pro 2 has an experimental photo transfer.
 
 On supported audio models, **Réglages** includes custom EQ, spatial audio, codec preference and an ear tip fit test. Some options appear only after a compatible reply. The hearing profile switch uses a profile already configured in Nothing X.
 

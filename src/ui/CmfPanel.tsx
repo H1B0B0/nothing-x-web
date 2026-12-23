@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react"
-import type { WatchModel } from "../device/watchModels"
+import DialEditor from "./DialEditor"
+import { watchModels, type WatchModel } from "../device/watchModels"
 import { parseOwnerKey, type Bytes } from "../device/cmf/frames"
-import { sports, alarms, reminder } from "../device/cmf/records"
+import { gpx } from "../device/cmf/workouts"
+import { sports, alarms, reminder, quietHours } from "../device/cmf/records"
 import { recordNames } from "../device/watchData"
 import { Session, type Battery, type Option, type Setting } from "../device/cmf/session"
+import { Personal } from "./CmfPersonal"
+import { CmfWeather } from "./CmfWeather"
 import { CmfPlayer } from "./CmfPlayer"
 import { Select } from "./Controls"
 
-type Run = (job: (s: Session) => Promise<string>) => void
+export type Run = (job: (s: Session) => Promise<string>) => void
 type Result = Awaited<ReturnType<Session["history"]>>
 const primary = "pill bg-ink text-page w-full"
 const action = "pill bg-tile"
@@ -16,6 +20,7 @@ const note = "text-xs leading-relaxed text-soft"
 const group = "space-y-3 border-t border-soft/15 pt-4"
 const settings: Record<Setting, string> = {
   wake: "Lever du poignet",
+  dnd: "Ne pas déranger",
   calls: "Rappel d’appel",
   alarm: "Alarmes",
   sports: "Ordre des sports",
@@ -61,7 +66,7 @@ function Editor({
 }: {
   setting: Setting
   data: Bytes
-  apply: (enabled: boolean, value: string, index: number) => void
+  apply: (enabled: boolean, value: string, index: number, fields?: FormData) => void
 }) {
   if (setting === "sports")
     return (
@@ -101,13 +106,32 @@ function Editor({
       onSubmit={(e) => {
         e.preventDefault()
         const fields = new FormData(e.currentTarget)
-        apply(fields.has("enabled"), String(fields.get("value") ?? ""), i)
+        apply(fields.has("enabled"), String(fields.get("value") ?? ""), i, fields)
       }}
     >
       <label className="flex items-center gap-3 break-all">
         <input name="enabled" type="checkbox" className="size-5 shrink-0" defaultChecked={enabled} />
         {label}
       </label>
+      {setting === "alarm" && (
+        <label className="block">
+          Nom de l’alarme
+          <input
+            name="label"
+            className={input}
+            defaultValue={list[i].name}
+            maxLength={32}
+            autoComplete="off"
+          />
+        </label>
+      )}
+      {interval &&
+        quietHours(data)?.map((time, j) => (
+          <label className="block" key={j}>
+            {j ? "Fin du silence" : "Début du silence"}
+            <input name={j ? "to" : "from"} className={input} type="time" required defaultValue={time} />
+          </label>
+        ))}
       {value && (
         <label className="block">
           {interval ? "Intervalle en minutes" : "Heure"}
@@ -165,7 +189,7 @@ function Settings({ run }: { run: Run }) {
           key={edition}
           setting={setting}
           data={data}
-          apply={(enabled, value, index) => {
+          apply={(enabled, value, index, fields) => {
             if (
               !confirm(
                 setting === "alarm"
@@ -176,7 +200,7 @@ function Settings({ run }: { run: Run }) {
               return
             run(async (s) => {
               setData(undefined)
-              setData(await s.change(setting, data, enabled, value, index))
+              setData(await s.change(setting, data, enabled, value, index, fields))
               setEdition((v) => v + 1)
               return "Valeur vérifiée sur la montre · " + settings[setting]
             })
@@ -217,6 +241,70 @@ function Faces({ run }: { run: Run }) {
     </section>
   )
 }
+function Photo({ run }: { run: Run }) {
+  const [progress, setProgress] = useState<number>()
+  return (
+    <details className={group}>
+      <summary className="cursor-pointer">Installer un cadran photo · Essai</summary>
+      <p className={note}>
+        Une place libre est nécessaire. Le fond est transmis par Bluetooth sans chiffrement applicatif
+        des pixels. Choisissez une image non sensible. Gardez cette fenêtre visible.
+      </p>
+      <DialEditor
+        model={watchModels.find((m) => m.id === "D398")}
+        install={(full, thumb, style) => {
+          if (
+            confirm(
+              "Ajouter et activer ce cadran sur la Watch Pro 2 ? Transfert expérimental. Une coupure peut laisser un cadran incomplet.",
+            )
+          )
+            run(async (s) => {
+              setProgress(0)
+              try {
+                return await s.installPhoto(full, thumb, style, setProgress)
+              } finally {
+                setProgress(undefined)
+              }
+            })
+        }}
+      />
+      {progress !== undefined && <p role="status">Envoi · {progress} %</p>}
+    </details>
+  )
+}
+function Cards({ run }: { run: Run }) {
+  const [screens, setScreens] = useState<Awaited<ReturnType<Session["cards"]>>>()
+  return (
+    <section className={group}>
+      <button
+        className={action}
+        onClick={() =>
+          run(async (s) => {
+            setScreens(undefined)
+            const list = await s.cards()
+            setScreens(list)
+            return list.length + " écrans de widgets."
+          })
+        }
+      >
+        Lire les widgets
+      </button>
+      {screens?.map((row, i) => (
+        <div key={i} className="space-y-2">
+          <p className={note}>Écran {i + 1} · Lecture seule</p>
+          <div className="flex flex-wrap gap-2">
+            {row.map((card, j) => (
+              <span className="rounded-xl bg-tile px-3 py-2" key={j}>
+                {card.sport ? (sportNames[card.sport] ?? "Sport " + card.sport) : card.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </section>
+  )
+}
+
 function Options({ run }: { run: Run }) {
   return (
     <details className={group}>
@@ -279,6 +367,7 @@ function Options({ run }: { run: Run }) {
   )
 }
 function Measurements({ run }: { run: Run }) {
+  const [routes, setRoutes] = useState(false)
   const [result, setResult] = useState<Result>()
   const [count, setCount] = useState(0)
   return (
@@ -289,6 +378,19 @@ function Measurements({ run }: { run: Run }) {
         application. Gardez cette fenêtre visible pendant le transfert. Les résultats disparaissent à la
         fermeture de la session.
       </p>
+      <label className="flex items-start gap-2">
+        <input
+          className="size-5 shrink-0"
+          type="checkbox"
+          checked={routes}
+          onChange={(e) => {
+            setRoutes(e.target.checked)
+            setResult(undefined)
+            setCount(0)
+          }}
+        />{" "}
+        Inclure les tracés GPS de mes séances pour un export GPX local
+      </label>
       <button
         className={primary}
         onClick={() => {
@@ -296,7 +398,7 @@ function Measurements({ run }: { run: Run }) {
             run(async (s) => {
               setCount(0)
               setResult(undefined)
-              const data = await s.history(setCount)
+              const data = await s.history(setCount, routes)
               setResult(data)
               return (
                 "Transfert terminé · " + data.count + " relevés · " + data.skipped + " éléments ignorés"
@@ -312,6 +414,71 @@ function Measurements({ run }: { run: Run }) {
           <p className={note}>
             Relevés disponibles par jour local. Moyennes indicatives. Certains formats peuvent manquer.
           </p>
+          {result.workouts.map((w) => (
+            <details key={w.start} className="space-y-2 rounded-2xl bg-tile p-4 tabular-nums">
+              <summary className="cursor-pointer">
+                {sportNames[w.sport] ?? "Sport " + w.sport} · {Math.floor(w.duration / 60)} min{" "}
+                {w.duration % 60} s
+              </summary>
+              <p>{new Date(w.start * 1000).toLocaleString("fr-FR")}</p>
+              <p>
+                {w.kcal} kcal{w.bpm > 0 && " · " + w.bpm + " bpm"}
+              </p>
+              {w.steps !== undefined && (
+                <p>
+                  {w.steps} pas · {w.metres} m
+                </p>
+              )}
+              {w.running && (
+                <>
+                  <p>
+                    Allure moyenne · {w.running.pace} s/km · Meilleure · {w.running.bestPace} s/km
+                  </p>
+                  <p>
+                    {w.running.cadence} pas/min · Foulée {w.running.stride} cm
+                  </p>
+                </>
+              )}
+              {w.points.length >= 2 && (
+                <button
+                  className={action}
+                  onClick={() => {
+                    if (
+                      !confirm(
+                        "Ce fichier contient les lieux et heures de la séance. Le télécharger sur cet appareil ?",
+                      )
+                    )
+                      return
+                    const a = document.createElement("a")
+                    a.href = URL.createObjectURL(
+                      new Blob([gpx(w.points)], { type: "application/gpx+xml" }),
+                    )
+                    a.download = "CMF-" + w.start + ".gpx"
+                    a.click()
+                    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+                  }}
+                >
+                  Exporter le GPX · {w.points.length} points
+                </button>
+              )}
+              {w.extra && (
+                <>
+                  <p>Charge d’entraînement · {w.extra.load}</p>
+                  <p>Score d’activité · {Math.round(w.extra.score)}</p>
+                  <p>
+                    Effet aérobie · {w.extra.aerobic} · Anaérobie · {w.extra.anaerobic}
+                  </p>
+                  <p>Récupération estimée · {w.extra.recovery} min</p>
+                  <p className={note}>Temps par zone cardiaque, de 1 à 5</p>
+                  <div className="grid grid-cols-5 gap-1">
+                    {w.extra.zones.map((v, i) => (
+                      <span key={i}>{v} min</span>
+                    ))}
+                  </div>
+                </>
+              )}
+            </details>
+          ))}
           {result.rows.map((day) => (
             <div className="space-y-1 rounded-2xl bg-tile p-4 tabular-nums" key={day.date}>
               <strong>
@@ -541,7 +708,15 @@ export default function CmfPanel({
               </div>
               <Settings run={run} />
               {id === "D398" && <Faces run={run} />}
+              {id === "D398" && (
+                <>
+                  <Photo run={run} />
+                  <Cards run={run} />
+                </>
+              )}
               <Options run={run} />
+              <CmfWeather run={run} id={id} />
+              <Personal run={run} id={id} />
               <Measurements run={run} />
             </>
           ) : (

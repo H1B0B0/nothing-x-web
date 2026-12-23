@@ -1,3 +1,4 @@
+import { standbyMinutes } from "../device/settings"
 import { Explore } from "./Explore"
 import { EqLibrary } from "./EqLibrary"
 import { useState } from "react"
@@ -8,10 +9,38 @@ import { Select, Switch } from "./Controls"
 
 export function AudioOptions({ device: d }: { device: Device }) {
   const options = audioOptions(d.model).filter((o) => d.state[o.key] !== undefined)
-  if (!options.length && !d.profile.customMode) return null
+  if (!options.length && !d.profile.customMode && !d.state.standby) return null
   return (
     <section className="space-y-4 border-t border-soft/20 pt-5">
       <h3 className="font-medium">Réglages audio</h3>
+      {d.state.standby && (
+        <div className="space-y-2">
+          <label className="row flex-wrap text-sm">
+            Veille automatique
+            <Select
+              compact
+              value={d.state.standby.minutes}
+              onChange={(e) => {
+                const standbyDelay = Number(e.target.value)
+                if (
+                  d.status === "demo" ||
+                  confirm("Appliquer ce délai de veille expérimental et vérifier la réponse du casque ?")
+                )
+                  d.change({ standbyDelay })
+              }}
+            >
+              {standbyMinutes.map((n) => (
+                <option key={n} value={n}>
+                  {n < 60 ? n + " min" : n / 60 + " h"}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <p className="text-xs text-soft">
+            Durée d’inactivité avant la mise en veille. Le résultat dépend du firmware.
+          </p>
+        </div>
+      )}
       {d.profile.speaker && d.state.speakerBass && (
         <div>
           <Switch
@@ -101,7 +130,10 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
     return (
       <div className="row">
         {o.label}
-        <span className="text-sm text-soft">{o.choices[current].label}</span>
+        <span className="text-sm text-soft">
+          {o.choices[current].label}
+          {o.key === "studio" ? " · interrupteur du casque" : ""}
+        </span>
       </div>
     )
   const toggle = [

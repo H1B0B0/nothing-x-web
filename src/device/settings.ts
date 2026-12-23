@@ -13,6 +13,8 @@ import type { Frame, Request } from "./protocol.ts"
 
 export type Gesture = { side: number; common: number; type: number; action: number }
 export type Battery = { percent: number; charging: boolean }
+export const standbyMinutes = [30, 60, 120, 240]
+export const hasStandby = (model: Model) => model === "B175" || model === "B186"
 export type State = OptionsState & {
   battery?: Record<number, Battery>
   firmware?: string
@@ -22,12 +24,14 @@ export type State = OptionsState & {
   anc?: number
   lastAnc?: number
   eq?: number
+  memoRequest?: { kind: "start" | "stop"; at: number }
   finder?: { position?: number; message: string }
   fit?: "running" | "timeout" | number[]
   bands?: Band[]
   precisionBands?: Band[]
   gains?: number[]
   filters?: number[]
+  standby?: { selector: number; minutes: number } | null
   nightMinutes?: number | null
   speakerBass?: { enabled: boolean; strength: number }
   bass?: { enabled: boolean; level: number }
@@ -53,6 +57,7 @@ export function demo(model: Model): State {
     eq: p.presetIds[0],
     ...(p.customMode ? demoSimple() : {}),
     bands: audioOptions(model).some((o) => o.key === "advanced") ? neutralBands() : undefined,
+    ...(hasStandby(model) ? { standby: { selector: 1, minutes: 30 } } : {}),
     ...(p.speaker ? { nightMinutes: 0, speakerBass: { enabled: false, strength: 5 } } : {}),
     bass: p.bassSteps ? { enabled: false, level: 0 } : undefined,
     ...Object.fromEntries(audioOptions(model).map((o) => [o.key, 0])),
@@ -88,6 +93,7 @@ export function queries(model: Model) {
     ...(p.dual ? [0xc027] : []),
     ...(p.controls.length ? [0xc018] : []),
     ...(p.superMic ? [0xc05e, 0xc060] : []),
+    ...(hasStandby(model) ? [0xc011] : []),
     ...(model === "B181" ? [0xc017] : []),
     ...audioOptions(model).map((o) => o.read),
     0xc01c,
@@ -100,6 +106,15 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
   if (!d.length) return {}
   const flag = (v: number) => v === 0 || v === 1
   switch (command | 0x8000) {
+    case 0xe018:
+      if (
+        (model !== "B173" && model !== "B190") ||
+        d.length !== 2 ||
+        !flag(d[0]) ||
+        ![1, 2].includes(d[1])
+      )
+        return {}
+      return { memoRequest: { kind: d[1] === 1 ? "start" : "stop", at: Date.now() } }
     case 0xe001:
     case 0xc007: {
       if (d.length !== d[0] * 2 + 1) return {}
@@ -111,6 +126,14 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       }
       return { battery }
     }
+    case 0xc011:
+      if (!model || !hasStandby(model)) return {}
+      return {
+        standby:
+          d.length === 3 && flag(d[0]) && d[2] === 0 && standbyMinutes.includes(d[1])
+            ? { selector: d[0], minutes: d[1] }
+            : null,
+      }
     case 0xc072: {
       if (!model || !profile(model).speaker || !flag(d[0]) || !(d.length === 1 || d.length === 3))
         return {}
@@ -266,6 +289,7 @@ export type Change = Partial<
     | "studio"
     | "precisionBands"
     | "precision"
+    | "standby"
     | "nightMinutes"
     | "finder"
     | "speakerBass"
@@ -276,7 +300,7 @@ export type Change = Partial<
     | "filters"
     | "lastAnc"
   >
-> & { gesture?: Gesture; speakerBoost?: boolean }
+> & { gesture?: Gesture; speakerBoost?: boolean; standbyDelay?: number }
 export function update(
   model: Model,
   state: State,
@@ -290,6 +314,23 @@ export function update(
     )
   )
     throw Error("Profil en lecture seule")
+  if (change.standbyDelay !== undefined) {
+    const previous = state.standby,
+      minutes = change.standbyDelay
+    if (
+      !hasStandby(model) ||
+      !previous ||
+      ![0, 1].includes(previous.selector) ||
+      !standbyMinutes.includes(previous.minutes) ||
+      !standbyMinutes.includes(minutes)
+    )
+      throw Error("Délai de veille non reconnu.")
+    return {
+      read: 0xc011,
+      write: [0xf00b, [previous.selector, minutes, 0]],
+      patch: { standby: { selector: previous.selector, minutes } },
+    }
+  }
   if (change.speakerBoost !== undefined) {
     const value = state.speakerBass
     if (

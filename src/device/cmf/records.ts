@@ -36,12 +36,32 @@ export function alarms(bytes: Bytes) {
     return rec
   })
 }
-export function changeAlarm(bytes: Bytes, index: number, hhmm: string, enabled: boolean) {
+export function changeAlarm(
+  bytes: Bytes,
+  index: number,
+  hhmm: string,
+  enabled: boolean,
+  label?: string,
+) {
   if (!alarms(bytes)[index] || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) throw Error(invalid)
   const [h, m] = hhmm.split(":").map(Number)
   const out = bytes.slice()
   viewOf(out).setUint32(index * 40, h * 3600 + m * 60)
   out[index * 40 + 5] = Number(enabled)
+  if (label !== undefined && label !== alarms(bytes)[index].name) {
+    const encoded = new TextEncoder().encode(label)
+    const slot = out.subarray(index * 40 + 8, index * 40 + 40)
+    const end = slot.indexOf(0)
+    if (
+      encoded.length > 32 ||
+      /[\p{Cc}\p{Cf}]/u.test(label) ||
+      new TextDecoder().decode(encoded) !== label
+    )
+      throw Error("Nom invalide ou trop long · 32 octets maximum.")
+    if (end >= 0 && slot.subarray(end).some(Boolean)) throw Error(invalid)
+    slot.fill(0)
+    slot.set(encoded)
+  }
   return out
 }
 export function reminder(bytes: Bytes) {
@@ -58,10 +78,29 @@ export function reminder(bytes: Bytes) {
   if (layouts.length !== 1) throw Error(invalid)
   return { enabled: !!bytes[0], minutes: v.getUint16(1, layouts[0]), le: layouts[0] }
 }
-export function changeReminder(bytes: Bytes, minutes: number, enabled: boolean) {
+export function quietHours(bytes: Bytes) {
+  const { le } = reminder(bytes)
+  const seconds = [3, 7].map((offset) => viewOf(bytes).getUint32(offset, le))
+  if (seconds.some((s) => s % 60)) return
+  return seconds.map((s) => new Date(s * 1000).toISOString().slice(11, 16))
+}
+export function changeReminder(
+  bytes: Bytes,
+  minutes: number,
+  enabled: boolean,
+  quiet?: [string, string],
+) {
   const out = bytes.slice()
   viewOf(out).setUint16(1, range(minutes, 1, 180), reminder(bytes).le)
   out[0] = Number(enabled)
+  if (quiet) {
+    if (!quietHours(bytes)) throw Error(invalid)
+    for (const [i, t] of quiet.entries()) {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw Error(invalid)
+      const [h, m] = t.split(":").map(Number)
+      viewOf(out).setUint32(3 + 4 * i, h * 3600 + m * 60, reminder(bytes).le)
+    }
+  }
   return out
 }
 export function goals(steps: number, metres: number, kcal: number) {

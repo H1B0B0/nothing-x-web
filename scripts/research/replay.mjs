@@ -51,6 +51,9 @@ async function replay(model, hardware, rule) {
   const presets = [],
     boost = []
   let bass = [0, p.speaker ? 5 : 0]
+  let standby = [1, 30, 0],
+    detail = [0, 1]
+  const extra = []
   let anc = 5
   const noise = [],
     finder = []
@@ -96,6 +99,23 @@ async function replay(model, hardware, rule) {
           case 0xc050:
             reply = [eq, 0]
             break
+          case 0xc011:
+            reply = standby
+            break
+          case 0xf00b:
+            standby = frameData(data)
+            extra.push(standby)
+            break
+          case 0xc069:
+            reply = detail
+            break
+          case 0xf069:
+            detail = frameData(data)
+            extra.push(detail)
+            break
+          case 0xc04c:
+          case 0xc06c:
+          case 0xc068:
           case 0xc072:
           case 0xc04f:
           case 0xc067:
@@ -194,6 +214,22 @@ async function replay(model, hardware, rule) {
       assert.deepEqual(boost.at(-1), [0, speaker ? 5 : 0])
       assert.equal((state.speakerBass ?? state.bass).enabled, false)
     }
+    if (rule.capabilities.powerOffTime) {
+      for (const minutes of [60, 120, 240, 30]) {
+        session.change({ standbyDelay: minutes })
+        await setImmediate()
+        assert.deepEqual(extra.at(-1), [1, minutes, 0])
+        assert.equal(state.standby.minutes, minutes)
+      }
+    }
+    if (model === "B192") {
+      for (const index of [1, 2, 3, 0]) {
+        session.change({ detail: index })
+        await setImmediate()
+        assert.deepEqual(extra.at(-1), index ? [1, index - 1] : [0, 1])
+        assert.equal(state.detail, index)
+      }
+    }
     const expected = {
       B181: [5],
       B191: [],
@@ -227,6 +263,7 @@ async function replay(model, hardware, rule) {
     assert.deepEqual(warnings, [])
     return {
       firmware,
+      additional: extra.length,
       commands: writes.length,
       presets: presets.length,
       boost: boost.length,
@@ -268,6 +305,7 @@ const runs = Object.values(result).flatMap((r) => r.runs || [])
 const summary = {
   references: Object.keys(result).length,
   audioRules: runs.length,
+  additional: runs.reduce((n, r) => n + r.additional, 0),
   writes: runs.reduce((n, r) => n + r.commands, 0),
   uniqueGestures: unique.size,
   presets: runs.reduce((n, r) => n + r.presets, 0),

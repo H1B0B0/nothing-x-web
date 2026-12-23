@@ -1,6 +1,6 @@
 # Android command index
 
-The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 55 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
+The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 60 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
 
 Of 12 additional values in the web client, 12 also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.
 
@@ -77,7 +77,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC00E | GET_EXTRA_FEATURE_STATUS | extraFeatureStatus | settings.ts | 1 |
 | 0xC00F | GET_EQ_ID | — | — | — |
 | 0xC010 | GET_HIGH_VOLUME_GAIN_LEVEL | — | — | — |
-| 0xC011 | GET_AUTO_POWER_OFF_TIME | — | — | 1 |
+| 0xC011 | GET_AUTO_POWER_OFF_TIME | — | settings.ts | 1 |
 | 0xC013 | GET_EARPHONE_CONNECTED_STATUS | — | — | — |
 | 0xC014 | GET_VOLUME | — | — | — |
 | 0xC015 | GET_CODEC_CAPABILITY | — | — | — |
@@ -123,7 +123,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC062 | GET_MUTUALLY_EXCLUSIVE | mutuallyExclusive | — | 1 |
 | 0xC063 | GET_SKY_WALK_SUPPORT | — | — | — |
 | 0xC068 | GET_STUDIO_MODE | studioMode | settings.ts, audioOptions.ts | 1 |
-| 0xC069 | GET_DETAIL_ENHANCEMENT | detailEnhancement | — | 1 |
+| 0xC069 | GET_DETAIL_ENHANCEMENT | detailEnhancement | audioOptions.ts | 1 |
 | 0xC06C | GET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_MODE | thirdDriverAdvanceCustomEQMode | audioOptions.ts | 1 |
 | 0xC06D | GET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_VALUE | thirdDriverAdvanceCustomEQValue | settings.ts, session.ts | 1 |
 | 0xC071 | GET_SCENARIO_MODE | scenarioMode | audioOptions.ts | 1 |
@@ -141,7 +141,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xE014 | EVENT_MAGIC_BUTTON | — | — | — |
 | 0xE015 | EVENT_HEAD_TRACK | — | — | — |
 | 0xE016 | EVENT_LE_AUDIO_CONNECT | — | — | — |
-| 0xE018 | EVENT_RECORDING | — | — | — |
+| 0xE018 | EVENT_RECORDING | — | settings.ts | — |
 | 0xE01C | EVENT_STUDIO_MODE | — | settings.ts | — |
 | 0xF002 | SET_WHERE_AM_I | whereAmI | finder.ts | 1 |
 | 0xF003 | SET_KEY_CONFIGURATION | keyConfiguration | settings.ts | 2 |
@@ -149,7 +149,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xF007 | SET_EQ_STATUS | — | — | — |
 | 0xF008 | SET_HIGH_VOLUME_GAIN_LEVEL | — | — | — |
 | 0xF00A | SET_UTC_TIME | utcTime | — | 1 |
-| 0xF00B | SET_AUTO_POWER_OFF_TIME | — | — | 1 |
+| 0xF00B | SET_AUTO_POWER_OFF_TIME | — | settings.ts | 1 |
 | 0xF00D | SET_BOX_LED_COLOR | — | settings.ts | — |
 | 0xF00E | SET_NOISE_REDUCTION_CONFIGURATION | — | — | — |
 | 0xF00F | SET_CURRENT_NOISE_REDUCTION | noiseReduction | settings.ts | 1 |
@@ -181,7 +181,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xF05A | SET_LE_SWITCH_MODEL | — | — | — |
 | 0xF05B | SET_SYSTEM_AUDIO | — | — | — |
 | 0xF062 | SET_ESSENTIAL_SAPCE_STATUS | — | — | — |
-| 0xF069 | SET_DETAIL_ENHANCEMENT | detailEnhancement | — | 1 |
+| 0xF069 | SET_DETAIL_ENHANCEMENT | detailEnhancement | audioOptions.ts | 1 |
 | 0xF06C | SET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_MODE | thirdDriverAdvanceCustomEQMode | — | 1 |
 | 0xF06D | SET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_VALUE | thirdDriverAdvanceCustomEQValue | — | 1 |
 | 0xF075 | SET_SCENARIO_MODE | scenarioMode | audioOptions.ts | 1 |

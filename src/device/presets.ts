@@ -38,6 +38,7 @@ export function equalizer(model: Model) {
   const presetIds = order.filter((n) => ids.includes(n))
   const presets: string[] = []
   for (const id of presetIds) presets[id] = (modes ? genres : names)[id]
+  if (model === "B192") presets[7] = "Détails"
   return {
     presets,
     presetIds,

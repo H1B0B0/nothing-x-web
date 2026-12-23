@@ -1,3 +1,4 @@
+import { workouts, Tracks } from "./workouts.ts"
 import { records, type RecordKind } from "../watchData.ts"
 import type { Packet } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
@@ -20,16 +21,46 @@ type Day = {
   metrics: Partial<Record<Metric, { sum: number; count: number }>>
 }
 export class History {
+  private tracks?: Tracks
+  constructor(includeRoutes = false) {
+    if (includeRoutes) this.tracks = new Tracks()
+  }
+  private sessions = new Map<number, ReturnType<typeof workouts>[number]>()
+  get workouts() {
+    return (this.tracks ?? new Tracks()).match([...this.sessions.values()])
+  }
   private days = new Map<string, Day>()
   private seen = new Set<string>()
   skipped = 0
   get count() {
-    return this.seen.size
+    return this.seen.size + this.sessions.size
   }
   get rows() {
     return [...this.days.values()].sort((a, b) => b.date.localeCompare(a.date))
   }
   add({ family, command, body }: Packet, id: WatchModel["id"]) {
+    if (family === 0xffff && command === 0xa05a) {
+      if (this.tracks) {
+        if (!body.length || body.length % 12) this.skipped++
+        else this.tracks.add(body)
+      }
+      return
+    }
+    if (command === 1 && (family === 0x57 || family === 0x160)) {
+      let rows
+      try {
+        rows = workouts(family, body)
+      } catch {
+        this.skipped++
+        return
+      }
+      for (const row of rows) {
+        if (!this.sessions.has(row.start) && this.sessions.size >= 1000)
+          throw Error("Historique trop long.")
+        if (!this.sessions.has(row.start) || row.extra) this.sessions.set(row.start, row)
+      }
+      return
+    }
     const kind = kinds.get(family)
     if (command !== 1 || !kind) return
     if ((kind === "stress" && id === "D399") || (kind === "activity" && id === "D395")) {
