@@ -28,6 +28,8 @@ The dashboard opens once the device responds. A dash means the device hasn’t r
 
 **CMF watches.** Open **Ajouter un appareil → Montres CMF**. Selecting a model reuses a single matching Bluetooth permission for this site when the browser exposes it. System pairing alone does not grant website access. If the watch is missing, wake it, check Chrome’s Nearby devices permission on Android and try **Montre introuvable ? → Afficher tous les appareils Bluetooth**. Select only your watch. If another app or phone keeps it connected, temporarily close that app or turn off Bluetooth on the other phone without unpairing. The browser still needs to see the watch. The app checks its name or reported model before reading battery data.
 
+If a watch already displays its pairing QR, **Identifier par QR code** can suggest the model and a known finish from a photo. [QR identification](docs/research/watch-qr.md) runs locally and never follows the scanned link. Select the watch in the browser to grant Bluetooth access. For initial owner pairing, scan the code in the [official Nothing X app](https://intl.nothing.tech/pages/nothing-x-app-download) and confirm on the watch. An existing pairing can stay in place. Keep your QR private.
+
 **Automatic reconnection** uses a previously confirmed profile when the browser reports a single authorized, connected audio port. With multiple grants, select the device yourself. You can disable this under **Réglages → Reconnexion automatique**. Browsers do not expose the full system pairing list or the custom name of a serial port.
 
 **Installation** is optional. Choose **Installer** to pin the app to the Dock, taskbar or home screen. After the first successful load, the interface works offline. Bluetooth still needs to be on. On supported desktop browsers, the mini window keeps battery levels and noise controls visible over other apps.
@@ -76,9 +78,13 @@ On CMF Speaker S and M, **Mode nuit** requires a valid timer reply. Enabling it 
 
 ### Activity and heart rate
 
-Open **Montres CMF → Activité · Fichiers locaux** to inspect a GPX track, even without connecting a watch. The app draws the route locally without map tiles. It skips gaps between track segments when calculating distance and time. The experimental Watch Pro 2 file reader also accepts [decoded records](docs/research/README.md#local-activity-and-live-pulse). Closing the panel discards the results.
+**On the watch.** To take a measurement now, open Heart Rate on the watch and hold still. See [Nothing’s instructions](https://support.nothing.tech/hc/en-us/articles/26185072407569-How-do-I-monitor-my-heart-rate-with-the-watch). The web app cannot start the optical sensor remotely on a Watch Pro 2.
 
-On a connected watch, **Lire le pouls** requests standard Bluetooth heart rate notifications only when you choose it. Availability depends on the watch exposing the standard sensor to the browser. Hiding the page, switching watches or stopping the reading discards the value. The live pulse reader does not store or upload measurements.
+**Over Bluetooth.** Choose **Lire le pouls** on the connected watch. If the device exposes the standard Heart Rate service, the PWA can receive a stream or display a single read, depending on the available properties. The value clears when you stop, switch watches, hide the page or go ten seconds without a valid sample. The app never saves or uploads these measurements. Some Watch Pro 2 firmware exposes only private CMF health data. See [Watch diagnostics](#watch-diagnostics) to check yours.
+
+**In an existing CMF session.** Choose **Santé CMF → Lire mon historique** and review the transfer warning. The latest time-stamped reading from the returned history appears separately from daily averages, resting pulse and workout data. On Watch Pro 2 only, **Pouls en séance · Expérimental** requests one reading during an already linked workout. The time shown is when the browser received the reply. The query cannot start a workout. Both paths have been tested with simulated devices.
+
+**From a file.** Open **Montres CMF → Activité · Fichiers locaux** without a connection or key. Choose **Pouls · Séance TCX** for a single exported workout with timed heart rate samples, including indoor sessions without GPS. A GPX track displays a route without remote map tiles, skipping distances and times between separate segments. The Watch Pro 2 reader also accepts [decoded records](docs/research/README.md#local-activity-and-live-pulse). Closing the panel discards the results.
 
 ### Experimental watch controls
 
@@ -115,7 +121,7 @@ Inside a Watch Pro 2 owner session, **Écran → Installer un cadran photo · Es
 
 ### Watch diagnostics
 
-On a connected CMF watch, choose **Diagnostic Bluetooth → Vérifier les services**. The report lists the command, pairing and watch face channels exposed to the browser. **Copier le bilan** copies the model code and channel statuses only. The check inspects GATT properties without reading private values or starting an authenticated session. If the browser lacks permission after upgrading, use **Choisir une montre** to grant access again.
+On a connected CMF watch, choose **Diagnostic Bluetooth → Vérifier les services**. The report lists the command, pairing, watch face and heart rate channels exposed to the browser. The check inspects GATT properties without reading measurements, subscribing or opening a private session. **Copier le bilan** copies the model code, service statuses and standard heart rate flags only. The report excludes device names, addresses, keys and health data. If a service shows **Accès refusé**, use **Choisir une montre** to grant access again.
 
 ### Quick controls and Ear (3) calls
 

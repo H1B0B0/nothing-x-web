@@ -218,7 +218,7 @@ The [offline parsers](../../scripts/research/watch.ts) and [fixtures](../../test
 | Stand or water reminder | 11 | Enabled, little-endian uint16 interval in minutes, two little-endian uint32 quiet time values |
 | Daily activity target | 10 | Big-endian uint32 steps and metres followed by uint16 kcal |
 
-The user-initiated channel check only inspects the notify/indicate and write properties of the service characteristics. It does not subscribe to private channels. A missing grant is reported separately from a missing service. A positive result still requires a supported pairing flow.
+The [QR reader](watch-qr.md) offers a model hint before the browser chooser. The user-initiated channel check inspects the notify, indicate and write properties of private channels and the notify, indicate and read properties of 180D/2A37. It does not subscribe to private channels. A missing grant is reported separately from a missing service. A positive result still requires a supported pairing flow.
 
 ### Local activity and live pulse
 
@@ -226,7 +226,13 @@ The Android ARMv7 image references `Nothing GPX DATA`, `/strava.gpx` and GPX tra
 
 The D398 [local readers](../../src/device/watchData.ts) follow [Watch Pro 2 protocol notes, section 8](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). They accept decoded little-endian records only, without F5 headers. An activity record has 32 bytes including timestamp, steps, metres and calories. The display converts calories to kcal. Sleep uses one 18-byte header and eight bytes per interval. Intervals must agree with the stage totals. Pulse, oxygen and stress each use a four-byte timestamp and four-byte value. Resting pulse uses a one-byte value. Choose the correct kind because the bytes alone cannot identify it. The tests use synthetic samples.
 
-The optional Heart Rate service (180D, characteristic 2A37) is separate from the private CMF channel. The web client subscribes on demand, handles 8-bit and 16-bit values and rejects lost contact or incomplete RR intervals. No CMF model is assumed to expose this service.
+A separate TCX import accepts one Activity in a TrainingCenterDatabase document of up to 4 MiB. It keeps up to 30,000 valid sample times, ignores missing time zones, future dates and readings outside 30–240 bpm, and counts the last value at a duplicate timestamp once. It needs no GPS coordinates. This reader works with existing exports and does not request access to a health account.
+
+The optional Heart Rate service (180D, characteristic 2A37) is separate from the private CMF channel. The web client subscribes on demand to notifications or indications. A read-only characteristic yields one snapshot. The parser handles 8-bit and 16-bit values and rejects lost contact or incomplete RR intervals. Ten seconds without a valid sample ends the stream. No CMF model is assumed to expose this service.
+
+During a user-confirmed CMF sync the latest ordinary reading is the newest valid `0053 0001` pair of little-endian 32-bit UTC seconds and bpm. The reader skips future timestamps and values outside 30–240 bpm. It excludes exercise (`00E0`) and resting (`00DA`) samples from this selection. The result is limited to the data returned by this transfer. Sync may affect what a different app can retrieve later.
+
+For D398, the [linked workout query](https://github.com/ArunaK-netizen/cmf_watch_client/blob/01474d12e75267bca859f1697ed5d0dfb22222a2/android/app/src/main/java/com/cmfwatch/companion/ble/WatchCommands.kt#L692-L693) sends `FFFF 9078` with a single zero byte in an existing owner session. The [observed 19-byte layout](https://github.com/ArunaK-netizen/cmf_watch_client/blob/01474d12e75267bca859f1697ed5d0dfb22222a2/android/app/src/main/java/com/cmfwatch/companion/ble/TelemetryDecoders.kt#L629-L648) matches the response handler in Nothing X 3.10.7 ARMv7. Dispatch at `0x3fa98e4` calls the `A078` decoder at `0x3faf7a4`, which reads byte zero at `0x3faf7fc`. The client accepts 30–230 bpm and treats zero as a pending measurement. It labels the response with local receipt time. The request comes from the community reference. The Android response handler alone does not establish how to start a sensor or whether a linked workout remains active after the browser connects. No workout control, continuous polling or local hardware validation is implied.
 
 ## Limits for a browser client
 

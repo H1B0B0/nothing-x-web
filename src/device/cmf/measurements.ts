@@ -4,6 +4,17 @@ import type { Bytes } from "./frames.ts"
 const invalid = "Relevé de montre non reconnu."
 const dataView = (b: Bytes) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 const validTime = (time: number) => time >= 1672531200 && time < 4102444800
+
+// D398 A078, linked workout snapshot. Only the 19-byte layout is
+// established. Byte zero is the pulse, or zero before sensor lock.
+export function workoutPulse(b: Bytes) {
+  if (b.length !== 19) throw Error(invalid)
+  const bpm = b[0]
+  if (bpm === 0) return
+  if (bpm < 30 || bpm > 230) throw Error(invalid)
+  return bpm
+}
+
 // Options offered by the Watch 3 Pro controller in Nothing X 3.10.7.
 export const pulseMinutes = [1, 3, 5, 10] as const
 export function pulseUpdate(minutes: number) {

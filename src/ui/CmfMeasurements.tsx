@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { HeartPulse } from "lucide-react"
 import type { WatchModel } from "../device/watchModels"
 import { Trends } from "./CmfTrends"
 import type { Run } from "./CmfPanel"
@@ -18,6 +19,58 @@ const clock = (time: number) =>
   new Date(time * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
 const pace = (seconds: number) =>
   Math.floor(seconds / 60) + " min " + String(seconds % 60).padStart(2, "0") + " s/km"
+type Pulse = NonNullable<Result["latestPulse"]>
+
+function PulseReading({ sample, workout = false }: { sample: Pulse; workout?: boolean }) {
+  const date = new Date(sample.time * 1000)
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-tile p-4 tabular-nums">
+      <HeartPulse size={26} className="shrink-0 text-accent" aria-hidden="true" />
+      <div>
+        <p className={note}>{workout ? "Pouls en séance" : "Dernier pouls de l’historique"}</p>
+        <p className="text-2xl font-medium">{sample.bpm} bpm</p>
+        <p className={note}>
+          {workout ? "Reçu le " : "Mesuré le "}
+          <time dateTime={date.toISOString()}>
+            {date.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "medium" })}
+          </time>
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function WorkoutPulse({ run }: { run: Run }) {
+  const [sample, setSample] = useState<Pulse | null>()
+  return (
+    <details className="space-y-2">
+      <summary className="cursor-pointer py-2">Pouls en séance · Expérimental</summary>
+      <p className={note}>
+        À utiliser pendant une séance déjà liée au téléphone. Chaque appui demande une seule lecture à la
+        montre, sans démarrer d’exercice.
+      </p>
+      <button
+        className={action}
+        onClick={() =>
+          run(async (session) => {
+            setSample(undefined)
+            const bpm = await session.workoutPulse()
+            // A078 has no timestamp. Show when the reply arrived.
+            setSample(bpm ? { bpm, time: Date.now() / 1000 } : null)
+            return bpm ? "Pouls reçu de la montre." : "Pouls indisponible."
+          })
+        }
+      >
+        Lire le pouls de la séance
+      </button>
+      <div aria-live="polite">
+        {sample && <PulseReading sample={sample} workout />}
+        {sample === null && <p className={note}>Pas encore de mesure. Réessayez dans un instant.</p>}
+      </div>
+    </details>
+  )
+}
+
 function ActiveScore({ run }: { run: Run }) {
   const [reading, setReading] = useState<Awaited<ReturnType<Session["vitality"]>>>()
   return (
@@ -212,11 +265,12 @@ export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
     <section className={group}>
       <h3>Activité et santé</h3>
       <p className={note}>
-        Lit l’historique disponible. Cela peut modifier ce qui reste à synchroniser avec une autre
-        application. Gardez cette fenêtre visible pendant le transfert. Les résultats disparaissent à la
-        fermeture de la session.
+        Lisez l’historique pour voir la dernière mesure de pouls disponible. Le transfert peut modifier
+        ce qui reste à synchroniser avec une autre application. Gardez cette fenêtre visible. Les
+        résultats disparaissent à la fermeture de la session.
       </p>
       {id !== "D395" && <ActiveScore run={run} />}
+      {id === "D398" && <WorkoutPulse run={run} />}
       {id === "D399" && <Monitoring run={run} />}
       <label className="flex items-start gap-2">
         <input
@@ -249,6 +303,12 @@ export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
         Lire mon historique
       </button>
       {!result && count > 0 && <p>{count} relevés reçus…</p>}
+      {result &&
+        (result.latestPulse ? (
+          <PulseReading sample={result.latestPulse} />
+        ) : (
+          <p className={note}>Aucune mesure de pouls hors séance dans les données reçues.</p>
+        ))}
       {result && (
         <div className="max-h-80 space-y-3 overflow-auto">
           <p className={note}>

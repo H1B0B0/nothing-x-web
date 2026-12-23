@@ -12,6 +12,52 @@ function packet(family: number, size: number) {
   v.setUint32(0, start, true)
   return { body, v, family, command: 1 }
 }
+for (const model of ["D395", "D398", "D399"] as const) {
+  test(model + " selects the newest ordinary pulse across batches, never workout or rest", () => {
+    const h = new History()
+    const sport = packet(0xe0, 8)
+    sport.v.setUint32(4, 150, true)
+    const rest = packet(0xda, 5)
+    rest.body[4] = 62
+    h.add(sport, model)
+    h.add(rest, model)
+    assert.equal(h.latestPulse, undefined)
+    const samples = packet(0x53, 16)
+    samples.v.setUint32(0, start - 60, true)
+    samples.v.setUint32(4, 92, true)
+    samples.v.setUint32(8, start - 120, true)
+    samples.v.setUint32(12, 72, true)
+    h.add(samples, model)
+    assert.deepEqual(h.latestPulse, { time: start - 60, bpm: 92 })
+    const newer = packet(0x53, 8)
+    newer.v.setUint32(0, start - 30, true)
+    newer.v.setUint32(4, 85, true)
+    h.add(newer, model)
+    h.add(samples, model)
+    assert.deepEqual(h.latestPulse, { time: start - 30, bpm: 85 })
+    assert.equal(h.count, 5)
+    assert.equal(h.skipped, 0)
+  })
+}
+test("invalid or future 0053 records affect neither the latest pulse nor the daily mean", () => {
+  const h = new History()
+  const b = packet(0x53, 8)
+  b.v.setUint32(4, 80, true)
+  h.add(b, "D398")
+  for (const bpm of [0, 29, 241, 255, 0x1004e]) {
+    b.v.setUint32(0, start + 1, true)
+    b.v.setUint32(4, bpm, true)
+    h.add(b, "D398")
+  }
+  b.v.setUint32(0, Math.floor(Date.now() / 1000) + 3600, true)
+  b.v.setUint32(4, 92, true)
+  h.add(b, "D398")
+  h.add(packet(0x53, 7), "D398")
+  assert.equal(h.skipped, 7)
+  assert.equal(h.count, 1)
+  assert.deepEqual(h.latestPulse, { time: start, bpm: 80 })
+  assert.deepEqual(h.rows[0].metrics.hr, { sum: 80, min: 80, max: 80, count: 1 })
+})
 test("D399 day counters preserve active calories independently from time and total", () => {
   const h = new History()
   const b = packet(0x56, 64)

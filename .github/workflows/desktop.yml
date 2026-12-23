@@ -32,4 +32,4 @@ jobs:
       - name: Check audio controls, floating window and PWA installation in Chrome
         env:
           CHROMIUM_PATH: ${{ matrix.chrome }}
-        run: npm run test:e2e -- tests/call.spec.ts tests/install.spec.ts tests/bass.spec.ts tests/update.spec.ts tests/pullRefresh.spec.ts tests/connection.spec.ts tests/watchReconnect.spec.ts tests/watchDiscovery.spec.ts tests/mobile.spec.ts --reporter=line
+        run: npm run test:e2e -- tests/call.spec.ts tests/install.spec.ts tests/bass.spec.ts tests/update.spec.ts tests/pullRefresh.spec.ts tests/connection.spec.ts tests/watchReconnect.spec.ts tests/watchDiscovery.spec.ts tests/watchPulse.spec.ts tests/mobile.spec.ts --reporter=line

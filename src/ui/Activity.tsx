@@ -1,10 +1,11 @@
 import { useState, useRef } from "react"
 import { FileUp } from "lucide-react"
-import { parseWorkout } from "../device/workout"
+import { parseTcx, parseWorkout } from "../device/workout"
 import { records, recordNames, type RecordKind } from "../device/watchData"
 import { Select } from "./Controls"
 
-type Result = ReturnType<typeof records> | ReturnType<typeof parseWorkout>
+type Result = ReturnType<typeof records | typeof parseWorkout | typeof parseTcx>
+const tcxTitle = "Pouls · Séance TCX"
 const format = (n: number, digits = 0) => n.toLocaleString("fr-FR", { maximumFractionDigits: digits })
 const duration = (seconds: number) =>
   [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60]
@@ -25,6 +26,13 @@ function Report({ result: r }: { result: Result }) {
       )
     if (r.climb !== undefined) rows.push(["Dénivelé positif brut", format(r.climb) + " m"])
     if (r.average) rows.push(["Pouls moyen", r.average + " bpm"])
+  } else if (r.kind === "tcx") {
+    rows.push(
+      ["Mesures", format(r.count)],
+      ["Minimum", r.min + " bpm"],
+      ["Moyenne", format(r.average, 1) + " bpm"],
+      ["Maximum", r.max + " bpm"],
+    )
   } else if (r.kind === "activity") {
     rows.push(
       ["Pas", format(r.steps)],
@@ -46,7 +54,9 @@ function Report({ result: r }: { result: Result }) {
   return (
     <section className="space-y-3 rounded-2xl bg-page p-4">
       <div className="row">
-        <h3 className="font-medium">{"route" in r ? "Parcours GPX" : recordNames[r.kind]}</h3>
+        <h3 className="font-medium">
+          {"route" in r ? "Parcours GPX" : r.kind === "tcx" ? tcxTitle : recordNames[r.kind]}
+        </h3>
         {"metres" in r && (
           <button className="rounded-full bg-tile px-3 py-2 text-xs" onClick={() => setMiles(!miles)}>
             {miles ? "Afficher en km" : "Afficher en miles"}
@@ -67,6 +77,14 @@ function Report({ result: r }: { result: Result }) {
             />
           </svg>
         </div>
+      ) : r.kind === "tcx" ? (
+        <div>
+          <p className="text-xs text-soft">Dernier relevé</p>
+          <p className="text-2xl font-medium">{r.last} bpm</p>
+          <time className="text-xs text-soft" dateTime={new Date(r.end).toISOString()}>
+            {new Date(r.end).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "medium" })}
+          </time>
+        </div>
       ) : (
         <p className="text-xs text-soft">
           {date(r.start)} · {date(r.end)}
@@ -85,7 +103,8 @@ function Report({ result: r }: { result: Result }) {
 }
 
 export default function Activity({ d398 = false }: { d398?: boolean }) {
-  const [kind, select] = useState<RecordKind | "gpx">("gpx")
+  const [kind, select] = useState<RecordKind | "gpx" | "tcx">("gpx")
+  const xml = kind === "gpx" || kind === "tcx"
   const [result, set] = useState<Result>()
   const [error, warn] = useState(false)
   const [busy, wait] = useState(false)
@@ -95,12 +114,10 @@ export default function Activity({ d398 = false }: { d398?: boolean }) {
     set(undefined)
     warn(false)
     try {
-      if (file.size > (kind === "gpx" ? 4194304 : 512000)) throw Error()
-      set(
-        kind === "gpx"
-          ? parseWorkout(await file.text())
-          : records(kind, new DataView(await file.arrayBuffer())),
-      )
+      if (file.size > (xml ? 4194304 : 512000)) throw Error()
+      if (kind === "gpx") set(parseWorkout(await file.text()))
+      else if (kind === "tcx") set(parseTcx(await file.text()))
+      else set(records(kind, new DataView(await file.arrayBuffer())))
     } catch {
       warn(true)
     } finally {
@@ -109,30 +126,32 @@ export default function Activity({ d398 = false }: { d398?: boolean }) {
   }
   return (
     <fieldset className="mt-4 min-w-0 space-y-3 text-sm" disabled={busy}>
-      {d398 && (
-        <label className="block space-y-2">
-          <span>Format du fichier</span>
-          <Select
-            value={kind}
-            onChange={(e) => {
-              select(e.target.value as typeof kind)
-              set(undefined)
-              warn(false)
-            }}
-          >
-            <option value="gpx">Parcours GPX</option>
-            {Object.entries(recordNames).map(([id, name]) => (
+      <label className="block space-y-2">
+        <span>Format du fichier</span>
+        <Select
+          value={kind}
+          onChange={(e) => {
+            select(e.target.value as typeof kind)
+            set(undefined)
+            warn(false)
+          }}
+        >
+          <option value="gpx">Parcours GPX</option>
+          <option value="tcx">{tcxTitle}</option>
+          {d398 &&
+            Object.entries(recordNames).map(([id, name]) => (
               <option key={id} value={id}>
                 D398 · {name}
               </option>
             ))}
-          </Select>
-        </label>
-      )}
+        </Select>
+      </label>
       <p className="text-xs leading-relaxed text-soft">
         {kind === "gpx"
           ? "Ouvrez une trace GPX de 4 Mo maximum, par exemple une sortie exportée de Strava."
-          : "Watch Pro 2 uniquement · Enregistrements binaires déjà décodés, sans en-tête, 500 Ko maximum. Sélectionnez le bon type de mesure, car plusieurs formats se ressemblent."}{" "}
+          : kind === "tcx"
+            ? "Ouvrez une séance TCX de 4 Mo maximum avec des relevés de pouls horodatés. Le GPS est facultatif."
+            : "Watch Pro 2 uniquement · Enregistrements binaires déjà décodés, sans en-tête, 500 Ko maximum. Sélectionnez le bon type de mesure, car plusieurs formats se ressemblent."}{" "}
         Lecture locale sans synchronisation. Utilisez « Effacer le bilan » pour retirer les résultats.
       </p>
       {result && <Report result={result} key={kind} />}
@@ -141,7 +160,7 @@ export default function Activity({ d398 = false }: { d398?: boolean }) {
         hidden
         type="file"
         aria-label="Fichier d’activité"
-        accept={kind === "gpx" ? ".gpx" : ".bin,.dat"}
+        accept={xml ? "." + kind : ".bin,.dat"}
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ""
@@ -153,7 +172,7 @@ export default function Activity({ d398 = false }: { d398?: boolean }) {
         onClick={() => input.current?.click()}
       >
         <FileUp size={16} />
-        {busy ? "Lecture…" : kind === "gpx" ? "Ouvrir un GPX" : "Ouvrir des mesures"}
+        {busy ? "Lecture…" : xml ? "Ouvrir un " + kind.toUpperCase() : "Ouvrir des mesures"}
       </button>
       {error && <p role="alert">Fichier trop volumineux, incomplet ou incompatible avec ce format.</p>}
       {result && (

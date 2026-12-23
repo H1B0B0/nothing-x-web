@@ -82,6 +82,7 @@ test("on narrow screens the two EQ editors remain distinct and respect spatial m
 test("watch channel check reads only properties and copies no device name or personal data", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 320, height: 760 })
   await page.addInitScript(() => {
     const gatt = {
       connected: true,
@@ -92,9 +93,19 @@ test("watch channel check reads only properties and copies no device name or per
         if (typeof id === "string") throw new DOMException("missing", "NotFoundError")
         return {
           getCharacteristic: async (key: number) => {
-            if (id !== 0xfff0) throw Error()
+            const heart = id === 0x180d && key === 0x2a37
+            if (id !== 0xfff0 && !heart) throw Error()
             return {
-              properties: { notify: key === 0xfff1, writeWithoutResponse: key === 0xfff2 },
+              properties: heart
+                ? { notify: true, indicate: false, read: true }
+                : { notify: key === 0xfff1, writeWithoutResponse: key === 0xfff2 },
+              get value() {
+                document.body.dataset.unexpected = "cached value"
+                return new DataView(Uint8Array.of(0, 71).buffer)
+              },
+              addEventListener() {
+                document.body.dataset.unexpected = "listener"
+              },
               readValue() {
                 document.body.dataset.unexpected = "read"
               },
@@ -125,10 +136,18 @@ test("watch channel check reads only properties and copies no device name or per
   await page.getByText("Choisir une montre", { exact: true }).click()
   await page.getByText("Diagnostic Bluetooth").click()
   await page.getByRole("button", { name: "Vérifier les services" }).click()
+  await expect(page.getByText("180D/2A37")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.getByRole("button", { name: "Copier le bilan" }).click()
   await expect(page.locator("body")).toHaveAttribute(
     "data-report",
-    "Nothing X Web · D398\nCommandes FFF0 · Exposé\nAssociation FFD0 · Non autorisé\nCadrans FFE0 · Non trouvé",
+    [
+      "Nothing X Web · D398",
+      "Commandes FFF0 · Exposé",
+      "Association FFD0 · Accès refusé",
+      "Cadrans FFE0 · Absent",
+      "Capteur cardiaque 180D/2A37 · Exposé · notify=1 indicate=0 read=1",
+    ].join("\n"),
   )
   expect(await page.locator("body").getAttribute("data-unexpected")).toBeNull()
 })

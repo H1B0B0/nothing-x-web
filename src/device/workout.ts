@@ -92,13 +92,56 @@ function decimal(text?: string | null) {
   if (Number.isFinite(n)) return n
 }
 
-export function parseWorkout(xml: string) {
+function documentRoot(xml: string, name: string) {
   if (xml.length > 4_194_304 || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(xml)) throw Error()
   const doc = new DOMParser().parseFromString(xml, "application/xml")
-  if (doc.documentElement.localName !== "gpx" || doc.querySelector("parsererror")) throw Error()
-  const children = (node: Element, name: string) =>
-    Array.from(node.children).filter((el) => el.localName === name)
-  const segments = children(doc.documentElement, "trk").flatMap((t) => children(t, "trkseg"))
+  if (doc.documentElement.localName !== name || doc.querySelector("parsererror")) throw Error()
+  return doc.documentElement
+}
+
+const children = (node: Element, name: string) =>
+  Array.from(node.children).filter((el) => el.localName === name)
+
+// TCX carries timed readings even for indoor sessions without a GPS track.
+export function parseTcx(xml: string) {
+  const root = documentRoot(xml, "TrainingCenterDatabase")
+  const sessions = children(root, "Activities").flatMap((a) => children(a, "Activity"))
+  if (sessions.length !== 1) throw Error()
+  const tracks = children(sessions[0], "Lap").flatMap((lap) => children(lap, "Track"))
+  const samples = new Map<number, number>()
+  const now = Date.now()
+  for (const track of tracks) {
+    for (const point of children(track, "Trackpoint")) {
+      const time = children(point, "Time")[0]?.textContent?.trim()
+      const hr = children(point, "HeartRateBpm")[0]
+      const value = hr && children(hr, "Value")[0]?.textContent?.trim()
+      if (!time || !value || !/^\d{2,3}$/.test(value)) continue
+      if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(time)) continue
+      const ts = Date.parse(time)
+      const bpm = Number(value)
+      if (!Number.isFinite(ts) || ts > now || bpm < 30 || bpm > 240) continue
+      // Date.parse rolls dates like February 30 into the following month.
+      const day = time.slice(0, 10)
+      if (new Date(day).toISOString().slice(0, 10) !== day) continue
+      samples.set(ts, bpm)
+    }
+  }
+  if (!samples.size || samples.size > 30000) throw Error()
+  const end = Math.max(...samples.keys())
+  const values = [...samples.values()]
+  return {
+    kind: "tcx",
+    end,
+    last: samples.get(end)!,
+    count: values.length,
+    min: Math.min(...values),
+    max: Math.max(...values),
+    average: values.reduce((sum, value) => sum + value, 0) / values.length,
+  } as const
+}
+
+export function parseWorkout(xml: string) {
+  const segments = children(documentRoot(xml, "gpx"), "trk").flatMap((t) => children(t, "trkseg"))
   return summarize(
     segments.map((segment) =>
       children(segment, "trkpt").map((p) => {

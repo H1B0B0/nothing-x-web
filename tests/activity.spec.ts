@@ -39,6 +39,57 @@ test("local GPX and D398 reports work offline and clear on close", async ({ page
   await section.click()
   await expect(page.getByText("36,7 kcal")).toHaveCount(0)
 })
+test("offline TCX shows timed pulse without GPS and rejects unsafe or malformed XML", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 350, height: 750 })
+  await page.goto("/#model")
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  await page.reload()
+  await context.setOffline(true)
+  await page.getByText("Montres CMF", { exact: true }).click()
+  const section = page.getByText("Activité · Fichiers locaux")
+  await section.click()
+  await page.getByLabel("Format du fichier").selectOption("tcx")
+  const input = page.getByLabel("Fichier d’activité")
+  await expect(input).toHaveAttribute("accept", ".tcx")
+  const open = (xml: string) =>
+    input.setInputFiles({ name: "indoor.tcx", mimeType: "application/xml", buffer: Buffer.from(xml) })
+  const sample = (time: string, bpm: number) =>
+    `<Trackpoint><Time>${time}</Time><HeartRateBpm><Value>${bpm}</Value></HeartRateBpm></Trackpoint>`
+  const session = (points: string) =>
+    `<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+      <Activities><Activity Sport="Other"><Lap><Track>${points}</Track></Lap></Activity></Activities>
+    </TrainingCenterDatabase>`
+  const tcx = session(
+    sample("2025-01-15T13:03:00+01:00", 102) +
+      sample("2025-01-15T12:01:00Z", 85) +
+      sample("2025-01-15T12:02:00Z", 124) +
+      sample("2025-01-15T12:04:00Z", 0) +
+      sample("2025-01-15T12:05:00Z", 255) +
+      sample("2025-02-30T12:05:00Z", 135) +
+      sample("", 77),
+  )
+  await open(tcx)
+  const report = page.getByRole("dialog").locator("section").filter({ hasText: "Dernier relevé" }).last()
+  await expect(report.locator("time")).toHaveAttribute("datetime", "2025-01-15T12:03:00.000Z")
+  await expect(report.getByText("102 bpm")).toBeVisible()
+  await expect(report.locator("dd")).toHaveText(["3", "85 bpm", "103,7 bpm", "124 bpm"])
+  await section.click()
+  await section.click()
+  await expect(page.getByText("102 bpm")).toHaveCount(0)
+  await page.getByLabel("Format du fichier").selectOption("tcx")
+  for (const bad of [
+    "<!DOCTYPE TrainingCenterDatabase>" + tcx,
+    tcx.slice(0, -2),
+    session(sample("?", 75)),
+  ]) {
+    await open(bad)
+    await expect(page.getByText(/Fichier trop volumineux/)).toBeVisible()
+    await expect(page.getByText("Dernier relevé")).toHaveCount(0)
+  }
+})
 test("heart rate notifications require a click and stop without keeping samples", async ({ page }) => {
   await page.addInitScript(() => {
     const hr = Object.assign(new EventTarget(), {

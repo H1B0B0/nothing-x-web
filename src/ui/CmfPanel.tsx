@@ -472,10 +472,12 @@ function Clock({ check }: { check: (observed: string, start: Date) => void }) {
   )
 }
 export default function CmfPanel({
+  healthRequest,
   audio,
   server,
   id,
 }: {
+  healthRequest: number
   audio: AudioDevice[]
   server: BluetoothRemoteGATTServer
   id: WatchModel["id"]
@@ -489,6 +491,9 @@ export default function CmfPanel({
   const [battery, setBattery] = useState<Battery>()
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
+  useEffect(() => {
+    if (healthRequest) setSection("Santé")
+  }, [healthRequest])
   function confirmMessage(visible: boolean) {
     setTest(current.current?.confirmMessageTest(visible) ?? "idle")
   }
@@ -594,8 +599,9 @@ export default function CmfPanel({
           {!active ? (
             <div className="space-y-3">
               <p>
-                Pour une montre déjà associée dont vous possédez la clé CMF. Le jumelage Bluetooth seul
-                ne fournit pas cette clé. Ne la partagez jamais. La PWA ne la sauvegarde pas.
+                Ces commandes nécessitent une clé CMF que vous possédez déjà. Ni le QR ni la connexion
+                Bluetooth ne la transmettent à la PWA. Gardez cette clé privée. Elle n’est pas
+                enregistrée.
               </p>
               <input
                 type="password"
@@ -725,16 +731,16 @@ export default function CmfPanel({
                   <Personal run={run} id={id} tested={test === "visible"} />
                 </div>
               )}
+              {/* A history sync can consume records. Keep results until the session closes. */}
+              <div hidden={section !== "Santé"}>
+                <Measurements run={run} id={id} />
+              </div>
               {section === "Santé" && id !== "D395" && (
                 <>
                   <Planner section="sleep" run={run} />
                   <Planner section="cycle" run={run} />
                 </>
               )}
-              {/* A history sync can consume records. Keep results until the session closes. */}
-              <div hidden={section !== "Santé"}>
-                <Measurements run={run} id={id} />
-              </div>
               <p className="text-center font-mono text-[10px] uppercase tracking-widest text-soft">
                 Session locale · 15 min max.
               </p>

@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   BluetoothOff,
   BluetoothSearching,
+  QrCode,
   CircleHelp,
   RefreshCw,
   Watch as WatchIcon,
@@ -17,6 +18,7 @@ import {
 import type { Watches, WatchInfo } from "../device/useWatches"
 import { watchIdentity, type WatchModel } from "../device/watchModels"
 
+const WatchQr = lazy(() => import("./WatchQr"))
 const CmfPanel = lazy(() => import("./CmfPanel"))
 const Activity = lazy(() => import("./Activity"))
 function WatchFiles({ model }: { model?: WatchModel }) {
@@ -54,6 +56,7 @@ function Dial({ model }: { model?: WatchModel }) {
 }
 
 export function Watch({ add, models }: { add: Watches["add"]; models: readonly WatchModel[] }) {
+  const [qr, setQr] = useState(false)
   const [known, setKnown] = useState<BluetoothDevice[]>([])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
@@ -148,6 +151,20 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
           {error}
         </p>
       )}
+      <details
+        className="rounded-3xl bg-tile px-5 py-3"
+        onToggle={(e) => {
+          setQr(e.currentTarget.open)
+          if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: "start" })
+        }}
+      >
+        <RowTitle icon={QrCode}>Identifier par QR code</RowTitle>
+        {qr && (
+          <Suspense fallback={<p>Ouverture…</p>}>
+            <WatchQr choose={(model) => pair(model)} />
+          </Suspense>
+        )}
+      </details>
       {navigator.bluetooth && (
         <details
           ref={help}
@@ -195,6 +212,15 @@ export function WatchDashboard({
 }) {
   const [busy, setBusy] = useState(false)
   const [advanced, setAdvanced] = useState(false)
+  const commands = useRef<HTMLDetailsElement>(null)
+  const [healthRequest, setHealthRequest] = useState(0)
+  function openHealth() {
+    if (!commands.current) return
+    commands.current.open = true
+    setHealthRequest((n) => n + 1)
+    commands.current.querySelector("summary")?.focus({ preventScroll: true })
+    commands.current.scrollIntoView({ block: "start" })
+  }
   const { level, model } = watch
   const rows = [
     ["Nom Bluetooth", watch.name],
@@ -212,7 +238,8 @@ export function WatchDashboard({
           <div className="min-w-0 max-sm:text-center">
             <h1 className="title break-words max-sm:text-[23px]">{model?.name ?? watch.name}</h1>
             <p className="mt-2 flex items-center gap-2 text-sm text-black/65 max-sm:mt-1 max-sm:justify-center max-sm:text-soft">
-              <span className="size-2 rounded-full bg-green-700 max-sm:bg-emerald-500" /> Connectée
+              <span className="size-2 rounded-full bg-green-700 max-sm:bg-emerald-500" /> Bluetooth
+              connecté
             </p>
           </div>
           <button
@@ -262,7 +289,34 @@ export function WatchDashboard({
         </div>
       </div>
       <div className="grid min-w-0 content-start gap-3">
-        <div className="card max-sm:order-last max-sm:px-5 max-sm:py-4">
+        <LivePulse source={watch.server} openHealth={watch.vendor && model ? openHealth : undefined} />
+        {model && watch.vendor && (
+          <details
+            ref={commands}
+            className="card scroll-mt-4 py-4 sm:py-4"
+            onToggle={(e) => {
+              setAdvanced(e.currentTarget.open)
+              if (!e.currentTarget.open) setHealthRequest(0)
+            }}
+          >
+            <RowTitle icon={SlidersHorizontal}>Commandes CMF · Expérimental</RowTitle>
+            {advanced && (
+              <Suspense fallback={<p>Ouverture…</p>}>
+                <CmfPanel
+                  healthRequest={healthRequest}
+                  audio={audio}
+                  server={watch.server}
+                  id={model.id}
+                  key={watch.source.id + model.id}
+                />
+              </Suspense>
+            )}
+          </details>
+        )}
+        <WatchChannels watch={watch} key={watch.source.id} />
+        <WatchFiles model={model} key={watch.source.id + "-files"} />
+        {model && <Dial model={model} key={watch.source.id + "-dial"} />}
+        <div className="card max-sm:px-5 max-sm:py-4">
           <div className="row mb-3">
             <h2 className="title">Informations</h2>
             <button
@@ -298,25 +352,6 @@ export function WatchDashboard({
             {model && !watch.color && " Coloris illustratif."}
           </p>
         </div>
-        {model && watch.vendor && (
-          <details className="card py-4 sm:py-4" onToggle={(e) => setAdvanced(e.currentTarget.open)}>
-            <RowTitle icon={SlidersHorizontal}>Commandes CMF · Expérimental</RowTitle>
-            {advanced && (
-              <Suspense fallback={<p>Ouverture…</p>}>
-                <CmfPanel
-                  audio={audio}
-                  server={watch.server}
-                  id={model.id}
-                  key={watch.source.id + model.id}
-                />
-              </Suspense>
-            )}
-          </details>
-        )}
-        <WatchFiles model={model} key={watch.source.id + "-files"} />
-        <LivePulse source={watch.server} key={watch.source.id + "-pulse"} />
-        {model && <Dial model={model} key={watch.source.id + "-dial"} />}
-        <WatchChannels watch={watch} key={watch.source.id} />
       </div>
     </section>
   )

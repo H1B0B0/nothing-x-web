@@ -17,6 +17,31 @@ function watch(t: TestContext, id: "D395" | "D398" | "D399" = "D399") {
   const calls = () => query.mock.calls.map((c) => c.arguments).filter((args) => args[0] !== 0x5c)
   return { s, replies, calls }
 }
+test("a D398 linked workout pulse is a single explicit snapshot, never a workout control", async (t) => {
+  const { s, replies, calls } = watch(t, "D398")
+  await assert.rejects(s.workoutPulse())
+  await s.battery()
+  assert.deepEqual(calls(), [])
+  const rest = Array(18).fill(0)
+  replies.push([134, ...rest], [0, ...rest])
+  assert.equal(await s.workoutPulse(), 134)
+  assert.equal(await s.workoutPulse(), undefined)
+  for (const data of [undefined, [], [80], [80, ...rest, 0], [29, ...rest], [231, ...rest]]) {
+    replies.push(data)
+    await assert.rejects(s.workoutPulse())
+  }
+  s.close()
+  await assert.rejects(s.workoutPulse())
+  assert.equal(calls().length, 8)
+  for (const call of calls()) assert.deepEqual(call, [0xffff, 0x9078, 0xa078, Uint8Array.of(0)])
+})
+for (const id of ["D395", "D399"] as const)
+  test(id + " never requests the D398 linked workout pulse", async (t) => {
+    const { s, calls } = watch(t, id)
+    await s.battery()
+    await assert.rejects(s.workoutPulse())
+    assert.deepEqual(calls(), [])
+  })
 test("D399 pulse choices match the four official options and always reserve the last four bytes", () => {
   for (const n of [1, 3, 5, 10])
     assert.deepEqual(

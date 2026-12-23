@@ -30,6 +30,7 @@ export class History {
   private pulse = new Map<number, number>()
   private model?: WatchModel["id"]
   coachEntries?: number
+  latestPulse?: { time: number; bpm: number }
   constructor(includeRoutes = false) {
     if (includeRoutes) this.tracks = new Tracks()
   }
@@ -108,6 +109,17 @@ export class History {
       }
       const key = kind + rec.start
       if (this.seen.has(key)) continue
+      // Only 0053 carries ordinary manual/automatic readings. Workout
+      // samples were handled above, and resting pulse has its own record.
+      if (rec.kind === "hr") {
+        const bpm = rec.values[0]
+        if (bpm < 30 || bpm > 240 || rec.start * 1000 > Date.now()) {
+          this.skipped++
+          continue
+        }
+        if (!this.latestPulse || rec.start > this.latestPulse.time)
+          this.latestPulse = { time: rec.start, bpm }
+      }
       const time = new Date(1000 * (rec.kind === "activity" ? rec.start : rec.end))
       const date = new Date(+time - time.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
       if (this.seen.size >= 50000 || (!this.days.has(date) && this.days.size >= 365))

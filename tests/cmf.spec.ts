@@ -17,6 +17,7 @@ async function connect(
   let quiet = 0
   let advancedSleep = 1
   let intervalSeconds = 300
+  let pulseRequests = 0
   let contacts: number[] = []
   const planner: Record<number, number[]> = {
     0x90a2: [1, 0, 0, 22, 0, 0, 0, 15, 0, 0, 0, 7, 0, 0, 0, 30, 0, 0, 0],
@@ -75,6 +76,11 @@ async function connect(
     if (family === 0x5c) {
       expect(cmd).toBe(id === "D399" ? 2 : 1)
       return mode === "silent" ? [] : reply(1, [86, 0])
+    }
+    if (cmd === 0x9078) {
+      expect(id).toBe("D398")
+      expect([...payload]).toEqual([0])
+      return reply(0xa078, [pulseRequests++ ? 0 : 115, ...Array(18).fill(0)])
     }
     if (cmd === 0x9079) {
       expect([...payload]).toEqual([0])
@@ -190,9 +196,11 @@ async function connect(
     }
     if (cmd === 0x8005 && id !== "D399") return reply(5, [1])
     if (cmd === 0x9057 || (cmd === 0x8005 && id === "D399")) {
-      const hr = Buffer.alloc(8)
+      const hr = Buffer.alloc(16)
       hr.writeUInt32LE(1750000000)
       hr.writeUInt32LE(81, 4)
+      hr.writeUInt32LE(1749999999, 8)
+      hr.writeUInt32LE(79, 12)
       const workout = Buffer.alloc(54)
       workout.writeUInt32LE(1750000000)
       workout.writeUInt16LE(720, 4)
@@ -301,13 +309,38 @@ for (const model of ["D398", "D395", "D399"]) {
     await page.getByRole("button", { name: "Enregistrer", exact: true }).click()
     await expect(page.getByText(/Valeur vérifiée sur la montre/)).toBeVisible()
     expect(commands.slice(4)).toEqual([0x620002, 0x620002, 0x620001, 0x620002])
-    await section(page, "Santé")
+    if (model === "D398") {
+      await page.getByRole("button", { name: /Santé CMF/ }).click()
+      await expect(page.getByRole("button", { name: "Santé", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+    } else await section(page, "Santé")
+    const workout = page.getByText("Pouls en séance · Expérimental")
+    if (model === "D398") {
+      await workout.click()
+      expect(commands).not.toContain(0xffff9078)
+      const read = page.getByRole("button", { name: "Lire le pouls de la séance" })
+      await read.click()
+      await expect(page.getByText("115 bpm")).toBeVisible()
+      await expect(page.getByText(/^Reçu le /)).toBeVisible()
+      await read.click()
+      await expect(page.getByText(/Pas encore de mesure/)).toBeVisible()
+      await expect(page.getByText("115 bpm")).toHaveCount(0)
+      expect(commands.slice(8)).toEqual([0xffff9078, 0xffff9078])
+    } else await expect(workout).toHaveCount(0)
     if (model !== "D395") {
       await page.getByText("Lire le score d’activité").click()
       await expect(page.getByText("121 points")).toBeVisible()
     }
     await page.getByText("Lire mon historique").click()
-    await expect(page.getByText(/81 bpm/)).toBeVisible()
+    await expect(page.getByText("Dernier pouls de l’historique")).toBeVisible()
+    await expect(page.getByText("81 bpm")).toBeVisible()
+    await expect(page.getByText(/^Mesuré le /).locator("time")).toHaveAttribute(
+      "datetime",
+      new Date(1750000000000).toISOString(),
+    )
+    await expect(page.getByText(/Fréquence cardiaque · 80 bpm/)).toBeVisible()
     await expect(page.getByText(/1045 pas/)).toBeVisible()
     if (model === "D399") {
       await expect(page.getByText(/60 kcal actives · 200 kcal au total/)).toBeVisible()
@@ -388,9 +421,9 @@ test("owner edits are verified and scoped to the open watch panel", async ({ pag
   await page.locator("input[name=name]").fill("Élise")
   await page.locator("input[name=phone]").fill("+33 1234")
   await page.getByText("Ajouter à la montre").click()
-  await expect(page.getByText("Élise")).toBeVisible()
+  await expect(page.getByText("Élise", { exact: true })).toBeVisible()
   await page.getByText("Contacts favoris", { exact: true }).click()
-  await expect(page.getByText("Élise")).toHaveCount(0)
+  await expect(page.getByText("Élise", { exact: true })).toHaveCount(0)
   await page.getByText("Réponses rapides").click()
   await page.getByText("Lire les réponses").click()
   await page.getByLabel("Réponse 1", { exact: true }).fill("À bientôt")

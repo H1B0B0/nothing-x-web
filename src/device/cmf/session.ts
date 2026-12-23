@@ -1,6 +1,6 @@
 import { buttons } from "./quickActions.ts"
 import { commands, validateSection, changed, type Section, type Edit } from "./planner.ts"
-import { heartInterval, pulseMinutes, pulseUpdate, vitality } from "./measurements.ts"
+import { heartInterval, pulseMinutes, pulseUpdate, vitality, workoutPulse } from "./measurements.ts"
 import { weather, type Forecast } from "./weather.ts"
 import type { Bytes } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
@@ -356,6 +356,13 @@ export class Session {
     if (!data) throw Error(invalid)
     return vitality(data)
   }
+  async workoutPulse() {
+    this.check()
+    if (this.model !== "D398") throw Error(invalid)
+    const data = await this.channel.request(vendor, 0x9078, 0xa078, bytes(0))
+    if (!data) throw Error("Aucune réponse. Vérifiez qu’une séance liée est en cours.")
+    return workoutPulse(data)
+  }
   async history(update: (count: number) => void, includeRoutes = false) {
     this.check()
     const data = new History(includeRoutes)
@@ -385,6 +392,7 @@ export class Session {
       return {
         rows: data.rows,
         workouts: data.workouts,
+        latestPulse: data.latestPulse,
         coachEntries: data.coachEntries,
         count: data.count,
         skipped: data.skipped,

@@ -8,15 +8,16 @@ export function WatchChannels({ watch }: { watch: WatchInfo }) {
   const [report, setReport] = useState<Awaited<ReturnType<typeof inspectChannels>>>()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
+  const heart = report?.find((channel) => channel.code === "180D/2A37")
   async function inspect() {
-    const server = watch.source.gatt
-    if (!server?.connected) {
+    setReport(undefined)
+    const server = watch.server
+    if (!server.connected) {
       setMessage("Reconnectez la montre puis réessayez.")
       return
     }
     setMessage("")
     setBusy(true)
-    setReport(undefined)
     const signal = AbortSignal.timeout(10000)
     try {
       const result = await Promise.race([
@@ -36,7 +37,12 @@ export function WatchChannels({ watch }: { watch: WatchInfo }) {
     if (!report) return
     const text = [
       "Nothing X Web · " + (watch.model?.id ?? "CMF"),
-      ...report.map((c) => c.label + " " + c.code + " · " + c.status),
+      ...report.map(({ label, code, status, properties }) => {
+        const line = label + " " + code + " · " + status
+        if (!properties) return line
+        const { notify, indicate, read } = properties
+        return line + ` · notify=${+notify} indicate=${+indicate} read=${+read}`
+      }),
     ].join("\n")
     try {
       await navigator.clipboard.writeText(text)
@@ -50,25 +56,52 @@ export function WatchChannels({ watch }: { watch: WatchInfo }) {
       <RowTitle icon={Radio}>Diagnostic Bluetooth</RowTitle>
       <div className="mt-4 space-y-3 text-sm">
         <p className="leading-relaxed text-soft">
-          Vérifiez les services CMF visibles dans ce navigateur. Un service exposé peut encore nécessiter
-          une association. Aucun réglage ne sera modifié.
+          Ce test vérifie les services sans lire de mesure. Le bilan à partager contient le modèle et les
+          fonctions Bluetooth disponibles.
         </p>
         {report && (
           <dl className="divide-y divide-soft/15">
             {report.map((c) => (
-              <div key={c.code} className="row py-2">
+              <div key={c.code} className="grid grid-cols-[1fr_auto] items-center gap-2 py-3">
                 <dt>
                   {c.label} <span className="font-mono text-xs text-soft">{c.code}</span>
                 </dt>
                 <dd>{c.status}</dd>
+                {c.properties && (
+                  <dd className="col-span-2 grid grid-cols-3 gap-1 rounded-2xl bg-tile py-3 text-center text-xs">
+                    {(["notify", "indicate", "read"] as const).map((key) => (
+                      <span key={key}>
+                        <span className="mb-1 block text-soft">
+                          {{ notify: "Notifications", indicate: "Indications", read: "Lecture" }[key]}
+                        </span>
+                        {c.properties?.[key] ? "Oui" : "Non"}
+                      </span>
+                    ))}
+                  </dd>
+                )}
               </div>
             ))}
           </dl>
         )}
-        {report?.some((c) => c.status === "Non autorisé") && (
+        {heart &&
+          (heart.status === "Absent" || heart.status === "Partiel" || heart.status === "Exposé") && (
+            <p className="text-xs leading-relaxed text-soft">
+              {heart.properties?.notify || heart.properties?.indicate
+                ? "Le capteur annonce la diffusion du pouls. Essayez « Lire le pouls » pour vérifier si des mesures arrivent."
+                : heart.properties?.read
+                  ? "« Lire le pouls » peut demander une valeur ponctuelle. Le capteur n’annonce pas de diffusion continue."
+                  : "Le navigateur ne voit aucun capteur cardiaque standard utilisable. La montre peut toujours effectuer ses propres mesures."}
+            </p>
+          )}
+        {report?.some((c) => c.status === "Accès refusé") && (
           <p className="text-xs text-soft">
             Sélectionnez la montre de nouveau via « Choisir une montre » pour demander l’accès à ces
             services.
+          </p>
+        )}
+        {report?.some((c) => c.status === "Indisponible") && (
+          <p className="text-xs text-soft">
+            Réveillez la montre et relancez le test des services indisponibles.
           </p>
         )}
         <div className="flex flex-wrap gap-2">
