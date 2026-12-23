@@ -7,10 +7,14 @@ type Reading =
   | { state: "live" | "once"; bpm: number }
   | { state: "error"; message: string }
 
+function denied(error: unknown) {
+  return error instanceof Error && (error.name === "NotAllowedError" || error.name === "SecurityError")
+}
+
 function explanation(error: unknown) {
   const name = error instanceof Error ? error.name : ""
-  if (name === "NotAllowedError" || name === "SecurityError")
-    return "Accès au capteur refusé. Sélectionnez à nouveau la montre dans le navigateur pour autoriser le service."
+  if (denied(error))
+    return "Accès au capteur refusé. Dans « Montres CMF », utilisez « Choisir une montre » pour redemander l’accès dans le navigateur."
   if (name === "NotFoundError" || name === "NotSupportedError")
     return "Cette montre ne partage pas son pouls par Bluetooth standard dans cette connexion."
   return "Lecture interrompue. Réveillez la montre et vérifiez la connexion Bluetooth."
@@ -62,10 +66,19 @@ export function LivePulse({
         const { notify, indicate, read } = field.properties
         if (notify || indicate) {
           field.addEventListener("characteristicvaluechanged", update)
-          await field.startNotifications()
-          if (cancelled) await field.stopNotifications()
-          else subscribed = true
-        } else if (read) {
+          try {
+            await field.startNotifications()
+            if (cancelled) await field.stopNotifications()
+            else subscribed = true
+            return
+          } catch (error) {
+            field.removeEventListener("characteristicvaluechanged", update)
+            if (cancelled || document.hidden) return
+            // Some devices allow a single read but reject subscriptions.
+            if (!read || denied(error) || !source.connected) throw error
+          }
+        }
+        if (read) {
           const bpm = heartRate(await field.readValue())
           if (cancelled || document.hidden) return
           if (!bpm) return fail("La montre n’a renvoyé aucune mesure valide.")
@@ -78,11 +91,13 @@ export function LivePulse({
       }
     }
     document.addEventListener("visibilitychange", hide)
+    window.addEventListener("pagehide", reset)
     expire()
     void start()
     return () => {
       cancelled = true
       document.removeEventListener("visibilitychange", hide)
+      window.removeEventListener("pagehide", reset)
       clearTimeout(timer)
       field?.removeEventListener("characteristicvaluechanged", update)
       if (subscribed) void field?.stopNotifications().catch(() => {})

@@ -45,6 +45,12 @@ test("audio diagnosis reports only replies seen during the check", async ({ page
   await expect(check.locator("div.row").filter({ hasText: "Batteries" })).toContainText("Reçu")
   await page.clock.fastForward(5100)
   await check.getByText("Copier le bilan audio").click()
+  const form = page.getByRole("link", { name: "Signaler la compatibilité sur GitHub" })
+  await expect(form).toHaveAttribute(
+    "href",
+    "https://github.com/H1B0B0/nothing-x-web/issues/new?template=device-compatibility.yml",
+  )
+  await expect(form).toHaveAttribute("rel", /noreferrer/)
   const text = await page.evaluate(() => navigator.clipboard.readText())
   expect(text).toContain("C007 · Batteries · Reçu")
   expect(text).not.toMatch(/79%|83%|Ordinateur|Téléphone|0xf002/)

@@ -1,0 +1,51 @@
+name: Device compatibility
+description: Share a result from real Nothing or CMF hardware, including a working feature.
+title: "[Compatibility] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please report one feature per device. Check the [model inventory](https://github.com/H1B0B0/nothing-x-web/blob/main/docs/research/coverage.md) if you know the model code. English and French are both welcome.
+
+        **This report will be public.** Leave out names, serial numbers, addresses, QR codes, pairing keys, health readings, location data and raw Bluetooth logs.
+  - type: input
+    id: device
+    attributes:
+      label: Product and firmware
+      description: Include the model code and firmware version if known.
+      placeholder: CMF Watch Pro 2 (D398), firmware unknown
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Platform and browser
+      description: Include the app build from Réglages → État de l’application when available.
+      placeholder: Android 16, Chrome 142, installed PWA
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: What happened on the physical device?
+      options:
+        - Worked as expected
+        - Worked in part
+        - Did not work
+        - Could not connect
+        - The feature was missing
+    validations:
+      required: true
+  - type: textarea
+    id: feature
+    attributes:
+      label: Feature and steps
+      description: Describe the control you tried, the response from your device and any difference from the official app. For heart rate, state whether the display updated and omit all values.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Optional diagnostic summary
+      description: Paste only the reviewed text from Copier le bilan audio or Copier le bilan. Skip this field if unavailable.
+      render: text

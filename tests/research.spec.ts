@@ -139,6 +139,12 @@ test("watch channel check reads only properties and copies no device name or per
   await expect(page.getByText("180D/2A37")).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.getByRole("button", { name: "Copier le bilan" }).click()
+  const form = page.getByRole("link", { name: "Signaler la compatibilité sur GitHub" })
+  await expect(form).toHaveAttribute(
+    "href",
+    "https://github.com/H1B0B0/nothing-x-web/issues/new?template=device-compatibility.yml",
+  )
+  await expect(form).toHaveAttribute("rel", /noreferrer/)
   await expect(page.locator("body")).toHaveAttribute(
     "data-report",
     [

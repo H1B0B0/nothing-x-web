@@ -2,17 +2,27 @@ import { test, expect, type Page } from "@playwright/test"
 
 test.use({ viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true })
 
-async function picker(page: Page, mode: "indicate" | "read" | "missing" | "denied" | "silent") {
+async function picker(
+  page: Page,
+  mode: "indicate" | "read" | "missing" | "denied" | "silent" | "fallback" | "blocked",
+) {
   await page.addInitScript((mode) => {
     const sensor = Object.assign(new EventTarget(), {
-      properties: { read: mode === "read", indicate: mode === "indicate" || mode === "silent" },
+      properties: {
+        read: mode === "read" || mode === "fallback" || mode === "blocked",
+        notify: mode === "fallback" || mode === "blocked",
+        indicate: mode === "indicate" || mode === "silent",
+      },
       value: new DataView(Uint8Array.of(1, 73, 0).buffer),
       async readValue() {
         document.body.dataset.sensor = "read"
+        sensor.dispatchEvent(new Event("characteristicvaluechanged"))
         return sensor.value
       },
       async startNotifications() {
         document.body.dataset.sensor = "started"
+        if (mode === "fallback") throw new DOMException("", "NotSupportedError")
+        if (mode === "blocked") throw new DOMException("", "NotAllowedError")
         if (mode !== "silent") sensor.dispatchEvent(new Event("characteristicvaluechanged"))
       },
       async stopNotifications() {
@@ -107,7 +117,7 @@ test("watch QR stays local, rejects unrelated URLs and requires an explicit Blue
   expect(requests).toEqual([])
 })
 
-for (const mode of ["indicate", "read", "missing", "denied", "silent"] as const) {
+for (const mode of ["indicate", "read", "missing", "denied", "silent", "fallback", "blocked"] as const) {
   test("standard pulse on D398 · " + mode, async ({ page }) => {
     if (mode === "silent") await page.clock.install()
     await picker(page, mode)
@@ -117,10 +127,12 @@ for (const mode of ["indicate", "read", "missing", "denied", "silent"] as const)
     await expect(start).toBeVisible()
     await expect(body).not.toHaveAttribute("data-probed", "yes")
     await start.click()
-    if (mode === "missing" || mode === "denied") {
+    const single = mode === "read" || mode === "fallback"
+    if (mode === "missing" || mode === "denied" || mode === "blocked") {
       await expect(
         page.getByText(mode === "missing" ? /ne partage pas son pouls/ : /Accès au capteur refusé/),
       ).toBeVisible()
+      await expect(body).not.toHaveAttribute("data-sensor", "read")
       await page.getByRole("button", { name: /Santé CMF/ }).click()
       await expect(page.getByLabel("Clé CMF")).toBeVisible()
       await expect(body).not.toHaveAttribute("data-private", "touched")
@@ -132,16 +144,16 @@ for (const mode of ["indicate", "read", "missing", "denied", "silent"] as const)
     } else {
       await expect(page.getByText("73 bpm")).toBeVisible()
       await expect(
-        page.getByText(mode === "read" ? "Lecture ponctuelle" : "En direct", { exact: true }),
+        page.getByText(single ? "Lecture ponctuelle" : "En direct", { exact: true }),
       ).toBeVisible()
-      await expect(body).toHaveAttribute("data-sensor", mode === "read" ? "read" : "started")
+      await expect(body).toHaveAttribute("data-sensor", single ? "read" : "started")
       await page.evaluate(() => {
         Object.defineProperty(document, "hidden", { value: true })
         document.dispatchEvent(new Event("visibilitychange"))
       })
       await expect(start).toBeVisible()
       await expect(page.getByText("73 bpm")).toHaveCount(0)
-      await expect(body).toHaveAttribute("data-sensor", mode === "read" ? "read" : "stopped")
+      await expect(body).toHaveAttribute("data-sensor", single ? "read" : "stopped")
     }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),

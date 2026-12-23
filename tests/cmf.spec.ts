@@ -20,6 +20,7 @@ async function connect(
   let advancedSleep = 1
   let intervalSeconds = 300
   let pulseRequests = 0
+  let historyRequests = 0
   let contacts: number[] = []
   const planner: Record<number, number[]> = {
     0x90a2: [1, 0, 0, 22, 0, 0, 0, 15, 0, 0, 0, 7, 0, 0, 0, 30, 0, 0, 0],
@@ -205,6 +206,14 @@ async function connect(
     }
     if (cmd === 0x8005 && id !== "D399") return reply(5, [1])
     if (cmd === 0x9057 || (cmd === 0x8005 && id === "D399")) {
+      const ack = id === "D399" ? reply(5, [1]) : reply(0xa057, Array(8).fill(0))
+      if (++historyRequests > 2) return [...ack, ...reply(5, [2])]
+      const gps = Buffer.alloc(24)
+      for (const offset of [0, 12]) {
+        gps.writeUInt32LE(1750000001 + offset, offset)
+        gps.writeInt32LE(-23456789 + offset, offset + 4)
+        gps.writeInt32LE(488640000, offset + 8)
+      }
       const hr = Buffer.alloc(16)
       hr.writeUInt32LE(1750000000)
       hr.writeUInt32LE(81, 4)
@@ -227,12 +236,13 @@ async function connect(
         activity.writeUInt16LE(200, 17)
       }
       return [
-        ...(id === "D399" ? reply(5, [1]) : reply(0xa057, Array(8).fill(0))),
+        ...ack,
         ...(id === "D399" ? reply(0xa0c1, [1, ...Array(33).fill(0)]) : []),
         ...reply(1, [...activity], 0x56),
         ...reply(1, [1], 0x5b),
         ...reply(1, [...hr], 0x53),
         ...reply(1, [...workout], 0x57),
+        ...reply(0xa05a, [...gps]),
         ...reply(5, [2]),
       ]
     }
@@ -376,6 +386,37 @@ for (const model of ["D398", "D395", "D399"]) {
     )
   })
 }
+test("GPS changes preserve health data without reusing coordinates or requesting a transfer", async ({
+  page,
+}) => {
+  const commands = await connect(page)
+  await section(page, "Santé")
+  const gps = page.getByRole("checkbox", { name: /Inclure les tracés GPS/ })
+  const read = page.getByText("Lire mon historique")
+  const pulse = page.getByText("81 bpm")
+  const exportRoute = page.getByRole("button", { name: /Exporter le GPX/ })
+  await read.click()
+  await page.getByText(/12 min 0 s/).click()
+  await gps.check()
+  await expect(pulse).toBeVisible()
+  await expect(page.getByText("Score d’activité · 56")).toBeVisible()
+  await expect(exportRoute).toHaveCount(0)
+  expect(commands.slice(4)).toEqual([0xffff8005, 0xffff9057])
+  await read.click()
+  await page.getByText(/12 min 0 s/).click()
+  await expect(exportRoute).toBeVisible()
+  await gps.uncheck()
+  await expect(exportRoute).toHaveCount(0)
+  await gps.check()
+  await expect(exportRoute).toHaveCount(0)
+  await expect(pulse).toBeVisible()
+  await expect(page.getByText("Score d’activité · 56")).toBeVisible()
+  expect(commands.slice(6)).toEqual([0xffff8005, 0xffff9057])
+  await read.click()
+  await expect(page.getByText(/Aucune mesure de pouls hors séance/)).toBeVisible()
+  await expect(pulse).toHaveCount(0)
+  await expect(exportRoute).toHaveCount(0)
+})
 for (const mode of ["stale", "wrong"] as const) {
   test("watch edits handle " + mode + " replies", async ({ page }) => {
     const log = await connect(page, mode)

@@ -278,13 +278,22 @@ export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
           type="checkbox"
           checked={routes}
           onChange={(e) => {
-            setRoutes(e.target.checked)
-            setResult(undefined)
-            setCount(0)
+            const include = e.currentTarget.checked
+            setRoutes(include)
+            // A transfer can consume records on the watch. Revoking GPS
+            // drops only the coordinates, even if permission returns later.
+            if (!include && result)
+              setResult({
+                ...result,
+                workouts: result.workouts.map((workout) => ({ ...workout, points: [] })),
+              })
           }}
         />{" "}
-        Inclure les tracés GPS de mes séances pour un export GPX local
+        Inclure les tracés GPS au prochain transfert pour un export GPX local
       </label>
+      {result?.workouts.some((workout) => workout.points.length > 0) && (
+        <p className={note}>Décochez pour effacer les tracés reçus et garder les autres relevés.</p>
+      )}
       <button
         className={primary}
         onClick={() => {

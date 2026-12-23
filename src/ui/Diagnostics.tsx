@@ -1,3 +1,4 @@
+import { CompatibilityLink } from "./CompatibilityLink"
 import { useState, useEffect } from "react"
 import { checkList, type Outcomes } from "../device/diagnostics"
 import type { Device } from "../device/useDevice"
@@ -82,6 +83,7 @@ export function Diagnostics({ device: d }: { device: Device }) {
               Copier le bilan audio
             </button>
           )}
+          {!running && <CompatibilityLink />}
           {message && (
             <p className="mt-2 text-xs text-soft" role="status">
               {message}

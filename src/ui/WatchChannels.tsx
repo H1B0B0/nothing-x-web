@@ -1,3 +1,4 @@
+import { CompatibilityLink } from "./CompatibilityLink"
 import { RowTitle } from "./CmfNavigation"
 import { Radio } from "lucide-react"
 import { useState } from "react"
@@ -114,6 +115,7 @@ export function WatchChannels({ watch }: { watch: WatchInfo }) {
             </button>
           )}
         </div>
+        {report && <CompatibilityLink />}
         <p className="text-xs text-soft" role="status">
           {message}
         </p>
