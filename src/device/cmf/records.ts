@@ -191,33 +191,53 @@ export function testNotification(now: number) {
   viewOf(out).setUint32(2, Math.floor(now / 1000))
   return out
 }
-// Never let the form supply an arbitrary target timestamp. A backwards jump
-// can cause data loss. Bind the observation to the start of a short check.
-export function clock(observed: string, started: Date, confirmed: boolean, now: Date) {
+// A local validation failure must not tear down the authenticated session.
+export class ClockCheckError extends Error {}
+
+// The observation is never the target. Only the current device time goes on the wire.
+export function clock(
+  observed: string,
+  started: Date,
+  confirmed: boolean,
+  now: Date,
+  model?: WatchModel["id"],
+) {
   const seen = new Date(observed)
-  const gap = started.getTime() - seen.getTime()
+  const gap = Math.floor(started.getTime() / 1000) * 1000 - seen.getTime()
   if (
     !Number.isFinite(+seen) ||
     !Number.isFinite(+started) ||
     !Number.isFinite(+now) ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(observed) ||
     new Date(+seen - seen.getTimezoneOffset() * 60000).toISOString().slice(0, observed.length) !==
       observed
   )
-    throw Error("Date ou heure non valide.")
+    throw new ClockCheckError("Date ou heure non valide.")
+  if (!confirmed || now < started || +now - +started > 90000)
+    throw new ClockCheckError("Contrôle expiré ou non confirmé. Recommencez la comparaison.")
   if (
-    !confirmed ||
-    !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(observed) ||
     seen.toDateString() !== now.toDateString() ||
-    gap < 60000 ||
-    gap > 300000 ||
-    now < started ||
-    +now - +started > 90000 ||
+    started.toDateString() !== now.toDateString() ||
+    started.getTimezoneOffset() !== now.getTimezoneOffset() ||
     seen.getTimezoneOffset() !== now.getTimezoneOffset() ||
     now.getFullYear() < 2024 ||
     now.getFullYear() > 2037
   )
-    throw Error(
-      "Heure refusée. Vérifiez la date, le fuseau et un retard réel de 1 à 5 minutes au début du contrôle.",
+    throw new ClockCheckError("Heure refusée. Vérifiez la date et le fuseau horaire.")
+  if (gap < 0) throw new ClockCheckError("La montre est en avance. Ne synchronisez pas son heure.")
+  // A matching display can still hide a backwards step due to rounding and
+  // Bluetooth latency. Keep a margin and never infer seconds on Android.
+  if (model === "D398" && observed.length !== 19)
+    throw new ClockCheckError("La comparaison nécessite les secondes de la montre.")
+  if (model === "D398" && gap < 5000)
+    throw new ClockCheckError(
+      "Moins de 5 secondes d’écart. Gardez l’heure actuelle et essayez la lecture des mesures.",
+    )
+  if (gap > 300000 || (model !== "D398" && gap < 60000))
+    throw new ClockCheckError(
+      model === "D398"
+        ? "Le décalage dépasse cinq minutes. Vérifiez l’heure de la montre."
+        : "Heure refusée. Vérifiez que la montre retarde de 1 à 5 minutes.",
     )
   const out = new Uint8Array(8)
   viewOf(out).setInt32(0, Math.floor(+now / 1000))

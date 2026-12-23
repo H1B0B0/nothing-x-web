@@ -192,12 +192,14 @@ export function Measurements({
   visible,
   dashboard,
   busy,
+  limited = false,
 }: {
   run: Run
   id: WatchModel["id"]
   visible: boolean
   dashboard: HTMLDivElement | null
   busy: boolean
+  limited?: boolean
 }) {
   const [routes, setRoutes] = useState(false)
   const [result, setResult] = useState<Result>()
@@ -257,6 +259,16 @@ export function Measurements({
       )}
     </>
   )
+  if (limited)
+    return (
+      <>
+        <button className={primary + " group-has-[[name=observed]]:hidden"} onClick={sync}>
+          {progress ? "Synchronisation…" : "Synchroniser mes mesures"}
+        </button>
+        {dashboard ? createPortal(status, dashboard) : status}
+      </>
+    )
+
   return (
     <section className={group}>
       {dashboard &&

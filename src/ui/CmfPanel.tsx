@@ -1,4 +1,5 @@
 import { HealthSensors } from "./CmfMonitoring"
+import { CmfSync } from "./CmfSync"
 import { CmfCalendar } from "./CmfCalendar"
 import type { AudioDevice } from "../device/useSessions"
 import { CmfAlerts } from "./CmfAlerts"
@@ -22,7 +23,14 @@ import DialEditor from "./DialEditor"
 import { watchModels, type WatchModel } from "../device/watchModels"
 import { forgetPairing, loadPairing } from "../device/cmf/pairStore"
 import { parseOwnerKey, type Bytes } from "../device/cmf/frames"
-import { sports, alarmOptions, reminder, reminderV2, quietHours } from "../device/cmf/records"
+import {
+  ClockCheckError,
+  sports,
+  alarmOptions,
+  reminder,
+  reminderV2,
+  quietHours,
+} from "../device/cmf/records"
 import { Session, type Battery, type Option, type Setting } from "../device/cmf/session"
 import { Personal } from "./CmfPersonal"
 import { CmfWeather } from "./CmfWeather"
@@ -430,62 +438,12 @@ function Options({ run }: { run: Run }) {
     </details>
   )
 }
-function Clock({ check }: { check: (observed: string, start: Date) => void }) {
-  const [start, setStart] = useState<Date>()
-  return (
-    <div className={group}>
-      <p>
-        La montre ne répond pas. Certains modèles bloquent la batterie et les mesures de santé tant que
-        l’heure n’a pas été synchronisée. Si la montre est déjà à l’heure, ne modifiez rien.
-      </p>
-      <p className="font-medium">
-        Reculer l’heure peut réinitialiser une Watch Pro 2. En cas de doute, fermez la session.
-      </p>
-      {!start ? (
-        <button className={action} onClick={() => setStart(new Date())}>
-          Vérifier le décalage
-        </button>
-      ) : (
-        <>
-          <p>
-            Au début du contrôle, cet appareil affichait {start.toLocaleString("fr-FR")}. Saisissez la
-            date et l’heure lues sur votre montre à cet instant. Contrôle valable 90 secondes.
-          </p>
-          <form
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const value = String(new FormData(e.currentTarget).get("observed"))
-              if (
-                confirm(
-                  "Avancer la montre à l’heure actuelle de cet appareil ? Un recul peut effacer les données.",
-                )
-              )
-                check(value, start)
-            }}
-          >
-            <input
-              aria-label="Date et heure lues sur la montre"
-              name="observed"
-              type="datetime-local"
-              step="1"
-              className={input}
-              required
-            />
-            <label className="flex gap-2">
-              <input type="checkbox" required />
-              Même date, même fuseau et montre réellement en retard de 1 à 5 minutes. J’accepte le risque
-              de réinitialisation.
-            </label>
-            <button className={primary}>Avancer à l’heure actuelle</button>
-            <button className={action} type="button" onClick={() => setStart(undefined)}>
-              Annuler le contrôle
-            </button>
-          </form>
-        </>
-      )}
-    </div>
-  )
+function pendingMessage(s: Session) {
+  if (s.timeSent)
+    return "Heure envoyée. Le niveau de batterie reste indisponible. Vous pouvez relancer la lecture sans renvoyer l’heure."
+  return s.hasFirmwareReply
+    ? "La montre a transmis sa version. Le niveau de batterie reste indisponible."
+    : "La montre n’a pas encore transmis son niveau de batterie."
 }
 export default function CmfPanel({
   deviceId,
@@ -515,6 +473,7 @@ export default function CmfPanel({
   const [section, setSection] = useState<WatchSection>("Montre")
   const [test, setTest] = useState<"idle" | "sent" | "visible">("idle")
   const [music, setMusic] = useState(false)
+  const [opened, setOpened] = useState(false)
   const [active, setActive] = useState(false)
   const [pairing, setPairing] = useState(false)
   const [battery, setBattery] = useState<Battery>()
@@ -542,6 +501,7 @@ export default function CmfPanel({
     setSection(healthRequest ? "Santé" : "Montre")
     setPairing(false)
     setActive(false)
+    setOpened(false)
     setBattery(undefined)
     setBusy(false)
     setStatus(message)
@@ -573,7 +533,7 @@ export default function CmfPanel({
     } catch (error) {
       if (current.current !== session) return
       const msg = error instanceof Error ? error.message : "Échange interrompu."
-      if (!battery) stop(msg)
+      if (!battery && !(error instanceof ClockCheckError)) stop(msg)
       else setStatus(msg)
     } finally {
       if (current.current === session) setBusy(false)
@@ -581,9 +541,18 @@ export default function CmfPanel({
   }
   function start(mode: "pair" | "saved" | "manual") {
     if (busy || document.hidden || current.current) return
-    const session = new Session(server, id, (message) => {
-      if (current.current === session) stop(message)
-    })
+    const session = new Session(
+      server,
+      id,
+      (message) => {
+        if (current.current === session) stop(message)
+      },
+      (level) => {
+        if (current.current !== session) return
+        setBattery(level)
+        setStatus("")
+      },
+    )
     current.current = session
     setPairing(mode === "pair")
     setActive(true)
@@ -628,9 +597,10 @@ export default function CmfPanel({
       }
       if (current.current === s) {
         setPairing(false)
+        setOpened(true)
         setBattery(data)
       }
-      if (!data) return "Échange initial terminé. Aucune donnée reçue."
+      if (!data) return pendingMessage(s)
       return mode === "pair" ? "Montre associée à ce navigateur." : ""
     })
   }
@@ -684,7 +654,8 @@ export default function CmfPanel({
                     : "size-1.5 rounded-full bg-accent"
                 }
               />
-              {id} · {battery ? "Connectée" : pairing ? "Jumelage" : "Ouverture"}
+              {id} ·{" "}
+              {battery ? "Connectée" : pairing ? "Jumelage" : opened ? "Session ouverte" : "Ouverture"}
             </div>
             {battery && (
               <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
@@ -738,7 +709,7 @@ export default function CmfPanel({
         <CmfFinder session={current.current} show={section === "Montre" && !music} />
       )}
       {music && current.current && <CmfPlayer session={current.current} exit={() => setMusic(false)} />}
-      <fieldset hidden={music} disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
+      <fieldset hidden={music} disabled={busy} className="group min-w-0 space-y-4 disabled:opacity-60">
         {!active ? (
           <div className="space-y-3">
             {id === "D398" ? (
@@ -891,39 +862,53 @@ export default function CmfPanel({
                 <Personal run={run} id={id} tested={test === "visible"} />
               </div>
             )}
-            {/* A history sync can consume records. Keep results until the session closes. */}
-            <div hidden={section !== "Santé"}>
-              <Measurements
-                run={run}
-                id={id}
-                visible={section === "Santé"}
-                dashboard={music ? null : dashboard}
-                busy={busy}
-              />
-            </div>
-            {section === "Santé" && id !== "D395" && (
-              <>
-                <Planner section="sleep" run={run} />
-                <Planner section="cycle" run={run} />
-              </>
-            )}
-            <p className="text-center font-mono text-[10px] uppercase tracking-widest text-soft">
-              Session locale · 15 min max.
-            </p>
           </>
-        ) : (
-          !busy && (
-            <Clock
-              check={(value, start) =>
-                run(async (s) => {
-                  const data = await s.syncClock(value, start, true)
-                  if (!data) throw Error("Heure envoyée. Aucune lecture reçue.")
-                  if (current.current === s) setBattery(data)
-                  return "Lecture de batterie reçue après envoi de l’heure."
-                })
-              }
+        ) : null}
+        {/* A transfer may consume records. Keep results mounted when a late battery arrives. */}
+        {opened && (battery || id === "D398") && (
+          <div hidden={!!battery && section !== "Santé"}>
+            <Measurements
+              run={run}
+              id={id}
+              visible={section === "Santé"}
+              dashboard={music ? null : dashboard}
+              busy={busy}
+              limited={!battery}
             />
-          )
+          </div>
+        )}
+        {battery && section === "Santé" && id !== "D395" && (
+          <>
+            <Planner section="sleep" run={run} />
+            <Planner section="cycle" run={run} />
+          </>
+        )}
+        {battery && (
+          <p className="text-center font-mono text-[10px] uppercase tracking-widest text-soft">
+            Session locale · 15 min max.
+          </p>
+        )}
+        {opened && !battery && !busy && (
+          <CmfSync
+            id={id}
+            sent={!!current.current?.timeSent}
+            retry={() =>
+              run(async (s) => {
+                const data = await s.readStartup()
+                if (!data) return pendingMessage(s)
+                if (current.current === s) setBattery(data)
+                return ""
+              })
+            }
+            sync={(value, start) =>
+              run(async (s) => {
+                const data = await s.syncClock(value, start, true)
+                if (!data) return pendingMessage(s)
+                if (current.current === s) setBattery(data)
+                return "Batterie reçue après la mise à l’heure."
+              })
+            }
+          />
         )}
         {id !== "D395" && (
           <div hidden={active ? !battery || section !== "Outils" : section === "Santé"}>

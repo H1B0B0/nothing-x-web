@@ -16,6 +16,17 @@ Use only your own watch in pairing mode. After choosing **Envoyer la demande**, 
 
 The [pairing client](../../src/device/cmf/pairing.ts) limits the confirmation exchange to 45 seconds. It checks the device reply before entering the normal encrypted session. Early refusal, invalid replies and cancellation stop the exchange. Only successful session authentication permits saving a pairing. Controls require an additional battery response. No time, health history or settings write occurs automatically.
 
+## After pairing
+
+A saved association, an authenticated session and a valid battery report are separate milestones. [Tests on D398 firmware 1.0.0.73](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol/blob/c1e5993fffe40385bdf5e3967abaa0c25293d8f3/README.md#L185-L195) showed that some sessions return firmware information but withhold battery and activity until the phone sends the time. This does not tell us whether the watch clock is wrong.
+
+1. The PWA tries the battery first. It also accepts a [spontaneous report](https://github.com/freethinkel/fmc_go/blob/6fc721cba7bba1d3fb3178fea7cdc978c8047df4/docs/cmf-protocol.md#L839-L847) during D398 setup after authentication. The two bytes must encode a percentage from 0 to 100 and a charge flag of 0 or 1. A separate fresh reading is still required for photo uploads.
+2. If the battery is missing, a read-only firmware query can distinguish a responding watch from a timeout. Firmware alone never enables controls. The user can retry the battery request in the same session. An authenticated D398 can also attempt **Synchroniser mes mesures** before a battery report. This requires separate consent, may consume records and can time out on firmware that requires time first. A failed transfer closes the session to isolate late records. The saved pairing remains intact.
+3. Only on explicit confirmation, the PWA can send the current UTC time in seconds and the local offset in milliseconds once per session. A D398 user must report the watch time including seconds at the moment of comparison, check the date and zone, and confirm within 90 seconds. A reported lag of 5 seconds to 5 minutes is required. The lower bound is an application margin for clock rounding and Bluetooth latency, not a hardware guarantee. An invalid observation leaves the connection open. The browser has no independent watch clock reading. **A backwards change can cause a factory reset.** Skip the check if uncertain.
+4. After the optional time write, the app checks firmware and battery unless a valid battery notification already arrived. It requests no serial number, location or activity during startup. Reading history remains a separate action.
+
+[Simulated browser tests](../../tests/cmf.spec.ts) cover same-minute observations, clocks ahead of the phone, expired checks, missing acknowledgements, explicit history transfers and delayed notifications.
+
 ## Local access
 
 The [local store](../../src/device/cmf/pairStore.ts) protects the new association with AES-GCM using a non-exportable Web Crypto key, a fresh IV and the browser device ID as associated data. The wrapping key and sealed record live in IndexedDB for the same origin. This protects against accidental exposure of a plain key in site storage. Scripts running on the origin can still use the key. Use a trusted build and a personal browser profile.

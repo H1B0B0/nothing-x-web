@@ -6,12 +6,13 @@ import { crc32 } from "node:zlib"
 const example = Buffer.alloc(16, 0x21)
 const iv = Buffer.from("5051525354555657606162636465665a", "hex")
 type WatchEvents = {
+  battery?: (body: number[]) => Promise<void>
   workout?: (cmd: number, body: number[]) => Promise<void>
   finder?: (...bodies: number[][]) => Promise<void>
 }
 async function connect(
   page: Page,
-  mode: "ready" | "silent" | "denied" | "stale" | "wrong" = "ready",
+  mode: "ready" | "silent" | "retry" | "gated" | "late" | "denied" | "stale" | "wrong" = "ready",
   id = "D398",
   events?: WatchEvents,
 ) {
@@ -50,6 +51,10 @@ async function connect(
     const family = packet.readUInt16BE(3),
       cmd = packet.readUInt16BE(9)
     log.push(family * 65536 + cmd)
+    if (family === 0xffff && cmd === 0x8006) {
+      expect(packet.length).toBe(11)
+      return mode === "silent" ? [] : reply(6, [1, 0, 0, 73])
+    }
     const decoder = createDecipheriv("aes-128-cbc", key, iv)
     const plain = Buffer.concat([decoder.update(packet.subarray(11)), decoder.final()])
     let payload = plain.subarray(0, -4)
@@ -73,6 +78,11 @@ async function connect(
       return [...h, ...response]
     }
     if (events) {
+      events.battery = (body) =>
+        page.evaluate(
+          (bytes) => (window as unknown as { cmfReceive(data: number[]): void }).cmfReceive(bytes),
+          reply(1, body, 0x5c),
+        )
       events.workout = (cmd, body) =>
         page.evaluate(
           (bytes) => (window as unknown as { cmfReceive(data: number[]): void }).cmfReceive(bytes),
@@ -92,7 +102,18 @@ async function connect(
       return response
     }
     if (cmd === 0x804d) return reply(4, [1])
+    if (cmd === 0x8004 && mode === "gated") {
+      expect(family).toBe(0xffff)
+      expect(payload.length).toBe(8)
+      const elapsed = payload.readInt32BE() - Date.parse("2026-12-23T14:03:47Z") / 1000
+      expect(elapsed).toBeGreaterThanOrEqual(0)
+      expect(elapsed).toBeLessThan(90)
+      expect(payload.readInt32BE(4)).toBe(3600000)
+      return [] // TIME may have no reply.
+    }
     if (family === 0x5c) {
+      if (mode === "retry" && !log.includes(0xffff8006)) return reply(1, [187, 0])
+      if ((mode === "gated" && !log.includes(0xffff8004)) || mode === "late") return []
       expect(cmd).toBe(id === "D399" ? 2 : 1)
       return mode === "silent" ? [] : reply(1, [86, 0])
     }
@@ -233,6 +254,7 @@ async function connect(
       }
       return reply(0xa05c, [])
     }
+    if (cmd === 0x8005 && mode === "gated" && !log.includes(0xffff8004)) return []
     if (cmd === 0x8005 && id !== "D399") return reply(5, [1])
     if (cmd === 0x9057 || (cmd === 0x8005 && id === "D399")) {
       const ack = id === "D399" ? reply(5, [1]) : reply(0xa057, Array(8).fill(0))
@@ -465,14 +487,105 @@ for (const mode of ["stale", "wrong"] as const) {
     expect(log.includes(0x620001)).toBe(mode === "wrong")
   })
 }
-test("a missing battery never sends a clock and refuses a future time", async ({ page }) => {
-  const log = await connect(page, "silent")
-  await page.getByText("Vérifier le décalage").click({ timeout: 11000 })
-  await page.getByLabel("Date et heure lues sur la montre").fill("2038-01-01T12:00")
-  await page.getByRole("checkbox").check()
-  await page.getByText("Avancer à l’heure actuelle").click()
-  await expect(page.getByText(/Heure refusée/)).toBeVisible()
-  expect(log).toEqual([0xffff8049, 0xffff804b, 0xffff804d, 0x5c0001])
+const startup = [0xffff8049, 0xffff804b, 0xffff804d, 0x5c0001, 0xffff8006]
+test.describe("D398 startup after successful authentication", () => {
+  test.use({ timezoneId: "Europe/Paris" })
+  test("a missing battery never sends a clock and refuses a future time without disconnecting", async ({
+    page,
+  }) => {
+    await page.clock.install()
+    const log = await connect(page, "silent")
+    const compare = page.getByRole("button", { name: "Comparer les heures" })
+    await expect(compare).toBeVisible({ timeout: 11000 })
+    await page.clock.setSystemTime(new Date("2026-12-23T14:03:47Z"))
+    await compare.click()
+    const field = page.getByLabel("Heure de la montre au même instant")
+    await field.fill("151000")
+    await page.getByRole("checkbox").check()
+    await page.getByText("Synchroniser l’heure").click()
+    await expect(page.getByText(/montre est en avance/)).toBeVisible()
+    await expect(page.locator("body")).toHaveAttribute("data-listen", "1")
+    await field.fill("150300")
+    await expect(page.getByRole("checkbox")).not.toBeChecked()
+    await page.getByRole("checkbox").check()
+    await page.clock.fastForward(92000)
+    await page.getByText("Synchroniser l’heure").click()
+    await expect(page.getByText(/Contrôle expiré/)).toBeVisible()
+    await page.getByText("Annuler la comparaison").click()
+    await expect(page.getByText("Réessayer la lecture")).toBeVisible()
+    expect(log).toEqual(startup)
+  })
+  test("a same-minute check unblocks a time-gated watch before an explicit history request", async ({
+    page,
+  }) => {
+    await page.clock.install()
+    const log = await connect(page, "gated")
+    await expect(page.getByText(/montre a transmis sa version/)).toBeVisible({ timeout: 11000 })
+    await expect(page.getByText(/Batterie CMF/)).toHaveCount(0)
+    await page.clock.setSystemTime(new Date("2026-12-23T14:03:47Z"))
+    await page.getByRole("button", { name: "Comparer les heures" }).click()
+    await page.getByLabel("Heure de la montre au même instant").fill("150300")
+    await page.getByRole("checkbox").check()
+    expect(log).toEqual(startup)
+    await page.getByText("Synchroniser l’heure").click()
+    await expect(page.getByText(/Batterie CMF · 86/)).toBeVisible({ timeout: 9000 })
+    expect(log).toEqual([...startup, 0xffff8004, 0xffff8006, 0x5c0001])
+    await expect(page.getByRole("button", { name: "Comparer les heures" })).toHaveCount(0)
+    await section(page, "Santé")
+    await expect(page.getByText("Lire mon historique")).toBeVisible()
+    expect(log).not.toContain(0xffff8005)
+    await page.getByText("Lire mon historique").click()
+    await expect(page.getByText("81 bpm")).toBeVisible()
+    await expect(page.getByText(/1045 pas/)).toBeVisible()
+  })
+  test("an authenticated D398 can sync history before a battery report, with no settings access", async ({
+    page,
+  }) => {
+    const events: WatchEvents = {}
+    const log = await connect(page, "late", "D398", events)
+    const sync = page.getByRole("button", { name: "Synchroniser mes mesures" })
+    await expect(sync).toBeVisible({ timeout: 11000 })
+    await expect(page.getByText("Lire sur la montre")).toHaveCount(0)
+    await sync.click()
+    await expect(page.getByText("81 bpm")).toBeVisible()
+    await expect(page.getByText(/1045 pas/)).toBeVisible()
+    expect(log).toEqual([...startup, 0xffff8005, 0xffff9057])
+    await events.battery!([65, 0])
+    await expect(page.getByText(/Batterie CMF · 65/)).toBeVisible()
+    await expect(page.getByText("81 bpm")).toBeVisible()
+    await expect(page.getByText("Lire sur la montre")).toBeVisible()
+    await page.getByText("Fermer la session").click()
+    await expect(page.getByText("81 bpm")).toHaveCount(0)
+  })
+  test("invalid startup battery can be retried without an extra authentication or time change", async ({
+    page,
+  }) => {
+    const log = await connect(page, "retry")
+    await page.getByRole("button", { name: "Réessayer la lecture de la batterie" }).click()
+    await expect(page.getByText(/Batterie CMF · 86/)).toBeVisible()
+    expect(log).toEqual([...startup, 0x5c0001])
+  })
+  test("a watch that withholds history cannot silently set the time or mix data across transfers", async ({
+    page,
+  }) => {
+    const log = await connect(page, "gated")
+    await page.getByRole("button", { name: "Synchroniser mes mesures" }).click({ timeout: 11000 })
+    await expect(page.getByText(/montre n’a pas confirmé le transfert/)).toBeVisible({ timeout: 9000 })
+    await expect(page.locator("body")).toHaveAttribute("data-listen", "0")
+    expect(log).toEqual([...startup, 0xffff8005])
+  })
+  test("late battery reports can finish startup while the comparison is open", async ({ page }) => {
+    const events: WatchEvents = {}
+    const log = await connect(page, "late", "D398", events)
+    await page.getByRole("button", { name: "Comparer les heures" }).click({ timeout: 11000 })
+    await events.battery!([187, 0])
+    await events.battery!([90, 2])
+    await expect(page.getByText(/Batterie CMF/)).toHaveCount(0)
+    await events.battery!([91, 1])
+    await expect(page.getByText(/Batterie CMF · 91 % · en charge/)).toBeVisible()
+    await expect(page.getByText("Synchroniser l’heure")).toHaveCount(0)
+    expect(log).toEqual(startup)
+  })
 })
 test("access denied closes the session without data queries", async ({ page }) => {
   const log = await connect(page, "denied")

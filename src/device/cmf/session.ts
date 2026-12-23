@@ -56,11 +56,22 @@ export class Session {
   private ready = false
   private messageTest: "idle" | "sent" | "visible" = "idle"
   private clockSent = false
+  private authenticated = false
+  private waiting = false
+  private report?: Battery
+  private firmwareSeen = false
   private cancelHistory?: () => void
+  get timeSent() {
+    return this.clockSent
+  }
+  get hasFirmwareReply() {
+    return this.firmwareSeen
+  }
   constructor(
     server: BluetoothRemoteGATTServer,
     model: WatchModel["id"],
     onEnd: (message: string) => void,
+    onLateBattery?: (battery: Battery) => void,
   ) {
     this.model = model
     this.server = server
@@ -68,6 +79,17 @@ export class Session {
       this.close()
       onEnd(msg)
     })
+    if (model === "D398") {
+      this.channel.onSetup = ({ family, command, body }) => {
+        if (family === vendor && command === 6 && body.length) this.firmwareSeen = true
+        if (family !== 0x5c || command !== 1 || this.ready) return
+        const power = this.parseBattery(body)
+        if (!power) return
+        // Cache during setup. Only publish once authentication and storage have finished.
+        if (this.waiting && onLateBattery) onLateBattery(this.acceptBattery(power))
+        else this.report = power
+      }
+    }
   }
   async pair(id: string, progress: (message: string) => void, saved: () => void) {
     if (this.model !== "D398" || !id || !this.server.connected) throw Error("Jumelage indisponible.")
@@ -102,26 +124,59 @@ export class Session {
     } finally {
       owner.fill(0)
     }
-    return this.battery()
+    this.authenticated = true
+    return this.readStartup(true)
   }
   async open(owner: Bytes) {
     await this.channel.open(owner)
-    return this.battery()
+    this.authenticated = true
+    return this.readStartup(true)
   }
-  async battery() {
-    const watch3 = this.model === "D399"
-    const data = await this.channel.request(0x5c, watch3 ? 2 : 1, 1)
-    if (!data) return
-    if (data.length !== 2 || data[0] > 100 || data[1] > (watch3 ? 3 : 1)) throw Error(invalid)
-    this.ready = true
+  private parseBattery(data: Bytes): Battery | undefined {
+    if (data.length !== 2 || data[0] > 100 || data[1] > (this.model === "D399" ? 3 : 1)) return
     return { level: data[0], charging: data[1] === 1 || data[1] === 2 }
   }
+  private acceptBattery(power: Battery) {
+    this.channel.onSetup = undefined
+    this.ready = true
+    this.waiting = false
+    this.report = undefined
+    return power
+  }
+  async battery() {
+    // Operations such as watch face transfer must always read a fresh level.
+    const data = await this.channel.request(0x5c, this.model === "D399" ? 2 : 1, 1)
+    if (!data) return
+    const power = this.parseBattery(data)
+    if (!power) {
+      if (this.model === "D398" && this.authenticated && !this.ready) return
+      throw Error(invalid)
+    }
+    return this.acceptBattery(power)
+  }
+  private async firmwareQuery() {
+    const data = await this.channel.request(vendor, 0x8006, 6, bytes(), 1200)
+    if (data?.length) this.firmwareSeen = true
+  }
+  async readStartup(probe = false): Promise<Battery | undefined> {
+    this.waiting = false
+    if (this.report) return this.acceptBattery(this.report)
+    const power = await this.battery()
+    if (power) return power
+    // A version alone does not establish access to private data.
+    if (probe && this.model === "D398" && !this.report && !this.firmwareSeen) await this.firmwareQuery()
+    if (this.report) return this.acceptBattery(this.report)
+    this.waiting = true
+  }
   async syncClock(observed: string, started: Date, confirmed: boolean) {
-    if (this.ready || this.clockSent) throw Error("Mise à l’heure indisponible.")
-    const body = clock(observed, started, confirmed, new Date())
+    if (!this.authenticated || this.ready || this.clockSent || !this.waiting)
+      throw Error("Mise à l’heure indisponible.")
+    const body = clock(observed, started, confirmed, new Date(), this.model)
     this.clockSent = true
+    this.waiting = false
     await this.channel.request(vendor, 0x8004, 0x0004, body, 1500)
-    return this.battery()
+    if (this.model === "D398" && !this.report) await this.firmwareQuery()
+    return this.readStartup()
   }
   private check() {
     if (!this.ready) throw Error("Données de la montre indisponibles.")
@@ -473,7 +528,9 @@ export class Session {
     update: (count: number, latest?: History["latestPulse"]) => void,
     includeRoutes = false,
   ) {
-    this.check()
+    // A missing battery is not an authentication failure. Only an explicit
+    // history transfer can run in this limited state, never a setting change.
+    if (!(this.model === "D398" && this.authenticated && this.waiting)) this.check()
     const data = new History(includeRoutes)
     let finish!: (ok: boolean) => void
     const done = new Promise<boolean>((resolve) => {
@@ -519,6 +576,9 @@ export class Session {
     this.pairing.abort()
     this.messageTest = "idle"
     this.ready = false
+    this.authenticated = false
+    this.report = undefined
+    this.waiting = false
     this.cancelHistory?.()
     this.channel.close()
   }

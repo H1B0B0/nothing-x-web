@@ -47,8 +47,9 @@ async function savedPairing(page: Page) {
 async function chooseWatch(
   page: Page,
   available = true,
-  variant: "crc" | "omitted" | "invalid" = "crc",
+  variant: "crc" | "omitted" | "invalid" | "silent" = "crc",
 ) {
+  let silent = variant === "silent"
   let owner: Buffer | undefined
   let key: Buffer | undefined
   const commands: number[] = []
@@ -66,6 +67,10 @@ async function chooseWatch(
     expect(packet.readUInt16BE(5)).toBe(1)
     expect(packet.readUInt16BE(7)).toBe(1)
 
+    if (variant === "silent" && family === 0xffff && command === 0x8006) {
+      expect(packet.length).toBe(11)
+      return []
+    }
     const pairing = command === 0x8047
     if (command === 0x8049) key = owner
     let body = packet.subarray(11)
@@ -110,7 +115,11 @@ async function chooseWatch(
       return result
     }
     if (command === 0x804d) return reply(0x0004, Buffer.of(1))
-    if (family === 0x5c && command === 1) return reply(1, Buffer.of(86, 0))
+    if (family === 0x5c && command === 1) {
+      if (!silent) return reply(1, Buffer.of(86, 0))
+      silent = false
+      return []
+    }
     throw Error("Unexpected command during pairing")
   })
 
@@ -169,6 +178,7 @@ async function chooseWatch(
                   }
                   const watch = window as unknown as { watchReply(bytes: number[]): Promise<number[]> }
                   const result = Uint8Array.from(await watch.watchReply([...value]))
+                  if (!result.length) return
                   commands.notify(result.slice(0, 8))
                   commands.notify(result.slice(8))
                 },
@@ -256,6 +266,27 @@ test("D398 pairs only after wrist confirmation and can reopen locally without an
   await expect(page.getByText("Association locale effacée.")).toBeVisible()
   expect(await savedPairing(page)).toBe("absent")
   expect(watch.commands).toEqual([0xffff8047, ...session, ...session])
+  await watch.checkPrivacy()
+})
+
+test("D398 keeps the pairing after a silent first battery query without setting the clock", async ({
+  page,
+}) => {
+  const watch = await chooseWatch(page, true, "silent")
+  const battery = page.getByText(/Batterie CMF · 86 %/)
+  await watch.respond(true)
+  await expect(page.getByRole("button", { name: "Réessayer la lecture" })).toBeVisible({
+    timeout: 12_000,
+  })
+  await expect(battery).toHaveCount(0)
+  expect(watch.commands.filter((id) => id !== 0xffff8006)).toEqual([0xffff8047, ...session])
+  await page.getByRole("button", { name: "Fermer la session", exact: true }).click()
+  expect(await savedPairing(page)).toBe("sealed")
+  await page.getByRole("button", { name: "Ouvrir ma session", exact: true }).click()
+  await expect(battery).toBeVisible()
+  await expect(watch.body).toHaveAttribute("data-requests", "1")
+  expect(watch.commands).not.toContain(0xffff8004)
+  expect(watch.commands.filter((id) => id !== 0xffff8006)).toEqual([0xffff8047, ...session, ...session])
   await watch.checkPrivacy()
 })
 

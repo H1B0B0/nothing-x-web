@@ -13,6 +13,7 @@ import {
   sports,
 } from "../src/device/cmf/records.ts"
 import { History } from "../src/device/cmf/history.ts"
+import { Channel } from "../src/device/cmf/channel.ts"
 import { Session } from "../src/device/cmf/session.ts"
 
 test("CMF frames survive fragmentation, concatenation and reject out of order or incomplete data", async () => {
@@ -51,6 +52,35 @@ test("clock requires an explicit recent observation with a bounded positive offs
   const v = new DataView(clock(known, start, true, start).buffer)
   assert.equal(v.getInt32(0), +start / 1000)
   assert.equal(v.getInt32(4), -start.getTimezoneOffset() * 60000 || 0)
+})
+test("D398 permits a confirmed small lag with a margin for rounding and Bluetooth latency", () => {
+  const start = new Date(2026, 11, 23, 15, 3, 47)
+  const now = new Date(+start + 13000)
+  for (const observed of ["15:03:00", "15:03:42", "14:58:47"]) {
+    const body = clock("2026-12-23T" + observed, start, true, now, "D398")
+    const v = new DataView(body.buffer)
+    assert.equal(v.getInt32(0), +now / 1000)
+    assert.equal(v.getInt32(4), -now.getTimezoneOffset() * 60000 || 0)
+  }
+  for (const observed of [
+    "15:03",
+    "15:03:43",
+    "15:03:46",
+    "15:03:47",
+    "15:03:48",
+    "14:58:46",
+    "25:00:00",
+    "15:02:60",
+  ]) {
+    assert.throws(() => clock("2026-12-23T" + observed, start, true, now, "D398"))
+  }
+  const exact = "2026-12-23T15:03:37"
+  assert.throws(() => clock(exact, start, false, now, "D398"))
+  assert.throws(() => clock(exact, start, true, new Date(+start + 90001), "D398"))
+  assert.throws(() => clock(exact, start, true, now, "D395"))
+  assert.throws(() => clock(exact, start, true, now, "D399"))
+  const night = new Date(2026, 11, 23, 23, 59, 59)
+  assert.throws(() => clock("2026-12-23T23:59:58", night, true, new Date(+night + 2000), "D398"))
 })
 test("existing CMF records preserve hidden bytes, indexes, quiet hours and other slots", () => {
   const data = new Uint8Array(80)
@@ -101,6 +131,7 @@ test("watch history de-duplicates timestamps and excludes devices from other ses
 test("CMF sessions block controls before reading the battery and cancel ongoing setup", async () => {
   for (const id of ["D395", "D398", "D399"] as const) {
     const s = new Session({ connected: true } as BluetoothRemoteGATTServer, id, () => assert.fail())
+    await assert.rejects(s.history(() => assert.fail()))
     await assert.rejects(s.find())
     await assert.rejects(s.read("alarm"))
     const key = new Uint8Array(16).fill(17)
@@ -109,4 +140,26 @@ test("CMF sessions block controls before reading the battery and cancel ongoing 
     await assert.rejects(opening)
     assert.ok(key.every((x) => x === 0))
   }
+})
+
+test("D398 retries only the battery after a silent TIME and retains a single clock write", async (t) => {
+  const calls: number[] = []
+  let battery = false
+  t.mock.method(Channel.prototype, "open", async () => {})
+  t.mock.method(Channel.prototype, "request", async (family: number, cmd: number) => {
+    calls.push(family * 65536 + cmd)
+    if (family === 0x5c && battery) return Uint8Array.of(58, 1)
+  })
+  const s = new Session({} as BluetoothRemoteGATTServer, "D398", () => assert.fail())
+  t.mock.timers.enable({ apis: ["Date"], now: +new Date(2026, 11, 23, 15, 3, 47) })
+  const sync = () => s.syncClock("2026-12-23T15:03:37", new Date(), true)
+  await assert.rejects(sync())
+  assert.equal(await s.open(new Uint8Array(16)), undefined)
+  assert.equal(await sync(), undefined)
+  await assert.rejects(sync())
+  await assert.rejects(s.read("alarm"))
+  battery = true
+  assert.deepEqual(await s.readStartup(), { level: 58, charging: true })
+  await assert.rejects(sync())
+  assert.deepEqual(calls, [0x5c0001, 0xffff8006, 0xffff8004, 0xffff8006, 0x5c0001, 0x5c0001])
 })

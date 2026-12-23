@@ -22,11 +22,13 @@ export class Channel {
   private reading = Promise.resolve()
   private backlog = 0
   private pending?: Pending
+  private confirmed = false
   private ended = false
   private lifetime = new AbortController()
   private subscribed = false
   private server: BluetoothRemoteGATTServer
   private onEnd: (message: string) => void
+  onSetup?: (packet: Packet) => void
   onEvent?: (packet: Packet) => void
   onWorkout?: (packet: Packet) => void
   onFinder?: (start: boolean) => void
@@ -71,7 +73,11 @@ export class Channel {
             // Discard events queued before consent or for a previous listener.
             if (finder && finder === this.onFinder && body.length === 1 && body[0] <= 1)
               finder(body[0] === 1)
-          } else this.onEvent?.(packet)
+          } else if (this.confirmed) {
+            if ((family === 0x5c && command === 1) || (family === vendor && command === 6))
+              this.onSetup?.(packet)
+            else this.onEvent?.(packet)
+          }
         })
       })
       .catch(() => this.close("Échange CMF non validé. Session fermée."))
@@ -143,6 +149,9 @@ export class Channel {
         received: Bytes | undefined
       const finish = (data?: Bytes) => {
         if (this.pending !== job) return
+        // A battery report can follow the confirmation in the same notification,
+        // before the final Bluetooth write promise has settled.
+        if (data && family === vendor && command === 0x804d) this.confirmed = true
         if (data && !sent) {
           job.armed = false
           received = data
@@ -167,10 +176,14 @@ export class Channel {
       const timer = setTimeout(() => {
         if (!sent) this.close("Écriture Bluetooth interrompue.")
         else if (
-          (family === 0x5c && command === 1) ||
-          (family === vendor && (command === 0x8004 || command === 0x906b))
+          (family === 0x5c && (command === 1 || command === 2) && reply === 1) ||
+          (family === vendor && (command === 0x8004 || command === 0x8006 || command === 0x906b))
         )
           finish()
+        else if (family === vendor && command === 0x8005)
+          this.close(
+            "La montre n’a pas confirmé le transfert. Rouvrez la session pour éviter de mélanger les mesures.",
+          )
         else
           this.close("Aucune confirmation de la montre. Session fermée pour éviter une réponse tardive.")
       }, timeout)
@@ -207,6 +220,7 @@ export class Channel {
     this.pending?.fail()
     this.key = undefined
     this.decoder = new Receiver()
+    this.onSetup = undefined
     this.onEvent = undefined
     this.onWorkout = undefined
     this.onFinder = undefined
