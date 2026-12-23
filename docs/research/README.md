@@ -1,0 +1,103 @@
+# Nothing X Android interoperability notes
+
+[Device and feature matrix](coverage.md) · [Command index](commands.md) · [Extraction scripts](../../scripts/research) · [Web protocol](../../src/device/protocol.ts)
+
+This analysis covers the bundled Android **3.10.7** configuration for [com.nothing.smartcenter](https://play.google.com/store/apps/details?id=com.nothing.smartcenter). It combines the global and China product tables. A profile can be present in the app before a product is released. Runtime settings, regional services and later releases can change what a user sees.
+
+## How to read the evidence
+
+| Evidence | What it establishes | What still needs verification |
+| --- | --- | --- |
+| Catalogue and capability tables | Known product IDs, revision limits, per-model options, gesture templates and profile variants | Which rule wins on each device and which features a remote configuration enables |
+| DEX code and Android command builders | Command numbers, field order, byte widths, Android APIs and response types in specific code paths | Which of those paths the current Flutter UI uses |
+| Strings in the ARMv7 Flutter library | References to screens, Bluetooth modules and possible method names | Dart control flow, payloads, and whether a method runs |
+| [Ear (web)](https://github.com/radiance-project/ear-web/blob/108c85457722f10475873f84425964cc0414bd1f/res/js/bluetooth_socket.js) | Independent protocol implementation and model-specific choices | Behaviour on untested revisions |
+| Web tests | State transitions and packet layouts for supplied fixtures | Physical behaviour, timing and transport compatibility on each device |
+
+### Build and reproducibility
+
+The base and split package set came from an APKPure mirror. Android apksigner verified the same signing certificate on all 20 APKs in the set. This checks consistency within the set. There was no separate Play Store installation for comparison.
+
+- Base APK SHA-256 `93d62a6a3764e779933947542f590db2a0ae100d265bb2fd85f74b5129260f82`
+- Signing certificate SHA-256 `38183efa71088bc59befeff4a691a26b723a384966ee1231c5ca234185cc3487`
+- ARMv7 libapp.so SHA-256 `ec5efb38b5d1a406151da978793b07eab5cb8c26e5999ce8488145765030deea`
+
+JADX 1.5.7 processed all nine DEX files. Its default pass reported 337 errors across all packages. Of 3,694 Java files in the Nothing namespace, 234 contained at least one method stub. Simple mode reported 130 errors across the app and left stubs in three Nothing files. The fallback pass emitted lower-level instructions for those files. That output does not recover the original Kotlin or Dart source. The ARMv7 split also contains native libraries. Only selected Flutter identifiers and module references were indexed there.
+
+Use a separate working directory for the Android inputs and outputs. Python 3.11+ and Node 24+ run the analysis offline. The APK and library hashes are pinned. The scripts do not install the application or contact its servers.
+
+```sh
+work=/path/to/local-analysis
+jadx --no-imports --comments-level error -d "$work/decoded" "$work/base.apk"
+jadx --no-imports --decompilation-mode simple -r -d "$work/simple" "$work/base.apk"
+jadx --no-imports --decompilation-mode fallback -r -d "$work/lowlevel" "$work/base.apk"
+python3 scripts/research/inventory.py "$work/base.apk" --catalogue "$work/catalogue.json" > "$work/inventory.json"
+python3 scripts/research/native.py "$work/decoded/sources" "$work/config.armeabi_v7a.apk" > "$work/native.json"
+node scripts/research/coverage.mjs "$work/inventory.json" "$work/coverage.json"
+node scripts/research/commands.mjs "$work/native.json"
+```
+
+JADX may return a non-zero status when some methods cannot be reconstructed. Inspect those diagnostics before using its output. The inventory stores version limits alongside each rule. A zero or absent field is distinct from a positive capability. The summary counts only positive fields from a curated list. The operations array preserves menu groups, platform gates, gesture names and operation IDs, including fixed entries. A negative operation number can identify a submenu. Never send these menu numbers as wire commands.
+
+The optional catalogue output uses a new file. It covers the 95 international and 76 China catalogue entries, platform flags for control and tutorial illustrations, guide availability, and 38 Magic Button media integrations. A listing is evidence of a declared integration only. Membership and platform restrictions can still apply.
+
+## Audio and cases
+
+The main sources are `base/protocol/constant/ProtocolConstant`, `core/ext/TWSDeviceExtKt`, `base/util/ext/DataExtKt`, `core/entity`, and `base/protocol/entity` under `com.nothing`. The native index associates symbolic constants with individual builder methods. Some builders share commands. The web implementation uses [typed settings](../../src/device/settings.ts), [per-model choices](../../src/device/audioOptions.ts) and [EQ codecs](../../src/device/bands.ts).
+
+| Function | Query | Change or event | Interpretation |
+| --- | --- | --- | --- |
+| Battery | C007 | E001 | Count followed by component and status pairs |
+| Product, finish, features | C01C, C00C, C00D | — | Decode the reported identifier and feature mask in little-endian order. A colour is model-specific. |
+| Gestures | C018 | F003 | Four bytes per record identify the device, button, gesture and action. Preserve separate case, crown and slider slots. |
+| Noise control | C01E | F00F, E003 | Current mode and ANC strength can arrive separately |
+| Fit test | — | F014, E00D | Start once by user request. The event carries left then right results. Acknowledgement does not complete the test. |
+| EQ preset and Dirac | C01F, C050 | F010, F01D | Different preset tables and command pairs |
+| Simple EQ | C044 | F041 | Three filters. Keep the frequencies and Q factors returned by the hardware. |
+| Advanced EQ mode and values | C04C, C04D | F04F, F050 | The web editor handles an eight-band layout only |
+| Additional driver mode and values | C06C, C06D | F06C, F06D | Separate builder pair. Never apply the main EQ layout automatically. |
+| Bass boost | C04E | F051 | Enable field and model-dependent level |
+| Spatial audio | C04F | F052 | Mode and optional head-tracking flag. Available choices vary by product. |
+| Codec preference | C029 | F01C | The source OS negotiates the actual codec. Android has a boolean LHDC path and Ear (web) uses a codec index. |
+| Wear detection, latency, dual connection | C00E, C041, C027 | F004, F040, F01A | Some dual connection rules declare a reboot |
+| Personal ANC and Mimi | C020, C022 | F011, F015 | Existing profiles only. Calibration also involves native or vendor components. |
+| Studio and leakage | C068, C071 | E01C, F075 | Studio state is read-only in the PWA. Leakage uses a scenario byte. |
+| Speaker sound mode | C072 | F076 | SoundModeEntity uses one mode byte plus little-endian minutes. Mode 1 identifies night mode. The normal-mode builder emits three zero bytes. Research only. |
+
+SimpleEQEntity serializes five header bytes followed by 13 bytes per filter. EQEntity prepends the profile index. Each filter has a type byte, gain, frequency and Q as three little-endian float32 values. For three and eight filters this gives 44 and 110 bytes respectively. Some implementations pad the simple form. The decoder accepts nine extra zero bytes, while the encoder uses the compact Android form.
+
+**Ear (3).** The web Super Mic and walkie-talkie switches use C05E/F05F and C060/F061 from Ear (web). Call transparency and voice processing use C05F/F060 and C064/F065. These are separate from a physical button-down event. Android's generated SuperMicDevice carries two enable flags. NtSupperMicApi listens for Android audio-device changes and WalkTalkTitleService updates a Quick Settings tile. None of those fields provides a reliable button-release signal. Audio silence can occur while TALK is held.
+
+**Other transports.** NtCaseBleHostApi has a distinct case connection and message channel. NtStereoPeerHostApi exposes a separate speaker peer scan and connection. The app also contains Flutter references to recording transfers, Auracast, diagnostics and party mode. A serial connection to one audio device does not establish access to those other transports.
+
+## CMF watches
+
+| Product | Model code | Screen | Dial protocol | Find device | Weather | DND | Widgets |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Watch Pro D395 | 82D5BB72 | 410 × 502 | 1 | 1 | 1 | 1 | — |
+| Watch Pro 2 D398 | 34F72851 | 466 × 466 | 2 | 2 | 2 | 1 | 1 |
+| Watch 3 Pro D399 | 335BBD62 | 466 × 466 | 3 | 2 | 2 | 2 | 2 with overlays |
+
+These numbers are protocol selectors from watch_white_list. They are distinct from Bluetooth command IDs. D399 has ten additional version-specific records including widget selectors 3–6. The global and Chinese tables do not supply a D399 finish ID. A default photo is representative.
+
+The PWA reads the standard Battery Service 180F / 2A19, including notifications where available, and Device Information 180A / 2A24, 2A26, 2A27 and 2A28. It checks for the vendor service without issuing private writes. These standard characteristics may be absent.
+
+WatchPluginImpl separates the FFF0 data service (FFF1 notifications, FFF2 writes), the FFD0 pairing service and a dedicated watch-face transfer service ending in FFE0. Both WatchCommandParser and NothingWatchCommandParser treat a frame starting with F5 as an eleven-byte header followed by the declared payload. The other header fields are unsigned 16-bit big-endian integers.
+
+| Offset | Meaning |
+| --- | --- |
+| 1 | Payload length, excluding the eleven-byte header |
+| 3 | Command family |
+| 5 | Fragment count |
+| 7 | Fragment index |
+| 9 | Command within the family |
+
+The parser combines the fields at offsets 3 and 9 to identify a message. The Java description map starts empty. Flutter references include alarm, watch face, quick reply, weather and widget proxies. See [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [independent Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol) for separate observations. Those sources associate alarms with family 0063 and DND with 0099. Their findings do not establish that a new browser session is authorised, or that a different watch accepts the same payload. This work does not implement a private watch session.
+
+## Limits for a browser client
+
+- Bluetooth discovery and reconnection require a browser grant. Android's bonded-device list, audio route controls and system tile are native APIs.
+- Alarm, face, sport and health views need a valid watch session and independently checked response layouts. Exposing a service UUID alone would leave those screens without reliable data.
+- Notification mirroring, call state, contacts, calendar access, health sync and background workers need separate permissions or platform integrations. A PWA cannot assume the same access.
+- Hearing calibration, EQ sharing, connected accounts, voice services and content catalogues have dependencies outside the local Bluetooth protocol. The offline analysis used no account data or private service calls.
+- Tests use fixtures and simulated devices. Before enabling more controls, verify read-only responses on each revision and confirm changes by a fresh read on the same connection. Never interpret silence or a write acknowledgement as success.

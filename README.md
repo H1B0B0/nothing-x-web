@@ -48,10 +48,15 @@ With Ear (3) connected, choose **Appel · suivi micro** to enable Super Mic and 
 
 | Family | Models in the catalogue |
 | --- | --- |
-| Nothing earbuds | Ear (1), Ear (2), Ear (3), Ear, Ear (a), Ear (3a), Ear (stick), Ear (open) |
+| Nothing earbuds | Ear (1), Ear (2), Ear (3), Ear, Ear (a), Ear (3a), Ear (stick), Ear (open), Ear (note) (experimental, read-only) |
 | Nothing headphones | Headphone (1), Headphone (a), Headphone (1) Pro |
-| CMF audio | Buds, Buds Pro, Buds Pro 2, Buds 2, Buds 2a, Buds 2 Plus, Clip Pro, Neckband Pro, Headphone Pro |
-| CMF watches | Experimental, read-only battery and firmware checks via standard Bluetooth services |
+| CMF audio | Buds, Buds Pro, Buds Pro 2, Buds 2, Buds 2a, Buds 2 Plus, Clip Pro, Neckband Pro, Headphone Pro, Buds Neo (experimental) |
+| CMF speakers | Speaker S and Speaker M (experimental) |
+| CMF watches | Watch Pro, Watch Pro 2 and Watch 3 Pro (experimental, read-only Bluetooth information) |
+
+[Read the Android interoperability notes](docs/research/README.md) or [compare the capability tables by model](docs/research/coverage.md). The web client uses standard watch battery and device information services when present. Watch faces, health data and alarms remain unavailable.
+
+On supported audio models, **Réglages** includes custom EQ, spatial audio, codec preference and an ear tip fit test. Some options appear only after a compatible reply. The hearing profile switch uses a profile already configured in Nothing X.
 
 A profile describes the controls the app can request. Actual support depends on hardware and firmware. Examples include case LED colours on Ear (1), Super Mic and walkie-talkie settings on Ear (3), and case dial gestures on CMF Buds Pro 2. Fast Pair colour detection requires a known product ID. Manual selection shows a representative photo.
 

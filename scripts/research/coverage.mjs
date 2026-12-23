@@ -1,0 +1,163 @@
+// Feed this script the output of inventory.py. No Android binaries are needed at runtime.
+import { readFileSync, writeFileSync } from "node:fs"
+import { devices, profile, revisions } from "../../src/device/models.ts"
+import { watchModels } from "../../src/device/watchModels.ts"
+import { audioOptions } from "../../src/device/audioOptions.ts"
+import { variant, hardware as revision } from "../../src/device/variants.ts"
+
+const inventory = JSON.parse(readFileSync(process.argv[2], "utf8"))
+const flags = new Set()
+const hardware = []
+let slots = 0,
+  linked = 0,
+  partial = 0,
+  unsupported = 0
+for (const [id, row] of Object.entries(inventory)) {
+  const watch = watchModels.find((m) => m.id === id)
+  const base = Object.entries(revisions).find(([, other]) => other === id)?.[0] ?? id
+  const name = watch?.name ?? devices[base]
+  if (!name) throw Error("Missing model " + id)
+  for (const sku of row.ids) {
+    if (
+      watch
+        ? !sku.startsWith(watch.code) || !watch.finishes[sku.slice(-2)]
+        : variant(sku)?.model !== base || !revision(base, sku).split(" / ").includes(id)
+    )
+      throw Error("Missing identifier " + sku)
+  }
+  const labels = [...new Set(row.rules.flatMap((r) => Object.keys(r.capabilities)))].sort()
+  labels.forEach((k) => flags.add(k))
+  const buttons = new Set(row.rules.flatMap((r) => Object.keys(r.buttons)))
+  slots += buttons.size
+  const operations = new Set(
+    row.rules.flatMap((r) =>
+      Object.entries(r.buttons).flatMap(([slot, actions]) => actions.map((op) => slot + "." + op)),
+    ),
+  )
+  const unmatched = [...operations].filter((key) => {
+    const [side, button, gesture, action] = key.split(".").map(Number)
+    return !profile(base).controls.some(
+      (c) => c.side === side && c.button === button && c.slots[gesture]?.includes(action),
+    )
+  })
+  const implemented = new Set(),
+    subset = new Set()
+  if (!watch) {
+    const p = profile(base)
+    const keys = audioOptions(base).map((o) => o.key)
+    if (p.anc) subset.add("ancLevel")
+    if (p.presets.length) subset.add("eq")
+    if (p.customMode) implemented.add("customEQ")
+    if (p.dual) implemented.add("dualConnection")
+    if (p.bassSteps) implemented.add("ultraBass")
+    if (p.inEar) implemented.add("earDetection")
+    if (p.fitTest) implemented.add("earTipFitTest")
+    if (p.superMic) for (const k of ["superMic", "walkieTalkieMode"]) implemented.add(k)
+    if (p.controls.length) subset.add("controls")
+    if (p.caseSlots[10]) {
+      subset.add("clipSmartDial")
+      subset.add("smartKnob")
+    }
+    if (p.controls.some((g) => g.button === 10)) subset.add("magicButton")
+    if (p.presets.includes("Dirac")) subset.add("diracOpteoSupport")
+    const map = {
+      voice: "superMic",
+      transparency: "callTransparency",
+      ancProfile: "personalizedAnc",
+      endurance: "longPowerMode",
+      leakage: "supportLeakageProtection",
+      codec: "highQualityAudio",
+      spatial: "spatialAudio",
+      advanced: "advancedEq",
+      studio: "supportStudio",
+    }
+    for (const k of keys) {
+      if (k === "soundProfile") subset.add(["B155", "B171"].includes(base) ? "mimi" : "audiodo")
+      else if (["advanced", "studio", "spatial", "ancProfile"].includes(k)) subset.add(map[k])
+      else implemented.add(map[k])
+    }
+  }
+  const controls = labels.filter((k) => implemented.has(k)),
+    limited = labels.filter((k) => subset.has(k))
+  const missing = labels.filter((k) => !subset.has(k) && !implemented.has(k))
+  linked += controls.length
+  partial += limited.length
+  unsupported += missing.length
+  hardware.push({
+    name,
+    id,
+    base,
+    ids: row.ids,
+    code: row.watchCode,
+    controls,
+    limited,
+    missing,
+    buttons: buttons.size,
+    operations: operations.size,
+    unmatched,
+    rules: row.rules.length,
+  })
+}
+const count = hardware.length
+const skuCount = new Set(hardware.flatMap((d) => d.ids)).size
+const distinct = new Set(hardware.map((d) => d.name)).size
+const operationCount = hardware.reduce((sum, d) => sum + d.operations, 0)
+const gaps = hardware.reduce((sum, d) => sum + d.unmatched.length, 0)
+const stats = {
+  operationCount,
+  gaps,
+  distinct,
+  count,
+  skuCount,
+  flags: flags.size,
+  slots,
+  linked,
+  partial,
+  unsupported,
+}
+const output = [
+  "# Nothing X 3.10.7 compatibility inventory",
+  "",
+  `The Android tables contain **${distinct} product names** across **${count} hardware references** and ${skuCount} unique product IDs. ID 97EF75 is listed under B198 globally and B186 in China. Both describe the yellow Headphone (a). The web catalogue also retains B195 and B197 from Ear (web). Those two revisions are outside this comparison.`,
+  "",
+  `Across ${hardware.reduce((sum, d) => sum + d.rules, 0)} configuration records, the audit counts ${flags.size} distinct capability fields and ${slots} model and button combinations. Each combination uses a device, button and gesture tuple. Left and right configurations can share a template.`,
+  "",
+  `Of ${linked + partial + unsupported} model and capability pairs, ${linked} have a corresponding control in the PWA, ${partial} have partial coverage and ${unsupported} have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.`,
+  "",
+  "A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.",
+  "",
+  "## Gesture audit",
+  "",
+  `Of ${operationCount} distinct hardware, device, button, gesture and operation combinations, ${operationCount - gaps} are in the web allowlists. This compares numbers only. The inventory excludes platform-specific options, non-customisable operations and negative menu IDs. A match does not establish that the call context or a dependent service is implemented.`,
+  "",
+  "Unmatched tuples follow device.button.gesture.operation. These include call-only controls and version-dependent actions.",
+  "",
+  ...hardware.filter((d) => d.unmatched.length).map((d) => `- **${d.id}** ${d.unmatched.join(", ")}`),
+  "",
+  "## Product IDs",
+  "",
+  "| Device | Hardware | Web profile | IDs in global and China tables | Rules | Gesture slots |",
+  "| --- | --- | --- | --- | ---: | ---: |",
+  ...hardware.map(
+    (d) =>
+      `| ${d.name} | ${d.id} | ${d.base} | ${d.ids.join(", ") || "No SKU in this snapshot"}${d.code ? " (watch code " + d.code + ")" : ""} | ${d.rules} | ${d.buttons} |`,
+  ),
+  "",
+  "## Feature coverage",
+  "",
+  "Partial includes existing hearing profiles without a calibration wizard, presets without an editor, a subset of modes or gestures, and read-only state. The original field names make the comparison reproducible.",
+  "",
+  ...hardware.flatMap((d) => [
+    `### ${d.name} · ${d.id}`,
+    "",
+    ...[
+      [d.controls, "Mapped"],
+      [d.limited, "Partial"],
+      [d.missing, "Missing"],
+    ].map(([fields, name]) => `- **${name} (${fields.length})** ${fields.join(", ") || "—"}`),
+    "",
+  ]),
+]
+writeFileSync("docs/research/coverage.md", output.join("\n"))
+console.log(stats)
+if (process.argv[3]) writeFileSync(process.argv[3], JSON.stringify({ hardware, stats }))

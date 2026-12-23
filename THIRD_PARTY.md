@@ -32,3 +32,9 @@ Les noms et visuels Nothing et CMF restent la propriété de leurs titulaires. L
 - [headphone-a.webp](https://nothing.tech/products/headphone-a) · [image](https://cdn.shopify.com/s/files/1/0376/5420/0459/files/headphone-a-white-3_4-view-thumbnail.webp?v=1788847550)
 
 Le symbole GitHub provient de [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg) sous [licence MIT](public/Octicons-LICENSE.txt). GitHub et son logo restent des marques de GitHub, Inc.
+
+### Catalogue Nothing X 3.10.7
+
+Les identifiants, les variantes et les fonctions ont été recoupés avec les tables de l’application Android [Nothing X](https://play.google.com/store/apps/details?id=com.nothing.smartcenter). La [note technique](docs/research/README.md) détaille les sources et les limites de cette analyse. Le dépôt ne contient ni APK ni code décompilé.
+
+Les visuels des montres proviennent des pages produit [CMF Watch Pro](https://nothing.tech/products/cmf-watch-pro), [CMF Watch Pro 2](https://intl.nothing.tech/products/cmf-watch-pro-2) et [CMF Watch 3 Pro](https://nothing.tech/products/cmf-watch-3-pro). Les visuels des références B191, B193, E494 et E495 proviennent du [catalogue produit de Nothing](https://d1zc89dd4u2mk2.cloudfront.net/device_sku/1778663698029_Larvitar%20-%20Dark%20grey@2x%20(1).png). Ces illustrations restent la propriété de leurs ayants droit.
