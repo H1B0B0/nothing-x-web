@@ -281,6 +281,8 @@ export function useDevice(onAudioSelected: () => void, watchActive: boolean) {
       if (status === "demo") {
         const patch = update(model, state, next).patch
         if (patch.anc && patch.anc < 5) patch.lastAnc = patch.anc
+        if (patch.eq !== undefined && profile(model).presetIds.includes(patch.eq))
+          patch.lastPreset = patch.eq
         setSimulation({ ...state, ...patch })
       }
       active?.session.change(next)

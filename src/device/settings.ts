@@ -29,6 +29,7 @@ export type State = OptionsState & {
   anc?: number
   lastAnc?: number
   eq?: number
+  lastPreset?: number
   diracBytes?: 1 | 2
   memoRequest?: { kind: "start" | "stop"; at: number }
   finder?: { position?: number; message: string }
@@ -384,6 +385,7 @@ export type Change = Partial<
     | "features"
     | "filters"
     | "lastAnc"
+    | "lastPreset"
   >
 > & {
   gesture?: Gesture

@@ -442,8 +442,11 @@ export class Session {
                 this.reads.add(code)
             }
             if (patch.eq !== undefined) {
-              if (patch.eq === profile(this.model).customMode) this.reads.add(0xc044)
+              const eq = profile(this.model)
+              if (patch.eq === eq.customMode) this.reads.add(0xc044)
               else {
+                // Remember only presets actually reported by this device, never optimistic taps.
+                if (eq.presetIds.includes(patch.eq)) patch.lastPreset = patch.eq
                 delete this.state.filters
                 delete this.state.gains
               }

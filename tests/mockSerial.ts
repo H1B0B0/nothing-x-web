@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test"
 
 // Model the short, unchecksummed replies with the request ID echoed by Ear (3).
-export async function mockSerial(page: Page, initial = true) {
-  await page.addInitScript((initial) => {
+export async function mockSerial(page: Page, initial = true, initialEq = 0) {
+  const setup = ({ initial, initialEq }: { initial: boolean; initialEq: number }) => {
     const serial = {
       requestPort: async (options: SerialPortRequestOptions) => {
         if (!options.filters?.length) throw Error("Missing Bluetooth filter")
@@ -12,6 +12,7 @@ export async function mockSerial(page: Page, initial = true) {
         let batteryReads = 0
         let firmwareReads = 0
         let anc = 1
+        let eq = initialEq
         let bass = [0, 0]
         let mic = 0
         let walkie = 0
@@ -62,6 +63,12 @@ export async function mockSerial(page: Page, initial = true) {
                   return
                 case 0xc01e:
                   return reply(command, id, [1, anc, 0])
+                case 0xc01f:
+                  return reply(command, id, [eq])
+                case 0xf010:
+                  eq = bytes[8]
+                  document.body.dataset.eq = String(eq)
+                  break
                 case 0xc027:
                   return reply(command, id, [1])
                 case 0xc028: {
@@ -113,6 +120,7 @@ export async function mockSerial(page: Page, initial = true) {
       },
     }
     Object.defineProperty(navigator, "serial", { value: serial })
-  }, initial)
+  }
+  await page.addInitScript(setup, { initial, initialEq })
   await page.goto("/")
 }

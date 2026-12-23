@@ -22,6 +22,21 @@ const frame = (command: number, ...payload: number[]) => ({
 })
 const models = Object.keys(devices) as Model[]
 
+test("CMF watch identification handles advertised BLE suffixes and checks the reported model first", () => {
+  for (const [name, id] of [
+    ["CMF_WATCH_PRO_2_A9G7", "D398"],
+    ["CMF Watch Pro 2-4T23", "D398"],
+    ["Watch-Pro-ZX72", "D395"],
+    ["CMF Watch 3 Pro W2F9", "D399"],
+    ["cmf by nothing watch pro 2 (ABCD)", "D398"],
+  ])
+    assert.equal(identifyWatch(name, "").model?.id, id)
+  assert.equal(identifyWatch("CMF Watch Pro 2", "D395").model?.id, "D395")
+  assert.equal(identifyWatch("CMF Watch Pro 20", "").model, undefined)
+  assert.equal(identifyWatch("Watch Pro 2 Ultra", "").model, undefined)
+  assert.equal(identifyWatch("Autre montre", "").model, undefined)
+})
+
 test("the product and finish catalogue resolves to local files", () => {
   for (const id of models) assert.ok(existsSync("public" + thumbnail(id)), id)
   for (const m of watchModels) {

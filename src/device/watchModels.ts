@@ -56,15 +56,20 @@ export function watchIdentity(value: string) {
     const color = name.length === 10 ? colors[name.slice(8)] : undefined
     return { model, color }
   }
-  // Match generations before the shorter "Watch Pro" prefix, allowing a BLE suffix.
-  if (!/^(?:CMF(?: BY NOTHING)?\s*)?WATCH/i.test(value)) return
+  // BLE names can have a four-character suffix and different separators.
   const label = value
-    .toUpperCase()
-    .replace(/^(?:CMF(?: BY NOTHING)?\s*)?WATCH\s*/, "")
     .trim()
-  if (/^(?:PRO\s*2|2\s*PRO)(?:$|[- _()])/.test(label)) return { model: watchModels[0] }
-  if (/^(?:3\s*PRO|PRO\s*3)(?:$|[- _()])/.test(label)) return { model: watchModels[2] }
-  if (/^PRO(?:$|[-_][\da-fA-F]{4}$| [\da-fA-F]{4}$)/.test(label)) return { model: watchModels[1] }
+    .toUpperCase()
+    .replace(/[-_\s]+/g, " ")
+  const match =
+    /^(?:CMF(?: BY NOTHING)? *)?WATCH *(PRO *[23]|[23] *PRO|PRO)(?: [A-Z0-9]{4}| *\([A-Z0-9]{4}\))?$/.exec(
+      label,
+    )
+  if (!match) return
+  const generation = match[1]
+  if (generation.includes("2")) return { model: watchModels[0] }
+  if (generation.includes("3")) return { model: watchModels[2] }
+  return { model: watchModels[1] }
 }
 export function identifyWatch(name: string, modelNumber: string) {
   const identity = watchIdentity(modelNumber) ?? watchIdentity(name)

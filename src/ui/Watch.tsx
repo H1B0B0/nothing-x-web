@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   BluetoothOff,
   BluetoothSearching,
+  CircleHelp,
   RefreshCw,
   Watch as WatchIcon,
 } from "lucide-react"
@@ -56,6 +57,8 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
   const [known, setKnown] = useState<BluetoothDevice[]>([])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  const [target, setTarget] = useState<WatchModel>()
+  const help = useRef<HTMLDetailsElement>(null)
   const operation = useRef<AbortController | null>(null)
   useEffect(() => {
     void navigator.bluetooth
@@ -64,35 +67,53 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
       .catch(() => {})
     return () => operation.current?.abort()
   }, [])
-  async function pair(model?: WatchModel, source?: BluetoothDevice) {
+  function choose(model: WatchModel) {
+    const matches = known.filter((device) => watchIdentity(device.name ?? "")?.model === model)
+    void pair(model, matches.length === 1 ? matches[0] : undefined)
+  }
+  function showHelp() {
+    if (help.current) help.current.open = true
+  }
+  async function pair(model?: WatchModel, source?: BluetoothDevice | "all") {
     if (!navigator.bluetooth) return setError("Web Bluetooth est indisponible dans ce navigateur.")
     setPending(true)
     setError("")
+    setTarget(model)
     const controller = new AbortController()
     operation.current = controller
     const timer = setTimeout(() => {
       controller.abort()
       setError("Délai dépassé. Vérifiez la connexion de la montre.")
+      showHelp()
       setPending(false)
     }, 25000)
     controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true })
     try {
       await add(controller.signal, model, source)
     } catch (error) {
-      if (
-        !controller.signal.aborted &&
-        !(error instanceof DOMException && error.name === "NotFoundError")
-      )
+      if (controller.signal.aborted) return
+      showHelp()
+      // Dismissing an empty chooser and cancelling deliberately both yield NotFoundError.
+      if (error instanceof DOMException && error.name === "NotFoundError") return
+      if (error instanceof Error && error.message === "model")
         setError(
-          error instanceof Error && error.message === "model"
-            ? "La référence ne correspond pas. Utilisez « Choisir une montre » pour détecter le modèle."
-            : "Connexion impossible. Réveillez la montre et vérifiez le Bluetooth.",
+          "La référence ne correspond pas. Utilisez « Choisir une montre » pour détecter le modèle.",
         )
+      else if (error instanceof Error && error.message === "unrecognized")
+        setError("Impossible d’identifier une montre CMF compatible. Connexion fermée.")
+      else if (
+        error instanceof DOMException &&
+        ["NotAllowedError", "SecurityError"].includes(error.name)
+      )
+        setError("Accès Bluetooth refusé. Vérifiez les autorisations de Chrome et du site.")
+      else setError("Connexion impossible. Réveillez la montre et vérifiez le Bluetooth.")
     } finally {
       clearTimeout(timer)
       if (!controller.signal.aborted) setPending(false)
     }
   }
+  const retryModel =
+    target && models.includes(target) ? target : models.length === 1 ? models[0] : undefined
   return (
     <fieldset disabled={pending} className="min-w-0 space-y-3 text-sm">
       {known
@@ -102,7 +123,7 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
         .map((source) => (
           <button
             key={source.id}
-            onClick={() => pair(undefined, source)}
+            onClick={() => pair(watchIdentity(source.name ?? "")?.model, source)}
             className="row w-full rounded-2xl bg-tile px-4 py-3 text-left"
           >
             <span className="break-all">{source.name}</span>
@@ -111,7 +132,7 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
         ))}
       <div className="grid grid-cols-3 gap-2">
         {models.map((m) => (
-          <ProductTile key={m.id} name={m.name} code={m.id} src={m.image} select={() => pair(m)} />
+          <ProductTile key={m.id} name={m.name} code={m.id} src={m.image} select={() => choose(m)} />
         ))}
       </div>
       <button
@@ -126,6 +147,33 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
         <p role="alert" className="text-soft">
           {error}
         </p>
+      )}
+      {navigator.bluetooth && (
+        <details
+          ref={help}
+          className="scroll-mb-4 rounded-3xl bg-tile px-5 py-3"
+          onToggle={(e) => {
+            if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: "nearest" })
+          }}
+        >
+          <RowTitle icon={CircleHelp}>Montre introuvable ?</RowTitle>
+          <div className="space-y-3 pb-1 pt-2 leading-relaxed text-soft">
+            <p>
+              Réveillez la montre. Si Nothing X ou CMF Watch la garde connectée, fermez temporairement
+              l’application sans dissocier la montre.
+            </p>
+            <p>Sur Android, vérifiez l’autorisation « Appareils à proximité » de Chrome.</p>
+            <p>
+              Dans la liste élargie, sélectionnez uniquement votre {retryModel?.name ?? "montre CMF"}.
+            </p>
+            <button
+              className="pill min-h-12 w-full bg-page text-ink"
+              onClick={() => pair(retryModel, "all")}
+            >
+              Afficher tous les appareils Bluetooth
+            </button>
+          </div>
+        </details>
       )}
       <WatchFiles
         model={models.length === 1 ? models[0] : undefined}

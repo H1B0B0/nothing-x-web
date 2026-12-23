@@ -26,6 +26,8 @@ The dashboard opens once the device responds. A dash means the device hasn’t r
 
 [See the device switcher with simulated devices](docs/devices.webp) · [See the mini window](docs/mini.png)
 
+**CMF watches.** Open **Ajouter un appareil → Montres CMF**. Selecting a model reuses a single matching Bluetooth permission for this site when the browser exposes it. System pairing alone does not grant website access. If the watch is missing, wake it, check Chrome’s Nearby devices permission on Android and try **Montre introuvable ? → Afficher tous les appareils Bluetooth**. Select only your watch. If another app or phone keeps it connected, temporarily close that app or turn off Bluetooth on the other phone without unpairing. The browser still needs to see the watch. The app checks its name or reported model before reading battery data.
+
 **Automatic reconnection** uses a previously confirmed profile when the browser reports a single authorized, connected audio port. With multiple grants, select the device yourself. You can disable this under **Réglages → Reconnexion automatique**. Browsers do not expose the full system pairing list or the custom name of a serial port.
 
 **Installation** is optional. Choose **Installer** to pin the app to the Dock, taskbar or home screen. After the first successful load, the interface works offline. Bluetooth still needs to be on. On supported desktop browsers, the mini window keeps battery levels and noise controls visible over other apps.
@@ -63,6 +65,8 @@ With Ear (3) or Ear (3a), **Réglages → Note vocale locale** records up to 60 
 On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. On CMF Speaker S and M, the experimental switch in **Réglages** preserves the intensity returned by the speaker. While active, choose one of five levels. A missing or zero intensity disables the switch. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
 
 ### EQ profiles and QR images
+
+Tap **Égaliseur personnalisé** in **Réglages** or the mobile **Égaliseur** panel to edit bass, mids and treble on compatible models. Tap it again to return to the last preset confirmed by that device in the current session. If the device connected with custom EQ already on, the first available preset is used until you select another one.
 
 On supported eight-band devices, open **Réglages → Égaliseur avancé → Mes profils et QR codes**. Save up to 20 presets per model locally, import an EQ QR image or download your current curve as a PNG. Import only previews the values. Review the bands and choose **Appliquer** to write them. The QR contains your profile name, band values and the factory Bluetooth model name. Images stay on this device. Compatibility with the Android app still needs testing on physical devices.
 

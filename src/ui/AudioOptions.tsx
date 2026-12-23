@@ -235,6 +235,7 @@ function MimiIntensity({ device, initial }: { device: Device; initial: number })
 export function CustomEq({ device }: { device: Device }) {
   const { state, profile } = device
   const current = state.eq === profile.customMode
+  const previous = state.lastPreset ?? profile.presetIds[0]
   if (
     profile.speaker &&
     (state.spatial !== 0 || state.night !== 0 || state.speakerGroup?.mode === "party")
@@ -245,12 +246,19 @@ export function CustomEq({ device }: { device: Device }) {
   return (
     <div className="space-y-3">
       <button
-        className="pill w-full aria-pressed:bg-ink aria-pressed:text-page"
+        className="pill min-h-12 w-full aria-pressed:bg-ink aria-pressed:text-page aria-busy:ring-2 aria-busy:ring-accent/60"
         disabled={!!state.endurance || !!state.moreVolume || state.leakage === 2}
         aria-pressed={current}
-        onClick={() => (current ? device.refresh() : device.change({ eq: profile.customMode }))}
+        aria-busy={device.pending.eq !== undefined}
+        aria-label="Égaliseur personnalisé"
+        onClick={() => device.change({ eq: current ? previous : profile.customMode })}
       >
         Égaliseur personnalisé
+        {current && (
+          <span className="block text-xs font-normal opacity-75">
+            Revenir à « {profile.presets[previous]} »
+          </span>
+        )}
       </button>
       {current &&
         (state.gains ? (
@@ -260,9 +268,16 @@ export function CustomEq({ device }: { device: Device }) {
             apply={(gains) => device.change({ gains })}
           />
         ) : (
-          <p className="text-sm text-soft">
-            En attente des trois bandes. Touchez de nouveau pour actualiser.
-          </p>
+          <div className="row text-sm text-soft">
+            <span>En attente des trois bandes.</span>
+            <button
+              className="min-h-11 underline"
+              onClick={device.refresh}
+              disabled={device.pending.eq !== undefined}
+            >
+              Actualiser
+            </button>
+          </div>
         ))}
     </div>
   )

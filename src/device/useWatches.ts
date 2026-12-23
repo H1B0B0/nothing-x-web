@@ -4,11 +4,35 @@ import { identifyWatch, batteryLevel, watchIdentity, watchModels, type WatchMode
 
 type Connection = {
   server: BluetoothRemoteGATTServer
+  product?: ReturnType<typeof identifyWatch>
   cleanup?: () => void
   live?: boolean
   busy?: boolean
   level?: number
 }
+
+// Chrome matches advertised names case-sensitively. A service is another discovery
+// hint, never a model identifier. Some watches advertise neither while connected.
+const prefixes = [
+  "CMF Watch",
+  "CMF by Nothing",
+  "CMF-Watch",
+  "CMF_Watch",
+  "CMFWatch",
+  "Watch Pro",
+  "Watch 2 Pro",
+  "Watch 3 Pro",
+  "Watch-Pro",
+  "Watch_Pro",
+  "WatchPro",
+  ...watchModels.flatMap(({ id, code }) => [id, code]),
+]
+const names = new Set(prefixes.flatMap((name) => [name, name.toLowerCase(), name.toUpperCase()]))
+const filters = [
+  ...Array.from(names, (namePrefix) => ({ namePrefix })),
+  ...watchServices.map((service) => ({ services: [service] })),
+]
+const optionalServices = [0x180f, 0x180a, 0x180d, ...watchServices]
 
 async function service(server: BluetoothRemoteGATTServer, id: number) {
   try {
@@ -34,8 +58,16 @@ async function readWatch(
   source: BluetoothDevice,
   connection: Connection,
   onLevel: (level: number) => void,
+  target?: WatchModel,
 ) {
   const { server } = connection
+  const info = await service(server, 0x180a)
+  const name = source.name || "Montre CMF"
+  // Verify a selection before subscribing to notifications or accessing any other services.
+  const product = connection.product ?? identifyWatch(name, await textField(info, 0x2a24))
+  if (!product.model) throw Error("unrecognized")
+  if (target && product.model.id !== target.id) throw Error("model")
+  connection.product = product
   const battery = await service(server, 0x180f)
   try {
     const field = await battery?.getCharacteristic(0x2a19)
@@ -63,13 +95,9 @@ async function readWatch(
   } catch {
     if (!connection.live) connection.level = undefined
   }
-  const info = await service(server, 0x180a)
-  const modelNumber = await textField(info, 0x2a24)
   const firmware = await textField(info, 0x2a26)
   const hardware = await textField(info, 0x2a27)
   const software = await textField(info, 0x2a28)
-  const name = source.name || "Montre CMF"
-  const product = identifyWatch(name, modelNumber)
   // Discover the vendor channel without opening a proprietary pairing session.
   const vendor = !!(await service(server, 0xfff0))
   return {
@@ -192,15 +220,19 @@ export function useWatches() {
     connection.busy = true
     try {
       const current = () => connections.current.get(source) === connection
-      const data = await readWatch(source, connection, (level) => {
-        if (current())
-          setList((all) => all.map((item) => (item.source === source ? { ...item, level } : item)))
-      })
+      const data = await readWatch(
+        source,
+        connection,
+        (level) => {
+          if (current())
+            setList((all) => all.map((item) => (item.source === source ? { ...item, level } : item)))
+        },
+        target,
+      )
       if (!current()) {
         connection.cleanup?.()
         return
       }
-      if (target && data.model?.id !== target.id) throw Error("model")
       setList((all) =>
         all.some((item) => item.source === source)
           ? all.map((item) => (item.source === source ? data : item))
@@ -212,26 +244,16 @@ export function useWatches() {
     }
   }
 
-  async function add(signal: AbortSignal, target?: WatchModel, known?: BluetoothDevice) {
+  async function add(signal: AbortSignal, target?: WatchModel, choice?: BluetoothDevice | "all") {
     restoring.current?.abort()
-    const prefixes = [
-      "CMF Watch",
-      "CMF WATCH",
-      "CMF by Nothing",
-      "Watch Pro",
-      "Watch 3 Pro",
-      "WATCH PRO",
-      "WATCH 3 PRO",
-      "D395",
-      "D398",
-      "D399",
-    ]
     const source =
-      known ??
-      (await navigator.bluetooth.requestDevice({
-        filters: prefixes.map((namePrefix) => ({ namePrefix })),
-        optionalServices: [0x180f, 0x180a, 0x180d, ...watchServices],
-      }))
+      choice && choice !== "all"
+        ? choice
+        : await navigator.bluetooth.requestDevice(
+            choice === "all"
+              ? { acceptAllDevices: true, optionalServices }
+              : { filters, optionalServices },
+          )
     signal.throwIfAborted()
     const previous = list.find((item) => item.source.id === source.id)
     if (previous) {

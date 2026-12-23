@@ -6,6 +6,7 @@ import { DeviceSwitcher } from "./ui/DeviceSwitcher"
 import { useDevice } from "./device/useDevice"
 import { Modal } from "./ui/Controls"
 import { Equalizer } from "./ui/Sound"
+import { CustomEq } from "./ui/AudioOptions"
 import { Dashboard } from "./ui/Dashboard"
 import { Disconnected } from "./ui/Disconnected"
 import { Install, useInstallation } from "./ui/Install"
@@ -144,8 +145,8 @@ export function App() {
             <DevicePicker
               modelLink={modelLink}
               device={device}
-              addWatch={async (signal, target, known) => {
-                await watches.add(signal, target, known)
+              addWatch={async (signal, target, choice) => {
+                await watches.add(signal, target, choice)
                 if (!signal.aborted) {
                   if (device.status === "demo") device.disconnect()
                   close()
@@ -167,7 +168,12 @@ export function App() {
               </button>
             </>
           )}
-          {panel === "equalizer" && <Equalizer device={device} />}
+          {panel === "equalizer" && (
+            <>
+              <Equalizer device={device} />
+              <CustomEq device={device} />
+            </>
+          )}
           {panel === "gestures" && <Gestures device={device} />}
           {panel === "install" && <Install app={app} />}
           {notice && (
