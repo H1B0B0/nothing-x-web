@@ -1,9 +1,7 @@
-import { standbyMinutes } from "../device/settings"
-import { Explore } from "./Explore"
-import { EqLibrary } from "./EqLibrary"
+import { speakerBassSteps, standbyMinutes } from "../device/settings"
+import { AdvancedEq } from "./AdvancedEq"
 import { useState } from "react"
-import { audioOptions, blocked, type AudioOption } from "../device/audioOptions"
-import { neutralBands, ranges, type Band } from "../device/bands"
+import { audioOptions, blocked, nightDelays, type AudioOption } from "../device/audioOptions"
 import type { Device } from "../device/useDevice"
 import { Select, Switch } from "./Controls"
 
@@ -28,7 +26,7 @@ export function AudioOptions({ device: d }: { device: Device }) {
       {d.state.standby && (
         <div className="space-y-2">
           <label className="row flex-wrap text-sm">
-            Veille automatique
+            {d.state.standby.selector === 1 ? "Veille automatique" : "Extinction automatique"}
             <Select
               compact
               value={d.state.standby.minutes}
@@ -36,7 +34,7 @@ export function AudioOptions({ device: d }: { device: Device }) {
                 const standbyDelay = Number(e.target.value)
                 if (
                   d.status === "demo" ||
-                  confirm("Appliquer ce délai de veille expérimental et vérifier la réponse du casque ?")
+                  confirm("Appliquer ce délai et vérifier la réponse du casque ?")
                 )
                   d.change({ standbyDelay })
               }}
@@ -49,12 +47,14 @@ export function AudioOptions({ device: d }: { device: Device }) {
             </Select>
           </label>
           <p className="text-xs text-soft">
-            Durée d’inactivité avant la mise en veille. Le résultat dépend du firmware.
+            {d.state.standby.selector === 1
+              ? "Sans lecture ni appel, la réduction du bruit reste active pendant ce délai avant l’arrêt du casque."
+              : "Le casque s’éteint après cette durée d’inactivité."}
           </p>
         </div>
       )}
       {d.profile.speaker && d.state.speakerBass && d.state.speakerGroup?.mode !== "party" && (
-        <div>
+        <div className="space-y-2">
           <Switch
             label="Boost Bass"
             value={
@@ -65,98 +65,36 @@ export function AudioOptions({ device: d }: { device: Device }) {
             }
             toggle={(speakerBoost) => d.change({ speakerBoost })}
           />
-          <p className="text-xs text-soft">
-            Conserve le niveau de l’enceinte. Une intensité valide est nécessaire. Désactivez le mode
-            nuit et l’audio spatial avant activation.
-          </p>
+          {d.state.speakerBass.strength === 0 ? (
+            <p className="text-xs text-soft">Intensité non communiquée par l’enceinte.</p>
+          ) : d.state.spatial !== 0 || d.state.night !== 0 ? (
+            <p className="text-xs text-soft">Désactivez le mode nuit et l’audio virtuel.</p>
+          ) : (
+            d.state.speakerBass.enabled && (
+              <div className="flex gap-1.5" role="group" aria-label="Intensité des basses">
+                {speakerBassSteps.map((step, index) => (
+                  <button
+                    key={step}
+                    type="button"
+                    className="flex-1 rounded-full bg-tile py-2 text-sm aria-pressed:bg-ink aria-pressed:text-page"
+                    aria-pressed={d.state.speakerBass?.strength === step}
+                    aria-label={"Niveau de basses " + (index + 1)}
+                    onClick={() => d.change({ speakerLevel: index + 1 })}
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+              </div>
+            )
+          )}
         </div>
       )}
       <CustomEq device={d} />
       {options.map((o) => (
         <Setting key={o.key} device={d} option={o} />
       ))}
-      {d.model === "B192" && d.state.precision === 1 && (
-        <DriverBands name="Précision" bands={d.state.precisionBands} />
-      )}
-      {d.model === "B192" && d.state.advanced === 1 && (
-        <DriverBands name="Principal" bands={d.state.bands} />
-      )}
-      {d.model === "B192" && d.state.advanced === 1 && d.state.bands && (
-        <Explore values={d.state.bands} />
-      )}
-      {d.model === "B192" && <ProLibrary device={d} />}
-      {d.model !== "B192" &&
-        d.state.advanced === 1 &&
-        (d.state.bands ? (
-          <Bands device={d} initial={d.state.bands} key={JSON.stringify(d.state.bands)} />
-        ) : (
-          <p className="text-sm text-soft">Bandes non communiquées par l’appareil.</p>
-        ))}
+      <AdvancedEq device={d} />
     </section>
-  )
-}
-
-function ProLibrary({ device: { state } }: { device: Device }) {
-  const [preview, setPreview] = useState<{ main: Band[]; precision?: Band[] }>()
-  // Do not export the main curve alone when the companion curve is still loading.
-  const complete =
-    state.advanced === 1 && (state.precision === 0 || (state.precision === 1 && state.precisionBands))
-  return (
-    <div className="space-y-2">
-      <EqLibrary
-        model="B192"
-        values={preview ? preview.main : complete ? (state.bands ?? []) : []}
-        precision={
-          preview ? preview.precision : state.precision === 1 ? state.precisionBands : undefined
-        }
-        preview={(main, precision) => setPreview({ main, precision })}
-      />
-      {preview ? (
-        <>
-          <DriverBands name="Aperçu principal" bands={preview.main} />
-          {preview.precision && <DriverBands name="Aperçu de précision" bands={preview.precision} />}
-          <button className="pill bg-tile" onClick={() => setPreview(undefined)}>
-            Quitter l’aperçu
-          </button>
-        </>
-      ) : (
-        (!complete || !state.bands) && (
-          <p className="text-xs text-soft">
-            Importez un QR ou activez les courbes sur le casque pour les consulter et les partager.
-          </p>
-        )
-      )}
-    </div>
-  )
-}
-
-function DriverBands({ name, bands }: { name: string; bands?: Band[] }) {
-  return (
-    <details className="rounded-2xl bg-tile p-4 text-sm">
-      <summary className="cursor-pointer">{name} · Lecture seule</summary>
-      {bands ? (
-        <table className="mt-3 w-full text-right font-mono text-xs">
-          <thead>
-            <tr>
-              <th>Hz</th>
-              <th>dB</th>
-              <th>Q</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bands.map((b, i) => (
-              <tr key={i}>
-                <td>{Math.round(b.frequency)}</td>
-                <td>{b.gain.toFixed(1)}</td>
-                <td>{b.quality.toFixed(2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="mt-2 text-soft">Bandes non communiquées par le casque.</p>
-      )}
-    </details>
   )
 }
 
@@ -184,24 +122,31 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
   }
   if (!o.write)
     return (
-      <div className="row">
-        {o.label}
-        <span className="text-sm text-soft">
-          {o.choices[current].label}
-          {o.key === "studio" ? " · interrupteur du casque" : ""}
-        </span>
+      <div className="space-y-1">
+        <div className="row">
+          {o.label}
+          <span className="text-sm text-soft">{o.choices[current].label}</span>
+        </div>
+        {o.key === "studio" && (
+          <p className="text-xs text-soft" role="status">
+            {current ? "Flat EQ désactive l’égaliseur, la transparence et l’audio spatial. " : ""}
+            Utilisez le sélecteur de l’oreillette gauche.
+          </p>
+        )}
       </div>
     )
-  const toggle = [
-    "night",
-    "advanced",
-    "soundProfile",
-    "ancProfile",
-    "transparency",
-    "endurance",
-    "moreVolume",
-    "adapterVolume",
-  ].includes(o.key)
+  const toggle =
+    [
+      "night",
+      "advanced",
+      "soundProfile",
+      "ancProfile",
+      "transparency",
+      "endurance",
+      "moreVolume",
+      "adapterVolume",
+    ].includes(o.key) ||
+    (o.key === "spatial" && d.profile.speaker)
   return (
     <div className="space-y-1">
       {toggle ? (
@@ -224,13 +169,27 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
         </label>
       )}
       {reason && <p className="text-xs text-soft">{reason}</p>}
-      {o.key === "night" && d.state.nightMinutes != null && (
-        <p className="text-xs text-soft">
-          {d.state.nightMinutes > 0
-            ? "Arrêt automatique indiqué par l’enceinte · " + d.state.nightMinutes + " min"
-            : "Aucune minuterie indiquée."}{" "}
-          Le retour au mode normal efface la minuterie.
-        </p>
+      {o.key === "night" && current === 1 && d.state.nightMinutes != null && (
+        <label className="row flex-wrap pt-2 text-sm">
+          Fin du mode nuit
+          <Select
+            compact
+            value={d.state.nightMinutes}
+            disabled={!!blocked(d.model, d.state, "night", 1)}
+            onChange={(event) => d.change({ nightDelay: Number(event.target.value) })}
+          >
+            {!nightDelays.includes(d.state.nightMinutes) && (
+              <option disabled value={d.state.nightMinutes}>
+                {d.state.nightMinutes} min
+              </option>
+            )}
+            {nightDelays.map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? "Sans minuterie" : n === 30 ? "30 min" : n / 60 + " h"}
+              </option>
+            ))}
+          </Select>
+        </label>
       )}
       {o.key === "soundProfile" && (
         <p className="text-xs text-soft">Utilise le profil déjà configuré dans Nothing X.</p>
@@ -269,72 +228,6 @@ function MimiIntensity({ device, initial }: { device: Device; initial: number })
       >
         Appliquer l’intensité
       </button>
-    </div>
-  )
-}
-
-function Bands({ device, initial }: { device: Device; initial: Band[] }) {
-  const [values, set] = useState(initial)
-  const [index, select] = useState(0)
-  const band = values[index]
-  const [min, , max] = ranges[index]
-  const controls: [keyof Band, string, number, number, number, string][] = [
-    ["gain", "Gain", -6, 6, 0.1, " dB"],
-    ["frequency", "Fréquence", min, max, 1, " Hz"],
-    ["quality", "Facteur Q", 0.1, 10, 0.1, ""],
-  ]
-  return (
-    <div className="space-y-4 rounded-3xl bg-tile p-4">
-      <h4 className="text-sm">Égaliseur · 8 bandes</h4>
-      <EqLibrary model={device.model} values={values} preview={set} />
-      <div className="grid grid-cols-4 gap-1">
-        {values.map(({ frequency, gain }, i) => (
-          <button
-            key={i}
-            className="rounded-2xl bg-page py-2 text-xs aria-pressed:bg-ink aria-pressed:text-page"
-            aria-pressed={i === index}
-            aria-label={"Bande " + (i + 1)}
-            onClick={() => select(i)}
-          >
-            {frequency >= 1000 ? Number((frequency / 1000).toFixed(2)) + "k" : Math.round(frequency)}
-            <span className="mt-1 block font-mono">{gain.toFixed(1)}</span>
-          </button>
-        ))}
-      </div>
-      {controls.map(([key, label, low, high, step, unit]) => (
-        <label key={key} className="block text-sm">
-          <span className="row">
-            {label}
-            <span className="font-mono">
-              {Number(band[key].toFixed(2))}
-              {unit}
-            </span>
-          </span>
-          <input
-            type="range"
-            className="h-7 w-full accent-accent"
-            min={low}
-            max={high}
-            step={step}
-            value={band[key]}
-            onChange={(e) =>
-              set(values.map((b, i) => (i === index ? { ...band, [key]: Number(e.target.value) } : b)))
-            }
-          />
-        </label>
-      ))}
-      <div className="flex flex-wrap gap-2">
-        <button className="pill" onClick={() => set(neutralBands())}>
-          À plat
-        </button>
-        <button
-          className="pill flex-1 bg-ink text-page"
-          disabled={JSON.stringify(values) === JSON.stringify(initial)}
-          onClick={() => device.change({ bands: values })}
-        >
-          Appliquer
-        </button>
-      </div>
     </div>
   )
 }

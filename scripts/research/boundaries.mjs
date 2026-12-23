@@ -24,12 +24,12 @@ const groups = [
   [
     "Phone integration",
     "appNotification notification callReminder frequentContacts calendarSync musicPlayback quickReply",
-    "A browser cannot assume system notification, call, contacts, calendar or media privileges. An owner session can edit favourites and compatible quick replies, show a local message, control a local player and toggle call reminders.",
+    "The PWA sends its own battery alerts and messages in an active session. It cannot read other apps’ notifications. A local calendar import adds selected reminders only. The dedicated calendar and system media services remain unavailable.",
   ],
   [
     "Watch settings",
     "alarms commonSports dnd dndScheduled findDevice goal hour24 length reminder temperature wakeOn weight widgets worldClock workoutDetection quickGestures aiCrownShortcut videoDial",
-    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule and gesture switch. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Weight input converts locally. Device settings require physical verification.",
+    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule, gesture switch and conditional crown assignments. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Weight input converts locally. Device settings require physical verification.",
   ],
   [
     "Private health features",
@@ -54,7 +54,7 @@ const groups = [
   [
     "Audio protocol",
     "powerOffTime adapterVolume supportMoreVolumeMode",
-    "Standby accepts four minute values only after a matching three-byte report. Timing and other models’ volume ranges still need hardware verification.",
+    "Standby accepts five duration values only after a matching three-byte report. Timing and other models’ volume ranges still need hardware verification.",
   ],
   [
     "Calibration",
@@ -64,7 +64,7 @@ const groups = [
   [
     "Audio processing",
     "advancedEq diracOpteoSupport spatialAudio supportMiddleEq supportStudio supportSoundMode ultraBass noiseReduction",
-    "Processing depends on mode combinations, version and response shape. Some curves and modes are read-only. Speaker boost preserves an existing strength. Night mode needs a valid three-byte response.",
+    "Processing depends on mode combinations, version and response shape. Some curves and modes are read-only. Dirac packet width selection needs hardware checks.",
   ],
   [
     "Gesture integrations",

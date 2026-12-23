@@ -1,3 +1,4 @@
+import { EqChart } from "./EqChart"
 import { useState } from "react"
 import { neutralBands, type Band } from "../device/bands"
 
@@ -11,15 +12,6 @@ const library = [
   name,
   bands: neutralBands().map((band, i) => ({ ...band, gain: gains[i] })),
 }))
-
-function graph(bands: Band[]) {
-  return bands
-    .map(({ gain, frequency }, i) => {
-      const x = 6 + (268 * Math.log10(frequency / 20)) / 3
-      return (i === 0 ? "M" : "L") + x.toFixed(2) + " " + (42 - gain * 6)
-    })
-    .join(" ")
-}
 
 export function Explore({
   values,
@@ -45,34 +37,10 @@ export function Explore({
           </button>
         ))}
       </div>
-      <svg
-        viewBox="0 0 280 84"
-        className="mt-3 w-full"
-        aria-label="Comparaison des gains de bande"
-        role="img"
-      >
-        <path d="M0 42 H280" stroke="currentColor" opacity=".18" />
-        <path d={graph(values)} fill="none" stroke="currentColor" strokeDasharray="3 4" opacity=".7" />
-        <path
-          d={graph(draft.bands)}
-          stroke="currentColor"
-          className="text-accent"
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      </svg>
-      <p className="row font-mono text-xs text-soft">
-        <span>20 Hz</span>
-        <span>± 6 dB</span>
-        <span>20 kHz</span>
-      </p>
+      <EqChart values={draft.bands} compare={values} />
       <p className="my-3 text-xs leading-relaxed text-soft">
-        Sélection locale · La ligne rouge relie les gains du profil proposé. Les pointillés indiquent vos
-        réglages.{" "}
-        {onChoose
-          ? "Chargez le profil pour le modifier avant de l’appliquer."
-          : "Comparaison seule sur ce casque."}
+        La ligne rouge estime la réponse des filtres du profil proposé. Les pointillés indiquent votre
+        courbe actuelle.
       </p>
       {onChoose && (
         <button className="pill w-full bg-tile" onClick={() => onChoose(draft)}>

@@ -218,13 +218,15 @@ function List({ run, replies = false }: { run: Run; replies?: boolean }) {
     </details>
   )
 }
-export function Personal({ run, id }: { run: Run; id: WatchModel["id"] }) {
+export function Personal({ run, id, tested }: { run: Run; id: WatchModel["id"]; tested: boolean }) {
   const [unit, setUnit] = useState<"kg" | "lb">("kg")
   return (
     <>
       <List run={run} />
       {id !== "D395" && <List run={run} replies />}
-      {id !== "D399" && (
+      {id === "D399" && !tested ? (
+        <p className={note}>Pour envoyer un message, vérifiez la notification de test dans Montre.</p>
+      ) : (
         <details className={group}>
           <RowTitle icon={Send}>Message sur la montre</RowTitle>
           <p className={note}>

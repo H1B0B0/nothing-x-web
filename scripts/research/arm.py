@@ -39,7 +39,8 @@ WATCH = {
     (0xFFFF, 0x90C5): "Quick gesture switch",
     (0xFFFF, 0x90E0): "Stand reminder v2",
     (0xFFFF, 0x90E1): "Water reminder v2",
-    (0xFFFF, 0x906E): "Message notification",
+    (0xFFFF, 0x906E): "Quick reply result",
+    (0xFFFF, 0x9093): "Calendar events",
     (0xFFFF, 0x9073): "Quick replies",
     (0xFFFF, 0x9074): "Sleep target",
     (0xFFFF, 0x9083): "World clock daylight saving time",
@@ -70,6 +71,10 @@ def header(block):
         value = immediate(w)
         if value is not None:
             regs[rd] = value
+        elif w & 0xFFFF0000 == 0xE50B0000:
+            # STR Rd, [fp, #-offset] spills a local, e.g. the notification
+            # constructor at 0x3f8d3b4. It does not change Rd or the header.
+            continue
         elif w & 0xFFF00000 == 0xE5800000:  # STR with positive immediate offset
             offset = w & 4095
             if offset == 3 and regs.get(rd) == 245:

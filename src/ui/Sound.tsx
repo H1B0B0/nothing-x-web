@@ -2,6 +2,7 @@ import { AudioLines, CircleOff, Ear, SlidersHorizontal, Waves } from "lucide-rea
 import { bassRestriction } from "../device/settings"
 import { strengths } from "../device/models"
 import type { Device } from "../device/useDevice"
+import { EqChart } from "./EqChart"
 import { Wave } from "./Graphics"
 import { Switch, Toggle } from "./Controls"
 
@@ -135,13 +136,18 @@ export function Sound({ device: d }: { device: Device }) {
           )}
         </div>
         {state.advanced || state.studio || state.precision ? (
-          <p className="my-4 text-sm text-soft">
+          <div className="my-4 text-sm text-soft">
+            {state.advanced === 1 &&
+              state.bands &&
+              !state.studio &&
+              !state.precision &&
+              !(d.model === "B192" && state.spatial) && <EqChart values={state.bands} />}
             {state.studio
               ? "Mode studio actif sur le casque."
               : d.model === "B192"
                 ? "Égaliseur actif · Consultez les bandes dans Réglages."
                 : "Égaliseur avancé actif · Modifiez les bandes dans Réglages."}
-          </p>
+          </div>
         ) : (
           <Wave preset={state.eq} compact={!!p.bassSteps} />
         )}

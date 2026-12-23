@@ -1,3 +1,6 @@
+import { CmfCalendar } from "./CmfCalendar"
+import type { AudioDevice } from "../device/useSessions"
+import { CmfAlerts } from "./CmfAlerts"
 import {
   BellRing,
   BellDot,
@@ -469,24 +472,31 @@ function Clock({ check }: { check: (observed: string, start: Date) => void }) {
   )
 }
 export default function CmfPanel({
+  audio,
   server,
   id,
 }: {
+  audio: AudioDevice[]
   server: BluetoothRemoteGATTServer
   id: WatchModel["id"]
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const current = useRef<Session | null>(null)
   const [section, setSection] = useState<WatchSection>("Montre")
+  const [test, setTest] = useState<"idle" | "sent" | "visible">("idle")
   const [music, setMusic] = useState(false)
   const [active, setActive] = useState(false)
   const [battery, setBattery] = useState<Battery>()
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
+  function confirmMessage(visible: boolean) {
+    setTest(current.current?.confirmMessageTest(visible) ?? "idle")
+  }
   function stop(message = "Session fermée.") {
     if (inputRef.current) inputRef.current.value = ""
     current.current?.close()
     current.current = null
+    setTest("idle")
     setMusic(false)
     setSection("Montre")
     setActive(false)
@@ -576,6 +586,11 @@ export default function CmfPanel({
         <CmfPlayer session={current.current} exit={() => setMusic(false)} />
       ) : (
         <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
+          {id !== "D395" && (
+            <div hidden={active && (!battery || section !== "Outils")}>
+              <CmfCalendar connected={!!battery} run={run} />
+            </div>
+          )}
           {!active ? (
             <div className="space-y-3">
               <p>
@@ -628,9 +643,14 @@ export default function CmfPanel({
                   setStatus("")
                 }}
               />
+              {test === "visible" && (
+                <div hidden={section !== "Montre"}>
+                  <CmfAlerts audio={audio} busy={busy || music} run={run} />
+                </div>
+              )}
               {section === "Montre" && (
                 <>
-                  <div className={"grid gap-2 " + (id === "D399" ? "grid-cols-2" : "grid-cols-3")}>
+                  <div className="grid gap-2 grid-cols-3">
                     <button className={shortcut} onClick={() => setMusic(true)}>
                       <Music2 size={20} aria-hidden="true" />
                       Lecteur musical
@@ -644,17 +664,42 @@ export default function CmfPanel({
                       <BellRing size={20} aria-hidden="true" />
                       Faire sonner
                     </button>
-                    {id !== "D399" && (
-                      <button className={shortcut} onClick={() => run((s) => s.notify())}>
-                        <BellDot size={20} aria-hidden="true" />
-                        Notification de test
-                      </button>
-                    )}
+                    <button
+                      className={shortcut}
+                      onClick={() =>
+                        run(async (s) => {
+                          setTest("idle")
+                          const result = await s.notify()
+                          if (current.current === s) setTest("sent")
+                          return result
+                        })
+                      }
+                    >
+                      <BellDot size={20} aria-hidden="true" />
+                      Notification de test
+                    </button>
                   </div>
+                  {test === "sent" && (
+                    <div className="space-y-2 rounded-2xl bg-tile p-4">
+                      <p>La montre affiche « Test Bluetooth » ?</p>
+                      <div className="flex flex-wrap gap-2">
+                        <button className={primary} onClick={() => confirmMessage(true)}>
+                          Oui, reçu
+                        </button>
+                        <button className="pill bg-page" onClick={() => confirmMessage(false)}>
+                          Non
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {test === "visible" && <p className={note}>Messages disponibles dans Outils.</p>}
                   <Settings run={run} id={id} />
                   {id === "D399" && (
                     <>
+                      <Planner section="crown" run={run} />
                       <Planner section="quick" run={run} />
+                      <Planner section="rotate" run={run} />
+                      <Planner section="shake" run={run} />
                       <Planner section="quiet" run={run} />
                     </>
                   )}
@@ -677,7 +722,7 @@ export default function CmfPanel({
                     </>
                   )}
                   <CmfWeather run={run} id={id} />
-                  <Personal run={run} id={id} />
+                  <Personal run={run} id={id} tested={test === "visible"} />
                 </div>
               )}
               {section === "Santé" && id !== "D395" && (

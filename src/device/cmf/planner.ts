@@ -1,9 +1,14 @@
+import { quickActions, changeActions, buttons, type Assignment } from "./quickActions.ts"
+import { newEvents, type Appointment } from "./calendar.ts"
 import type { Bytes } from "./frames.ts"
 import { cities } from "./cities.ts"
 import { widgets, alternatives } from "./personal.ts"
 
 export const commands = {
   quick: 0x90c5,
+  crown: 0x9092,
+  rotate: 0x9092,
+  shake: 0x9092,
   quiet: 0x90a2,
   clocks: 0x906f,
   tasks: 0x9072,
@@ -22,9 +27,11 @@ export type Task = {
   title: string
 }
 export type Edit =
+  | { kind: Assignment; actions: number[] }
   | { kind: "clocks"; add: number }
   | { kind: "clocks"; remove: number }
   | { kind: "tasks"; task: Task }
+  | { kind: "tasks"; events: Appointment[] }
   | { kind: "tasks"; remove: number }
   | { kind: "cycle"; enabled: boolean; notify: boolean; period: number; length: number }
   | { kind: "sleep"; minutes: number }
@@ -149,6 +156,10 @@ export function quiet(b: Bytes) {
   return { start, end, mode: b[1] ? "always" : b[2] ? "scheduled" : "off" }
 }
 export function validateSection(section: Section, b: Bytes) {
+  if (section === "crown" || section === "rotate" || section === "shake") {
+    quickActions(b, buttons[section])
+    return
+  }
   const readers = { quick, quiet, clocks, tasks, cycle, sleep: sleepTarget, screens: widgets }
   readers[section](b)
 }
@@ -156,6 +167,10 @@ export function changed(previous: Bytes, edit: Edit) {
   validateSection(edit.kind, previous)
   let out = previous.slice()
   switch (edit.kind) {
+    case "rotate":
+    case "shake":
+    case "crown":
+      return changeActions(previous, buttons[edit.kind], edit.actions)
     case "quick":
       out[1] = +edit.enabled
       break
@@ -199,7 +214,29 @@ export function changed(previous: Bytes, edit: Edit) {
     }
     case "tasks": {
       const list = tasks(previous)
-      if ("remove" in edit) {
+      if ("events" in edit) {
+        const entries = newEvents(edit.events, list)
+        if (
+          !entries.length ||
+          entries.length !== edit.events.length ||
+          entries.length + list.length > 40
+        )
+          throw Error("Rappel en double ou capacité dépassée.")
+        for (const entry of entries) {
+          if (entry.at <= Date.now() / 1000) throw Error("Un rendez-vous est déjà passé.")
+          let id = 1
+          while (list.some((t) => t.id === id)) id++
+          list.push({
+            id,
+            title: entry.title,
+            at: entry.at,
+            days: 0,
+            repeat: 0,
+            enabled: true,
+            done: false,
+          })
+        }
+      } else if ("remove" in edit) {
         const index = list.findIndex((t) => t.id === edit.remove)
         if (index === -1) throw Error(invalid)
         list.splice(index, 1)

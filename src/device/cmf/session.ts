@@ -1,5 +1,6 @@
+import { buttons } from "./quickActions.ts"
 import { commands, validateSection, changed, type Section, type Edit } from "./planner.ts"
-import { heartInterval, vitality } from "./measurements.ts"
+import { heartInterval, pulseMinutes, pulseUpdate, vitality } from "./measurements.ts"
 import { weather, type Forecast } from "./weather.ts"
 import type { Bytes } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
@@ -40,6 +41,7 @@ export class Session {
   private channel: Channel
   private model: WatchModel["id"]
   private ready = false
+  private messageTest: "idle" | "sent" | "visible" = "idle"
   private clockSent = false
   private cancelHistory?: () => void
   constructor(
@@ -180,9 +182,16 @@ export class Session {
   async planner(section: Section) {
     this.check()
     if (this.model === "D395") throw Error(invalid)
-    if ((section === "quick" || section === "quiet") && this.model !== "D399") throw Error(invalid)
+    const assignment = section === "crown" || section === "rotate" || section === "shake"
+    if ((section === "quick" || section === "quiet" || assignment) && this.model !== "D399")
+      throw Error(invalid)
     const cmd = commands[section]
-    const b = await this.channel.request(vendor, cmd, cmd + 0x1000, bytes(0))
+    const b = await this.channel.request(
+      vendor,
+      cmd,
+      cmd + 0x1000,
+      assignment ? bytes(0, buttons[section]) : bytes(0),
+    )
     if (!b) throw Error(invalid)
     validateSection(section, b)
     return b
@@ -204,7 +213,8 @@ export class Session {
     return this.send(0x95, profile(height, weight, age, sex))
   }
   sendMessage(title: string, text: string) {
-    if (this.model === "D399") throw Error(invalid)
+    if (this.model === "D399" && this.messageTest !== "visible")
+      throw Error("Testez la notification sur cette montre.")
     return this.send(0x65, message(title, text, Date.now()))
   }
   async sendWeather(city: string, data: Forecast) {
@@ -258,9 +268,15 @@ export class Session {
   find() {
     return this.send(0x5d, this.model === "D395" ? bytes() : bytes(1))
   }
-  notify() {
-    if (this.model === "D399") throw Error("Format de notification indisponible.")
-    return this.send(0x65, testNotification(Date.now()))
+  async notify() {
+    this.messageTest = "idle"
+    const result = await this.send(0x65, testNotification(Date.now()))
+    if (this.ready) this.messageTest = "sent"
+    return result
+  }
+  confirmMessageTest(visible: boolean) {
+    if (this.ready && this.messageTest === "sent") this.messageTest = visible ? "visible" : "idle"
+    return this.messageTest
   }
   targets(steps: number, metres: number, kcal: number) {
     return this.send(0x5e, goals(steps, metres, kcal))
@@ -297,12 +313,41 @@ export class Session {
     if (data?.length !== 2 || data[0] !== 1 || data[1] > 1) throw Error(invalid)
     return data[1] === 1
   }
-  async heartInterval() {
+  async updateAdvancedSleep(previous: boolean, enabled: boolean) {
+    if (typeof enabled !== "boolean" || enabled === previous) throw Error(invalid)
+    if ((await this.advancedSleep()) !== previous)
+      throw Error("Le réglage a changé. Relisez le suivi du sommeil.")
+    const body = bytes(1, Number(enabled))
+    const reply = await this.channel.request(vendor, 0x9096, 0xa096, body)
+    const error = "Réglage du sommeil non confirmé. Vérifiez la montre."
+    if (!reply || !(equal(reply, bytes(1)) || equal(reply, body))) throw Error(error)
+    if ((await this.advancedSleep()) !== enabled) throw Error(error)
+    return enabled
+  }
+  async pulseSetting() {
     this.check()
     if (this.model !== "D399") throw Error(invalid)
     const data = await this.channel.request(vendor, 0x908c, 0xa08c, bytes(0, 1))
     if (!data) throw Error(invalid)
-    return heartInterval(data)
+    const minutes = heartInterval(data)
+    const editable = data.length === 10 && pulseMinutes.some((value) => value === minutes)
+    return { minutes, editable }
+  }
+  async heartInterval() {
+    return (await this.pulseSetting()).minutes
+  }
+  async updateHeartInterval(previous: number, minutes: number) {
+    const body = pulseUpdate(minutes)
+    if (previous === minutes) throw Error(invalid)
+    const before = await this.pulseSetting()
+    if (!before.editable || before.minutes !== previous)
+      throw Error("Intervalle différent ou en lecture seule. Relisez la montre.")
+    const reply = await this.channel.request(vendor, 0x908c, 0xa08c, body)
+    const error = "Intervalle non confirmé. Vérifiez la montre."
+    if (!reply || !(equal(reply, bytes(1)) || equal(reply, body))) throw Error(error)
+    const after = await this.pulseSetting()
+    if (!after.editable || after.minutes !== minutes) throw Error(error)
+    return after
   }
   async vitality() {
     this.check()
@@ -354,6 +399,7 @@ export class Session {
     }
   }
   close() {
+    this.messageTest = "idle"
     this.ready = false
     this.cancelHistory?.()
     this.channel.close()

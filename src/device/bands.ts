@@ -11,25 +11,32 @@ export const ranges = [
 ]
 export type Band = { gain: number; frequency: number; quality: number }
 export const neutralBands = () => ranges.map(([, frequency]) => ({ gain: 0, frequency, quality: 1 }))
+export const precisionRanges = [
+  [5000, 5625, 6250],
+  [6250, 6875, 7500],
+  [7500, 8125, 8750],
+  [8750, 9375, 10000],
+]
+export const neutralPrecision = () =>
+  precisionRanges.map(([, frequency]) => ({ gain: 0, frequency, quality: 1 }))
 
+export function validBand(band: Band, min: number, max: number, limit: number) {
+  if (!band) return false
+  const { gain, frequency, quality } = band
+  return (
+    [gain, frequency, quality].every(Number.isFinite) &&
+    Math.abs(gain) <= limit &&
+    frequency >= min &&
+    frequency <= max &&
+    quality >= 0.1 &&
+    quality <= 10
+  )
+}
 export function validBands(bands: Band[]) {
   return (
     Array.isArray(bands) &&
-    bands.length === 8 &&
-    bands.every((band, i) => {
-      if (!band) return false
-      const { gain, frequency, quality } = band
-      const [min, , max] = ranges[i]
-      return (
-        [gain, frequency, quality].every(Number.isFinite) &&
-        gain >= -6 &&
-        gain <= 6 &&
-        frequency >= min &&
-        frequency <= max &&
-        quality >= 0.1 &&
-        quality <= 10
-      )
-    })
+    bands.length === ranges.length &&
+    ranges.every(([min, , max], i) => validBand(bands[i], min, max, 6))
   )
 }
 export function decodeBands(bytes: Uint8Array, layout: "fixed" | "main" | "precision" = "fixed") {
@@ -54,12 +61,7 @@ export function decodeBands(bytes: Uint8Array, layout: "fixed" | "main" | "preci
   }
   if (layout === "fixed") return validBands(bands) ? bands : undefined
   const [min, max] = layout === "precision" ? [5000, 15000] : [20, 20000]
-  return bands.every(
-    ({ gain, frequency, quality }) =>
-      Math.abs(gain) <= 15 && frequency >= min && frequency <= max && quality >= 0.1 && quality <= 10,
-  )
-    ? bands
-    : undefined
+  return bands.every((band) => validBand(band, min, max, 15)) ? bands : undefined
 }
 export function encodeBands(bands: Band[]) {
   if (!validBands(bands)) throw Error("Bandes invalides")

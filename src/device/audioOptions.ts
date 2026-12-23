@@ -20,6 +20,9 @@ const codec = [
   { label: "LHDC", data: [1] },
   { label: "LDAC", data: [2] },
 ]
+// The speaker timer is expressed in minutes. The app allows half an hour
+// and whole hours through twelve, with zero meaning no automatic stop.
+export const nightDelays = [0, 30, ...Array.from({ length: 12 }, (_, i) => (i + 1) * 60)]
 function option(
   key: OptionKey,
   label: string,
@@ -107,7 +110,7 @@ export function audioOptions(model: Model, firmware?: string) {
   if (model === "B192") {
     // The main and precision EQs share gain compensation. Never write just one.
     options.push(
-      option("studio", "Mode studio", 0xc068, 0),
+      option("studio", "Mode studio · Flat EQ", 0xc068, 0),
       option("detail", "Renforcement des détails", 0xc069, 0xf069, [
         { label: "Désactivé", data: [0, 1] },
         { label: "Faible", data: [1, 0] },
@@ -122,7 +125,7 @@ export function audioOptions(model: Model, firmware?: string) {
   if (model === "E494" || model === "E495") {
     options.push(
       option("night", "Mode nuit", 0xc072, 0xf076),
-      option("spatial", "Audio spatial", 0xc04f, 0, [spatial.off, spatial.fixed]),
+      option("spatial", "Audio virtuel", 0xc04f, 0xf052, [spatial.off, spatial.fixed]),
     )
   }
   if (
@@ -163,6 +166,7 @@ export function readOption(
   const match = audioOptions(model, firmware).find((o) => o.read === command)
   if (!match || !data.length) return {}
   if ((match.key === "moreVolume" || match.key === "adapterVolume") && data.length !== 1) return {}
+  if (match.key === "spatial" && data.length > 2) return {}
   if (match.key === "detail") {
     if (data.length !== 2 || data[0] > 1 || data[1] > 2) return {}
     return { detail: data[0] === 0 ? 0 : data[1] + 1 }
@@ -177,11 +181,14 @@ type Current = OptionsState & {
   firmware?: string
   eq?: number
   nightMinutes?: number | null
+  speakerGroup?: { mode: string }
   speakerBass?: { enabled: boolean }
   bass?: { enabled: boolean }
   mic?: boolean
 }
 export function blocked(model: Model, state: Current, key: OptionKey, choice: number) {
+  if (model === "B192" && state.studio && (key === "soundProfile" || key === "detail"))
+    return "Désactivez Flat EQ avec le sélecteur de l’oreillette gauche."
   if (
     key === "detail" &&
     (state.studio !== 0 || state.advanced !== 0 || state.precision !== 0 || state.spatial !== 0)
@@ -195,14 +202,26 @@ export function blocked(model: Model, state: Current, key: OptionKey, choice: nu
       state.nightMinutes == null ||
       !Number.isInteger(state.nightMinutes) ||
       state.nightMinutes < 0 ||
-      state.nightMinutes > 1440
+      state.nightMinutes > 720
     )
       return "Durée du mode nuit non communiquée ou inconnue."
     if (choice && (state.spatial !== 0 || state.speakerBass?.enabled !== false))
       return "Vérifiez que l’audio spatial et le Boost Bass sont désactivés."
   }
   if (!choice) return
+  if ((model === "E494" || model === "E495") && (key === "night" || key === "spatial")) {
+    if (state.speakerGroup?.mode === "party") return "Quittez le mode fête sur l’enceinte."
+    if (state.eq !== 0) return "Choisissez le préréglage Équilibré."
+    if (key === "spatial" && (state.night !== 0 || state.speakerBass?.enabled !== false))
+      return "Désactivez le mode nuit et le Boost Bass."
+  }
   if (model === "B189") {
+    if (key === "leakage" && (state.moreVolume || (choice === 2 && state.spatial !== 0)))
+      return "Désactivez le volume renforcé et l’audio spatial."
+    if (key === "moreVolume" && state.leakage !== 0)
+      return "Désactivez la limitation des fuites sonores."
+    if (key === "spatial" && state.leakage === 2)
+      return "Désactivez la limitation des fuites sur tout l’audio."
     if (key === "moreVolume" && !/^\d+\.\d+\.\d+\.\d+$/.test(state.firmware ?? ""))
       return "Version de l’appareil inconnue."
     if (
@@ -229,6 +248,21 @@ export function blocked(model: Model, state: Current, key: OptionKey, choice: nu
     return "Vérifiez que l’audio spatial est désactivé."
   if (key === "endurance" && (state.bass?.enabled !== false || state.spatial !== 0 || state.codec !== 0))
     return "Désactivez le Boost Bass et l’audio spatial, puis choisissez AAC."
+}
+
+export function nightTimer(model: Model, state: Current, minutes: number) {
+  if (
+    (model !== "E494" && model !== "E495") ||
+    state.night !== 1 ||
+    !nightDelays.includes(minutes) ||
+    blocked(model, state, "night", 1)
+  )
+    throw Error("Minuterie du mode nuit indisponible")
+  return {
+    write: [0xf076, [1, minutes & 255, minutes >>> 8]] as Request,
+    read: 0xc072,
+    patch: { nightMinutes: minutes, night: 1 },
+  }
 }
 
 export function writeOption(model: Model, state: Current, change: OptionsState) {

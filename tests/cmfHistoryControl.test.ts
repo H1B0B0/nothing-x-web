@@ -1,0 +1,100 @@
+import { test, type TestContext } from "node:test"
+import assert from "node:assert/strict"
+import { Session } from "../src/device/cmf/session.ts"
+import { Channel } from "../src/device/cmf/channel.ts"
+import { pulseUpdate } from "../src/device/cmf/measurements.ts"
+
+const pulse5 = [1, 1, 44, 1, 0, 0, 0, 0, 0, 0]
+const pulse10 = [1, 1, 88, 2, 0, 0, 0, 0, 0, 0]
+function watch(t: TestContext, id: "D395" | "D398" | "D399" = "D399") {
+  const replies: (number[] | undefined)[] = []
+  const query = t.mock.method(Channel.prototype, "request", async (family: number) => {
+    if (family === 0x5c) return Uint8Array.of(66, 0)
+    const b = replies.shift()
+    return b ? Uint8Array.from(b) : undefined
+  })
+  const s = new Session({} as BluetoothRemoteGATTServer, id, () => {})
+  const calls = () => query.mock.calls.map((c) => c.arguments).filter((args) => args[0] !== 0x5c)
+  return { s, replies, calls }
+}
+test("D399 pulse choices match the four official options and always reserve the last four bytes", () => {
+  for (const n of [1, 3, 5, 10])
+    assert.deepEqual(
+      [...pulseUpdate(n)],
+      [1, 1, (n * 60) % 256, Math.floor((n * 60) / 256), 0, 0, 0, 0, 0, 0],
+    )
+  for (const n of [0, 2, 4, 5.1, 15, NaN, Infinity, -1]) assert.throws(() => pulseUpdate(n))
+})
+test("pulse interval uses a fresh snapshot, one update and an independent readback", async (t) => {
+  const { s, replies, calls } = watch(t)
+  await s.battery()
+  replies.push(pulse5, pulse10, pulse10)
+  assert.deepEqual(await s.updateHeartInterval(5, 10), { minutes: 10, editable: true })
+  const get = [0xffff, 0x908c, 0xa08c, Uint8Array.of(0, 1)]
+  assert.deepEqual(calls(), [get, [0xffff, 0x908c, 0xa08c, Uint8Array.from(pulse10)], get])
+})
+test("blank, stale and short pulse reports cannot trigger a write", async (t) => {
+  const { s, replies, calls } = watch(t)
+  await s.battery()
+  for (const before of [pulse10, pulse5.slice(0, 6), [...pulse5.slice(0, -1), 1], [], undefined]) {
+    replies.push(before)
+    await assert.rejects(s.updateHeartInterval(5, 10))
+  }
+  await assert.rejects(s.updateHeartInterval(5, 5))
+  await assert.rejects(s.updateHeartInterval(5, 7))
+  assert.equal(calls().length, 5)
+  for (const row of calls()) assert.deepEqual(row, [0xffff, 0x908c, 0xa08c, Uint8Array.of(0, 1)])
+})
+test("D399 sleep switch sends a boolean only after checking the original state", async (t) => {
+  const { s, replies, calls } = watch(t)
+  await s.battery()
+  replies.push([1, 1], [1, 0], [1, 0])
+  assert.equal(await s.updateAdvancedSleep(true, false), false)
+  const get = [0xffff, 0x9096, 0xa096, Uint8Array.of(0)]
+  assert.deepEqual(calls(), [get, [0xffff, 0x9096, 0xa096, Uint8Array.of(1, 0)], get])
+  replies.push([1, 0])
+  await assert.rejects(s.updateAdvancedSleep(true, false))
+  assert.equal(calls().length, 4)
+  assert.deepEqual(calls()[3], get)
+})
+test("both health controls reject divergent readbacks or unknown acknowledgements without retrying", async (t) => {
+  const { s, replies, calls } = watch(t)
+  await s.battery()
+  for (const ack of [[0], [1, 4], undefined]) {
+    replies.push([1, 0], ack)
+    await assert.rejects(s.updateAdvancedSleep(false, true))
+    replies.push(pulse5, ack)
+    await assert.rejects(s.updateHeartInterval(5, 10))
+  }
+  replies.push([1, 0], [1], [1, 0], pulse5, [1], pulse5)
+  await assert.rejects(s.updateAdvancedSleep(false, true))
+  await assert.rejects(s.updateHeartInterval(5, 10))
+  assert.equal(calls().length, 18)
+  assert.equal(replies.length, 0)
+})
+for (const id of ["D395", "D398", "D399"] as const)
+  test(id + " blocks advanced health changes without a ready D399", async (t) => {
+    const { s, calls } = watch(t, id)
+    if (id !== "D399") await s.battery()
+    await assert.rejects(s.updateAdvancedSleep(false, true))
+    await assert.rejects(s.updateHeartInterval(5, 10))
+    assert.equal(calls().length, 0)
+  })
+test("D399 rejects a custom message until the user confirms a new visible test", async (t) => {
+  const { s, replies, calls } = watch(t)
+  await s.battery()
+  const send = () => s.sendMessage("Titre", "Bonjour")
+  assert.equal(s.confirmMessageTest(true), "idle")
+  replies.push([0], [0], [0])
+  await s.notify()
+  assert.throws(send, /Testez/)
+  assert.equal(s.confirmMessageTest(false), "idle")
+  assert.equal(s.confirmMessageTest(true), "idle")
+  assert.throws(send, /Testez/)
+  await s.notify()
+  assert.equal(s.confirmMessageTest(true), "visible")
+  await send()
+  assert.equal(calls().length, 3)
+  await assert.rejects(s.notify())
+  assert.throws(send, /Testez/)
+})

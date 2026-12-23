@@ -98,6 +98,7 @@ export class Session {
 
   private checkLink() {
     this.reads.add(this.state.firmware ? 0xc042 : 0xc007)
+    if (this.state.night === 1 && this.state.nightMinutes) this.reads.add(0xc072)
     this.pump()
   }
 
@@ -290,6 +291,8 @@ export class Session {
       if (replaced()) return
       if (
         this.revisions.get(key) !== before &&
+        (patch.night === undefined ||
+          (patch.night === this.state.night && patch.nightMinutes === this.state.nightMinutes)) &&
         (change.gestureBatch
           ? sameControls(patch.gestures!, this.state.gestures)
           : gesture
@@ -424,6 +427,12 @@ export class Session {
             )
               this.reads.add(0xc061)
             if (patch.fit) clearTimeout(this.fitTimer)
+            // Flat EQ is switched on the earcup. Its transition can invalidate
+            // cached EQ, detail and noise-control values even without a UI write.
+            if (command === 0xe01c && patch.studio !== undefined && patch.studio !== this.state.studio) {
+              for (const code of [0xc068, 0xc01e, 0xc01f, 0xc04c, 0xc06c, 0xc069, 0xc04f, 0xc05a])
+                this.reads.add(code)
+            }
             if (patch.eq !== undefined) {
               if (patch.eq === profile(this.model).customMode) this.reads.add(0xc044)
               else {

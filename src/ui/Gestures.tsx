@@ -1,5 +1,11 @@
 import { actionName, gestureGuide, gestureName } from "../device/gestureGuide"
-import { planGestures, sameControls, sameSlot, type GestureBatch } from "../device/gesturePlan"
+import {
+  defaultAction,
+  planGestures,
+  sameControls,
+  sameSlot,
+  type GestureBatch,
+} from "../device/gesturePlan"
 import { useState } from "react"
 import type { ControlGroup } from "../device/models"
 import type { Device } from "../device/useDevice"
@@ -91,12 +97,12 @@ export function Gestures({ device: d }: { device: Device }) {
           const allowed = slots[g.type]
           const external = !allowed.includes(g.action)
           const current = actionName(g.action, allowed)
+          const original = defaultAction(d.model, d.state.firmware, group, g.type)
+          const label = gestureName(d.model, group.side, group.button, g.type)
           return (
             <div key={g.type} className="space-y-2">
               <label className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between">
-                <span className="sm:max-w-[40%]">
-                  {gestureName(d.model, group.side, group.button, g.type)}
-                </span>
+                <span className="sm:max-w-[40%]">{label}</span>
                 <Select
                   compact
                   value={g.action}
@@ -133,6 +139,21 @@ export function Gestures({ device: d }: { device: Device }) {
                   Changer ce geste la remplacera.
                 </p>
               )}
+              {!external &&
+                original !== undefined &&
+                original !== g.action &&
+                allowed.includes(original) && (
+                  <button
+                    className="min-h-8 text-left text-xs text-soft underline underline-offset-4 hover:text-ink"
+                    aria-label={label + " · Rétablir " + actionName(original, allowed)}
+                    onClick={() => {
+                      if (confirm(label + " · Rétablir « " + actionName(original, allowed) + " » ?"))
+                        d.change({ gesture: { ...g, action: original } })
+                    }}
+                  >
+                    Rétablir · {actionName(original, allowed)}
+                  </button>
+                )}
               {g.action === 37 && (
                 <p className="text-xs text-soft">
                   L’enregistrement automatique dépend du téléphone. La note vocale locale démarre

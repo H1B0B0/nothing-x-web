@@ -94,7 +94,7 @@ export function App() {
       </header>
       {canSwitch && <DeviceSwitcher device={device} watches={watches} add={() => show("model")} />}
       {watch && status !== "connecting" ? (
-        <WatchDashboard key={watch.source.id} watch={watch} watches={watches} />
+        <WatchDashboard key={watch.source.id} watch={watch} watches={watches} audio={device.audio} />
       ) : !device.hasControls ? (
         <Disconnected installed={app.installed} device={device} add={() => show("model")} />
       ) : (

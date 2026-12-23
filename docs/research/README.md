@@ -6,6 +6,8 @@ This analysis covers the bundled Android **3.10.7** configuration for [com.nothi
 
 [Audio modes](audio-v7.md) · [Gesture defaults](gestures-v7.md) · [CMF personal settings](planner-v7.md) · [CMF health records](history-v7.md)
 
+[Audio controls](audio-v8.md) · [EQ editing](eq-v8.md) · [Watch shortcuts and alerts](watch-v8.md) · [Measurement settings and trends](history-v8.md)
+
 ## How to read the evidence
 
 | Evidence | What it establishes | What still needs verification |
@@ -104,13 +106,13 @@ The [replay harness](../../scripts/research/replay.mjs) uses all 42 bundled audi
 
 ### Standby, detail enhancement and recording
 
-- B175, B186 and B198 expose powerOffTime. The ARMv7 read site at `0x2011ff0` and setter at `0x3567478` refer to C011 and F00B. The builder at `0x356753c` preserves a selector and uses two masked duration components. The browser accepts only a three-byte report with selector 0 or 1, a known low byte and zero high byte. The four choices come from [CMF Headphone Pro](https://support.nothing.tech/hc/en-us/articles/38910350527889-How-long-does-it-take-for-CMF-Headphone-Pro-to-power-off-automatically) and [Headphone (a)](https://support.nothing.tech/hc/en-us/articles/44186025415953-How-long-does-it-take-for-Nothing-Headphone-a-to-power-off-automatically) support. Minute encoding and selector behaviour require hardware confirmation.
+- B175, B186 and B198 expose powerOffTime. The ARMv7 read site at `0x2011ff0` and setter at `0x3567478` refer to C011 and F00B. The builder at `0x356753c` preserves a selector and uses two masked duration components. The browser accepts only a three-byte report with selector 0 or 1, a known low byte and zero high byte. Four durations are listed by [CMF Headphone Pro](https://support.nothing.tech/hc/en-us/articles/38910350527889-How-long-does-it-take-for-CMF-Headphone-Pro-to-power-off-automatically) and [Headphone (a)](https://support.nothing.tech/hc/en-us/articles/44186025415953-How-long-does-it-take-for-Nothing-Headphone-a-to-power-off-automatically) support. The [Android duration enum](audio-v8.md) adds 180 minutes. Verify the selector and duration on hardware.
 - B192 detail enhancement follows TWSDeviceExtKt.detailEnhancement and DetailEnhancementEntity. C069 and F069 carry a switch and level 0–2. The browser checks mode conflicts before writing. Its presence does not make the main precision curves writable.
 - TWSDevice, RecordingUtils and AudioRecordViewModel dispatch E018 to Android's Essential integration. Only a two-byte request with the documented flags is shown. A start request cannot grant access to audio. A fresh stop request can finish a memo started by the user. Ear (3) and Ear (3a) support manual local WebM notes. No Android callback, account sync or background capture is emulated.
 
 ### Additional serial checks
 
-The same run replays 163 noise mode changes, 174 preset selections, 107 bass changes and 128 chime start or stop requests. Another 16 cover standby and detail enhancement. Together with gestures these total 1,253 simulated writes. The simulator checks the actual frames and sends fragmented replies. It does not produce sound.
+The same run replays 163 noise mode changes, 178 preset selections, 127 bass changes and 128 chime start or stop requests. Another 91 cover standby, detail enhancement, speaker virtual audio and night timers. Together with gestures these total 1,352 simulated writes. The simulator checks the actual frames and sends fragmented replies. It does not produce sound.
 
 - `UnknownProduct` and `DeviceNoiseReduction` distinguish mode masks from wire values. The mask bits in ascending order represent strong, medium, weak, adaptive, transparency and off. The simulator returns 253 for adaptive, 254 for transparency and 0 for off. Writes use 4, 7 and 5 respectively.
 - `UnknownFunction.getEQList`, `getDiracOpteoEQList` and `UnknownEqualizerViewModel` define separate mode tables. Standard bits correspond to 0, 1, 2, 3, 5, 6, 7. The alternative table maps to 7, 0, 1, 2, 3, 4, 5, 6, 8. This exposes instrument mode on B192, Dirac Opteo on B185 and immersion on B193. The inventory includes the raw diracOpteo field. Every positive EQ mask and ANC mask is checked against the web profile.
@@ -139,7 +141,7 @@ The Android share path uses earbase/equalizer/qrcode/QRCodeUtil, EQImportScanVal
 | 1 | UTF-8 profile title |
 | 2 | Optional UTF-8 Bluetooth device name. Android can require it depending on the product mapping. |
 
-Writable profiles require eight fixed bands with gains within ±6 dB. The read-only B192 library accepts one to eight main bands from 20 Hz to 20 kHz and an optional four-band precision curve. Precision segments are 1,250 Hz wide starting at 5,000 Hz. The local B192 parser checks ±15 dB and Q from 0.1 to 10. It keeps both curves through local storage and QR exchange. Other models reject multi-driver records. The shared gain calculation for Bluetooth writes remains unverified. An explicit device tag must match the catalogue Bluetooth name. The editor warns for untagged profiles. Export always uses the factory model name. A renamed device or an app with different model mappings can reject the image.
+Writable profiles require eight fixed bands with gains within ±6 dB. The local B192 editor accepts one to eight main bands from 20 Hz to 20 kHz and an optional four-band precision curve. Precision segments are 1,250 Hz wide starting at 5,000 Hz. The local B192 parser checks ±15 dB and Q from 0.1 to 10. It keeps both curves through local storage and QR exchange. Other models reject multi-driver records. The shared gain calculation for Bluetooth writes remains unverified. An explicit device tag must match the catalogue Bluetooth name. The editor warns for untagged profiles. Export always uses the factory model name. A renamed device or an app with different model mappings can reject the image.
 
 The [tests](../../tests/eqProfile.test.ts) build a separate binary fixture and exercise corrupt, oversized, untagged and cross-model records. [Browser tests](../../tests/eqProfile.spec.ts) save and reload a PNG offline and check that all four B192 precision bands survive a second QR import. These tests do not establish device compatibility.
 
@@ -206,7 +208,7 @@ The editor runs with local photos, removes metadata by drawing to a canvas and r
 
 ### Watch Pro 2 record layouts
 
-The [command index](commands.md) includes the offsets of 39 distinct pairs found in complete constant header constructors. For example, the alarm setter at 0x3c2a724 calls a helper at 0x3c2a884 from the enclosing routine. The helper contains a 32-element field and time conversion operations. DND uses the 0099 family in both directions. The labels combine the independent Watch Pro 2 notes with Android feature gates and reader and writer analysis. The native image alone cannot identify which paired model executed a path.
+The [command index](commands.md) includes the offsets of 42 distinct pairs found in complete constant header constructors. For example, the alarm setter at 0x3c2a724 calls a helper at 0x3c2a884 from the enclosing routine. The helper contains a 32-element field and time conversion operations. DND uses the 0099 family in both directions. The labels combine the independent Watch Pro 2 notes with Android feature gates and reader and writer analysis. The native image alone cannot identify which paired model executed a path.
 
 The [offline parsers](../../scripts/research/watch.ts) and [fixtures](../../tests/watchRecords.test.ts) document individual records from those notes. They consume already-decoded values. The separate owner panel uses these layouts after an explicit connection and data request.
 

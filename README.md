@@ -50,21 +50,21 @@ Open **Réglages → Retrouver mon appareil**. The chime can be very loud. Move 
 
 ### Headphone settings and voice memos
 
-**Réglages** offers an experimental standby delay on CMF Headphone Pro and Headphone (a) after a matching device response. Headphone (1) Pro can expose detail enhancement with three levels. Incompatible processing modes limit the available choices.
+**Réglages** offers an experimental idle timer on CMF Headphone Pro and Headphone (a). The connected headset selects automatic shutdown or standby. After a compatible reply you can set 30, 60, 120, 180 or 240 minutes. See [timer and audio limits](docs/research/audio-v8.md). Headphone (1) Pro can expose detail enhancement with three levels. Incompatible processing modes limit the available choices.
 
 With Ear (3) or Ear (3a), **Réglages → Note vocale locale** records up to 60 seconds after you press **Enregistrer une note**. Chromium may briefly open your default input for permission. Recording requires one identifiable microphone for that model. A device request never starts recording by itself. Hiding the page while recording discards the unfinished note. Download a WebM before closing settings to keep it. The PWA does not upload recordings or sync with Essential Space.
 
 ### Bass boost
 
-On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. On CMF Speaker S and M, the experimental switch in **Réglages** preserves the intensity returned by the speaker. A missing or zero intensity disables that switch. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
+On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. On CMF Speaker S and M, the experimental switch in **Réglages** preserves the intensity returned by the speaker. While active, choose one of five levels. A missing or zero intensity disables the switch. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
 
 ### EQ profiles and QR images
 
 On supported eight-band devices, open **Réglages → Égaliseur avancé → Mes profils et QR codes**. Save up to 20 presets per model locally, import an EQ QR image or download your current curve as a PNG. Import only previews the values. Review the bands and choose **Appliquer** to write them. The QR contains your profile name, band values and the factory Bluetooth model name. Images stay on this device. Compatibility with the Android app still needs testing on physical devices.
 
-**Explorer des profils** compares four original curves against the current band gains. On editable models, load a curve into the editor and review it before applying it. Headphone (1) Pro compares the main curve. Its local library also supports QR profiles with a main curve and four precision bands. Both curves survive saving, preview and re-export. Writing them to the headset remains disabled because they share gain compensation.
+**Explorer des profils** compares four original curves against the current band gains. On editable models, load a curve into the editor and review it before applying it. Headphone (1) Pro compares the main curve. Its local library also supports QR profiles with a main curve and four precision bands. Both curves survive editing, undo, local save and re-export. The chart estimates the frequency response. See [EQ editor limits](docs/research/eq-v8.md). Writing them to the headset remains disabled because they share gain compensation.
 
-On CMF Speaker S and M, **Mode nuit** requires a valid timer reply. Enabling it preserves the reported duration. Returning to normal clears the timer. Turn off spatial audio and bass enhancement before enabling night mode.
+On CMF Speaker S and M, **Mode nuit** requires a valid timer reply. Enabling it preserves the reported duration. Choose no timer, 30 minutes or whole hours up to 12. The virtual audio control requires night mode and bass boost to be off. Returning to normal clears the timer. Turn off spatial audio and bass enhancement before enabling night mode.
 
 ### Activity and heart rate
 
@@ -85,7 +85,11 @@ After a valid battery reply, use **Montre** for settings and quick actions, **É
 | Watch Pro and Watch Pro 2 | Change alarm weekdays, duplicate or remove compatible alarms, send a local message and use simple Do Not Disturb. |
 | Watch Pro 2 and Watch 3 Pro | Edit existing quick replies, manage task reminders and world clocks, set sleep duration, review existing cycle preferences and list compatible faces. |
 | Watch Pro 2 | Reorder home screens, replace same-size widgets and toggle loop scrolling. |
-| Watch 3 Pro | Manage scheduled Do Not Disturb and the quick gesture switch. Read pulse interval, advanced sleep status and compatible widget layouts. |
+| Watch 3 Pro | Set quiet hours, pulse interval and advanced sleep monitoring. Configure the crown, wrist rotation and shake in supported contexts. Read compatible widget layouts. |
+
+- **Montre → Notification de test** sends a fixed message. Confirm that you can see it before enabling audio battery alerts for the current watch session. These cover crossing 20% and reaching full charge. The browser has no access to notifications from other apps.
+- On Watch Pro 2 and Watch 3 Pro, **Outils → Importer un calendrier** previews selected .ics appointments as one-time watch reminders. You can load the file before opening the owner session. **Rappels** exports upcoming one-time reminders. This does not synchronize the watch calendar.
+- **Santé** shows trends over 7 or 30 days when history is available. You can export local CSV summaries without GPS. Keep the files private. See [health limits](docs/research/history-v8.md) and [watch controls](docs/research/watch-v8.md).
 
 Availability depends on the records returned by your watch. On supported phones, you can import a single contact you select. Review its name and number before sending it. Entering weight in pounds converts it to kilograms. Sending your age, height, weight and sex replaces the watch profile after confirmation. The local player handles only audio files you open here. Check units, health monitoring and goals on the watch after sending them.
 
@@ -154,6 +158,7 @@ Open the localhost URL printed by Vite. To test the installable build, run `npm 
 npm test
 npm run build
 npx playwright install chromium
+npm run test:compat
 npm run test:e2e
 ```
 

@@ -15,16 +15,25 @@ async function connect(
     reads = 0,
     paused = false
   let quiet = 0
+  let advancedSleep = 1
+  let intervalSeconds = 300
   let contacts: number[] = []
   const planner: Record<number, number[]> = {
     0x90a2: [1, 0, 0, 22, 0, 0, 0, 15, 0, 0, 0, 7, 0, 0, 0, 30, 0, 0, 0],
     0x90c5: [1, 0],
+    0x9092: [1, 18, 0, 5, 0, 2, 0, 0, 0, 18, 1, 1, 0, 0, 0, 0, 0, 18, 2, 1, 0, 0, 0, 0, 0],
     0x906d: [1, 0, 2, 1, 2, 93, 0, 97, 0, 1, 3, 92, 0, 4, 0, 90, 2],
     0x906f: [1, 1, 14, 0],
     0x9071: [1, 0, 0, 1, 3, 1, 2, 0, 1, 5, 28, 103, 10, 0, 0, 103, 10, 0, 0, 103, 11, 0, 0],
     0x9072: [1, 0],
     0x9074: [1, 224, 1],
   }
+  const wrist = new Map(
+    [49, 52].map((id) => [
+      id,
+      [1, ...[4, 1, 2, 1, 1].flatMap((action, i) => [id, i, action, 0, 0, 0, 0, 0])],
+    ]),
+  )
   let answers = [2, 2, 14, 1, 0, 65, 21, 2, 0, 79, 75]
   const parts: Buffer[] = []
   const log: number[] = []
@@ -76,8 +85,29 @@ async function connect(
       return reply(0xa079, [...value])
     }
     if (family === 0x9b && cmd === 2) return reply(1, [payload[0], 1])
-    if (cmd === 0x9096) return reply(0xa096, [1, 1])
-    if (cmd === 0x908c) return reply(0xa08c, [1, 1, 44, 1, 0, 0])
+    if (cmd === 0x9096) {
+      expect(id).toBe("D399")
+      if (payload.length === 1) {
+        expect(payload[0]).toBe(0)
+        return reply(0xa096, [1, advancedSleep])
+      }
+      expect([...payload]).toEqual([1, 1 - advancedSleep])
+      advancedSleep = payload[1]
+      return reply(0xa096, [1])
+    }
+    if (cmd === 0x908c) {
+      expect(id).toBe("D399")
+      if (payload.length === 2) {
+        expect([...payload]).toEqual([0, 1])
+        const value = Buffer.alloc(10)
+        value.set([1, 1])
+        value.writeUInt32LE(intervalSeconds, 2)
+        return reply(0xa08c, [...value])
+      }
+      expect([...payload]).toEqual([1, 1, 88, 2, 0, 0, 0, 0, 0, 0])
+      intervalSeconds = payload.readUInt32LE(2)
+      return reply(0xa08c, [1])
+    }
     if (family === 0x62 && cmd === 2) {
       reads++
       return reply(1, [mode === "stale" && reads > 1 ? 1 : wake])
@@ -103,6 +133,28 @@ async function connect(
     }
     if (planner[cmd]) {
       expect(family).toBe(0xffff)
+      if (cmd === 0x9092) {
+        expect(id).toBe("D399")
+        const wanted = wrist.get(payload[1])
+        if (wanted) {
+          if (payload.length === 2) {
+            expect(payload[0]).toBe(0)
+            return reply(0xa092, wanted)
+          }
+          const updated = wanted.slice()
+          updated[27] = 0
+          expect([...payload]).toEqual(updated)
+          wrist.set(payload[1], updated)
+          return reply(0xa092, [0])
+        }
+        if (payload.length === 2) {
+          expect([...payload]).toEqual([0, 18])
+          return reply(0xa092, planner[cmd])
+        }
+        expect([...payload]).toEqual([
+          1, 18, 0, 5, 0, 2, 0, 0, 0, 18, 1, 1, 0, 0, 0, 0, 0, 18, 2, 4, 0, 0, 0, 0, 0,
+        ])
+      }
       if (payload.length === 1) {
         expect(payload[0]).toBe(0)
         if (mode === "stale" && reads++ > 0) return reply(cmd + 0x1000, [1, 194, 1])
@@ -122,7 +174,9 @@ async function connect(
       return reply(3, [])
     }
     if (family === 0x65) {
-      expect(payload.includes("Bonjour")).toBe(true)
+      expect(cmd).toBe(1)
+      expect(payload.subarray(0, 2)).toEqual(Buffer.from([255, 0]))
+      expect(payload.includes("Bonjour") || payload.includes("Test Bluetooth")).toBe(true)
       return reply(3, [])
     }
     if (cmd === 0x905c) {
@@ -235,7 +289,7 @@ for (const model of ["D398", "D395", "D399"]) {
   test("private session is opt-in, readback and history are scoped to " + model, async ({ page }) => {
     const commands = await connect(page, "ready", model)
     await expect(page.getByText(/Batterie CMF · 86/)).toBeVisible()
-    await expect(page.getByText("Notification de test")).toHaveCount(model === "D399" ? 0 : 1)
+    await expect(page.getByText("Notification de test")).toHaveCount(1)
     expect(commands).toEqual([
       0xffff8049,
       0xffff804b,
@@ -555,4 +609,98 @@ test("D399 distinguishes monitoring flags from the configured measurement interv
   await page.getByText("Lire l’intervalle de mesure du pouls").click()
   await expect(page.getByText(/Intervalle configuré · 5 min/)).toBeVisible()
   expect(log.slice(-5)).toEqual([0x9b0002, 0x9b0002, 0x9b0002, 0xffff9096, 0xffff908c])
+  await page.getByText("Désactiver le suivi avancé", { exact: true }).click()
+  await expect(page.getByText("Suivi avancé désactivé", { exact: true })).toBeVisible()
+  const pulse = page.getByRole("group", { name: "Intervalle du pouls" })
+  await expect(pulse.getByRole("button", { name: "5 min" })).toBeDisabled()
+  await pulse.getByRole("button", { name: "10 min" }).click()
+  await expect(page.getByText(/Intervalle configuré · 10 min/)).toBeVisible()
+  await expect(pulse.getByRole("button", { name: "10 min" })).toBeDisabled()
+  expect(log.slice(-6)).toEqual([...Array(3).fill(0xffff9096), ...Array(3).fill(0xffff908c)])
+})
+
+test("Watch 3 Pro sends a local message only after a visible notification test", async ({ page }) => {
+  const log = await connect(page, "ready", "D399")
+  await section(page, "Outils")
+  await expect(page.getByText("Message sur la montre", { exact: true })).toHaveCount(0)
+  await section(page, "Montre")
+  await page.getByText("Notification de test").click()
+  await page.getByRole("button", { name: "Non", exact: true }).click()
+  await section(page, "Outils")
+  await expect(page.getByText("Message sur la montre", { exact: true })).toHaveCount(0)
+  await section(page, "Montre")
+  await page.getByText("Notification de test").click()
+  await page.getByRole("button", { name: "Oui, reçu" }).click()
+  await section(page, "Outils")
+  await page.getByText("Message sur la montre", { exact: true }).click()
+  await page.getByLabel("Texte du message").fill("Bonjour")
+  await page.getByText("Envoyer à la montre", { exact: true }).click()
+  await expect.poll(() => log.filter((n) => n === 0x650001).length).toBe(3)
+  await expect(page.getByLabel("Texte du message")).toHaveValue("")
+})
+test("calendar preview is local, sends only selected reminders and checks the result", async ({
+  page,
+}) => {
+  const log = await connect(page, "ready", "D398")
+  await section(page, "Outils")
+  await page.getByText("Importer un calendrier").click()
+  const file = {
+    name: "test.ics",
+    mimeType: "text/calendar",
+    buffer: Buffer.from(
+      "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Rendez-vous du matin\nDTSTART:20900308T090000Z\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Visite privée\nDTSTART:20900408T090000Z\nEND:VEVENT\nEND:VCALENDAR",
+    ),
+  }
+  await page.getByLabel("Fichier calendrier").setInputFiles(file)
+  await expect(page.getByText("Comparer aux rappels")).toBeVisible()
+  expect(log).not.toContain(0xffff9072)
+  await page.getByText("Comparer aux rappels").click()
+  await page.getByRole("checkbox", { name: /Rendez-vous du matin/ }).check()
+  expect(log.filter((n) => n === 0xffff9072)).toHaveLength(1)
+  await page.getByText("Ajouter la sélection (1)").click()
+  await expect(page.getByText("Rappels ajoutés et vérifiés sur la montre.")).toBeVisible()
+  expect(log.filter((n) => n === 0xffff9072)).toHaveLength(4)
+  await expect(page.getByRole("checkbox", { name: /Visite privée/ })).not.toBeChecked()
+  await page.getByText("Fermer le calendrier").click()
+  await expect(page.getByText("Visite privée")).toHaveCount(0)
+  await page.getByText("Rappels", { exact: true }).click()
+  await page.getByText("Lire · Rappels").click()
+  await expect(page.getByText("Rendez-vous du matin", { exact: false }).first()).toBeVisible()
+  await expect(page.getByText("Exporter vers l’agenda")).toBeVisible()
+  await expect(page.getByText("Visite privée")).toHaveCount(0)
+  expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})
+
+test("D399 reads crown shortcuts and preserves the sport and call when changing music", async ({
+  page,
+}) => {
+  const log = await connect(page, "ready", "D399")
+  await page.getByText("Raccourcis de la couronne", { exact: true }).click()
+  await page.getByText("Lire · Raccourcis de la couronne").click()
+  await expect(page.getByLabel("Au repos", { exact: true })).toHaveValue("5")
+  await page.getByLabel("Pendant la lecture", { exact: true }).selectOption("4")
+  await page.getByText("Enregistrer les raccourcis").click()
+  await expect(
+    page.getByText("Raccourcis de la couronne · modification vérifiée sur la montre."),
+  ).toBeVisible()
+  expect(log.filter((n) => n === 0xffff9092)).toHaveLength(4)
+  await expect(page.getByLabel("Pendant la lecture", { exact: true })).toHaveValue("4")
+  expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})
+
+test("D399 distinguishes both wrist gestures on the same command", async ({ page }) => {
+  const log = await connect(page, "ready", "D399")
+  for (const name of ["Rotation du poignet", "Secousse du poignet"]) {
+    const summary = page.getByText(name, { exact: true })
+    await summary.click()
+    await page.getByText("Lire · " + name).click()
+    const field = page.getByLabel("Pendant un exercice", { exact: true })
+    await expect(field).toHaveValue("1")
+    await field.selectOption("0")
+    await page.getByText("Enregistrer les raccourcis").click()
+    await expect(page.getByText(name + " · modification vérifiée sur la montre.")).toBeVisible()
+    await expect(field).toHaveValue("0")
+    await summary.click()
+  }
+  expect(log.filter((n) => n === 0xffff9092)).toHaveLength(8)
 })

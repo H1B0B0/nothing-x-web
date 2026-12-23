@@ -4,11 +4,11 @@ The Android tables contain **27 product names** across **31 hardware references*
 
 Across 55 configuration records, the audit counts 91 distinct capability fields and 119 model and button combinations. Each combination uses a device, button and gesture tuple. Left and right configurations can share a template.
 
-Of 373 model and capability pairs, 147 have a corresponding control in the PWA, 198 have partial coverage and 28 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
+Of 373 model and capability pairs, 156 have a corresponding control in the PWA, 194 have partial coverage and 23 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
 
 A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.
 
-Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. Messages are local to the PWA. Weight covers local input conversion only. Coaching covers the number of entries in a compatible course packet. D399 uses a separate schedule for Do Not Disturb. See the [watch settings](planner-v7.md) and [history notes](history-v7.md) for wire formats and limits.
+Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. The PWA can send its own battery alerts. User-selected calendar events become one-time reminders on D398 and D399. The separate watch calendar is still unavailable. Weight covers local input conversion only. Coaching covers the number of entries in a compatible course packet. D399 uses a separate schedule for Do Not Disturb. See the [watch settings](planner-v7.md), [crown and alerts](watch-v8.md) and [health controls](history-v8.md) for wire formats and limits.
 
 ## Remaining work by area
 
@@ -20,15 +20,14 @@ This table includes every partial or missing pair once. Each device section belo
 | Watch measurements | 15 | Pulse notifications require an exposed Heart Rate service. The CMF history reader accepts matching record formats and skips incompatible versions. Local files use the Watch Pro 2 layout. Physical sync is unverified. | heartRate, bloodOxygen, sleep, stress, todayActivities |
 | Watch services | 8 | The Watch 3 Pro can show a course count. Coaching, account services, voice features and satellite assistance require additional service and device integration. | aiDial, aiCoach, aiRecording, chatGPT, epo |
 | Weather | 3 | A manual Open-Meteo search provides a one-time forecast. The watch can request a forecast without acknowledging delivery. Check the display manually. | weatherUpdate |
-| Phone integration | 18 | A browser cannot assume system notification, call, contacts, calendar or media privileges. An owner session can edit favourites and compatible quick replies, show a local message, control a local player and toggle call reminders. | appNotification, notification, callReminder, frequentContacts, calendarSync, musicPlayback, quickReply |
-| Watch settings | 42 | Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule and gesture switch. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Weight input converts locally. Device settings require physical verification. | alarms, commonSports, dnd, dndScheduled, findDevice, goal, hour24, length, reminder, temperature, wakeOn, weight, widgets, worldClock, workoutDetection, quickGestures, aiCrownShortcut, videoDial |
+| Phone integration | 18 | The PWA sends its own battery alerts and messages in an active session. It cannot read other apps’ notifications. A local calendar import adds selected reminders only. The dedicated calendar and system media services remain unavailable. | appNotification, notification, callReminder, frequentContacts, calendarSync, musicPlayback, quickReply |
+| Watch settings | 42 | Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule, gesture switch and conditional crown assignments. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Weight input converts locally. Device settings require physical verification. | alarms, commonSports, dnd, dndScheduled, findDevice, goal, hour24, length, reminder, temperature, wakeOn, weight, widgets, worldClock, workoutDetection, quickGestures, aiCrownShortcut, videoDial |
 | Private health features | 22 | The owner can send a profile and change reminders and monitoring settings. Compatible records can show vitality, sleep and training load. Cycle changes preserve recorded dates. Additional metrics and health alerts need hardware verification. | healthInfo, healthMonitoring, healthReminder, activeScore, cycles, trainingLoad, cyclesSwitch, healthInterval, heartRateInterval, maxOxy, sleepAdvance, sleepMode, sleepSwitch |
 | Source services | 5 | The app has separate note, recording or sync integrations. Manual local voice memos require an identifiable microphone and explicit consent. Device recordings and account sync require separate integrations. | essentialSync, recording, isEssentialNote |
 | Audio routing | 5 | Group mode and Auracast connection status are read-only. Discovery, creating groups and joining broadcasts remain unavailable. | supportAuracast, supportPartyMode, supportStereMode |
 | Pairing management | 3 | The current host list supports secondary connection changes. Forgetting a device is a separate persistent operation with no verified web flow. | dualConnectionDelete |
-| Audio protocol | 3 | Standby accepts four minute values only after a matching three-byte report. Timing and other models’ volume ranges still need hardware verification. | powerOffTime |
 | Calibration | 11 | Existing profiles may be selectable. Ear (2) and Ear expose Mimi intensity on compatible versions. The measurement and calibration procedures are missing. | transparencyModeCalibration, personalizedAnc, audiodo, mimi |
-| Audio processing | 44 | Processing depends on mode combinations, version and response shape. Some curves and modes are read-only. Speaker boost preserves an existing strength. Night mode needs a valid three-byte response. | advancedEq, diracOpteoSupport, spatialAudio, supportMiddleEq, supportStudio, supportSoundMode, ultraBass, noiseReduction |
+| Audio processing | 38 | Processing depends on mode combinations, version and response shape. Some curves and modes are read-only. Dirac packet width selection needs hardware checks. | advancedEq, diracOpteoSupport, spatialAudio, supportMiddleEq, supportStudio, noiseReduction |
 | Gesture integrations | 33 | The web client maps configurable gesture slots, restores compatible defaults and can copy matching controls between sides. Platform actions, service integrations and fixed actions can depend on the phone. | controls, magicButton, smartKnob, clipSmartDial |
 | Local diagnostics | 1 | The PWA checks live read responses. It does not enter the factory test session, collect hardware logs or upload a service report. | selfCheckTool |
 | Local EQ gallery | 7 | The PWA includes original local curves and comparison. It has no connection to the official online catalogue. | supportExplore |
@@ -148,8 +147,8 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 
 ### CMF Headphone Pro · B175
 
-- **Mapped (5)** ancLevel, customEQ, dualConnection, findDevice, highQualityAudio
-- **Partial (5)** audiodo, controls, diracOpteoSupport, powerOffTime, spatialAudio
+- **Mapped (6)** ancLevel, customEQ, dualConnection, findDevice, highQualityAudio, powerOffTime
+- **Partial (4)** audiodo, controls, diracOpteoSupport, spatialAudio
 - **Missing (0)** —
 
 ### CMF Buds 2 · B179
@@ -184,8 +183,8 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 
 ### Headphone (a) · B186
 
-- **Mapped (7)** ancLevel, customEQ, dualConnection, eq, findDevice, highQualityAudio, ultraBass
-- **Partial (6)** advancedEq, controls, magicButton, powerOffTime, spatialAudio, supportExplore
+- **Mapped (8)** ancLevel, customEQ, dualConnection, eq, findDevice, highQualityAudio, powerOffTime, ultraBass
+- **Partial (5)** advancedEq, controls, magicButton, spatialAudio, supportExplore
 - **Missing (1)** transparencyModeCalibration
 
 ### CMF Buds Pro 2 · B187
@@ -226,8 +225,8 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 
 ### Headphone (a) · B198
 
-- **Mapped (7)** ancLevel, customEQ, dualConnection, eq, findDevice, highQualityAudio, ultraBass
-- **Partial (6)** advancedEq, controls, magicButton, powerOffTime, spatialAudio, supportExplore
+- **Mapped (8)** ancLevel, customEQ, dualConnection, eq, findDevice, highQualityAudio, powerOffTime, ultraBass
+- **Partial (5)** advancedEq, controls, magicButton, spatialAudio, supportExplore
 - **Missing (1)** transparencyModeCalibration
 
 ### Ear (3) · B201
@@ -239,29 +238,29 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 ### CMF Watch Pro · D395
 
 - **Mapped (0)** —
-- **Partial (25)** alarms, appNotification, bloodOxygen, callReminder, commonSports, dial, dnd, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, sleep, stress, temperature, todayActivities, wakeOn, weatherUpdate, weight
-- **Missing (2)** epo, notification
+- **Partial (26)** alarms, appNotification, bloodOxygen, callReminder, commonSports, dial, dnd, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, notification, sleep, stress, temperature, todayActivities, wakeOn, weatherUpdate, weight
+- **Missing (1)** epo
 
 ### CMF Watch Pro 2 · D398
 
 - **Mapped (0)** —
-- **Partial (32)** activeScore, alarms, appNotification, bloodOxygen, callReminder, commonSports, cycles, dial, dnd, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, quickReply, reminder, sleep, stress, temperature, todayActivities, trainingLoad, wakeOn, weatherUpdate, weight, widgets, worldClock
-- **Missing (5)** aiDial, chatGPT, epo, notification, workoutDetection
+- **Partial (33)** activeScore, alarms, appNotification, bloodOxygen, callReminder, commonSports, cycles, dial, dnd, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, notification, quickReply, reminder, sleep, stress, temperature, todayActivities, trainingLoad, wakeOn, weatherUpdate, weight, widgets, worldClock
+- **Missing (4)** aiDial, chatGPT, epo, workoutDetection
 
 ### CMF Watch 3 Pro · D399
 
 - **Mapped (0)** —
-- **Partial (38)** activeScore, aiCoach, alarms, bloodOxygen, callReminder, commonSports, cycles, cyclesSwitch, dial, dnd, dndScheduled, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthInterval, healthMonitoring, healthReminder, heartRate, heartRateInterval, hour24, length, musicPlayback, quickGestures, quickReply, reminder, sleep, sleepAdvance, stress, temperature, todayActivities, trainingLoad, wakeOn, weatherUpdate, weight, widgets, worldClock
-- **Missing (12)** aiCrownShortcut, aiRecording, appNotification, calendarSync, chatGPT, epo, maxOxy, notification, sleepMode, sleepSwitch, videoDial, workoutDetection
+- **Partial (41)** activeScore, aiCoach, aiCrownShortcut, alarms, appNotification, bloodOxygen, callReminder, commonSports, cycles, cyclesSwitch, dial, dnd, dndScheduled, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthInterval, healthMonitoring, healthReminder, heartRate, heartRateInterval, hour24, length, musicPlayback, notification, quickGestures, quickReply, reminder, sleep, sleepAdvance, stress, temperature, todayActivities, trainingLoad, wakeOn, weatherUpdate, weight, widgets, worldClock
+- **Missing (9)** aiRecording, calendarSync, chatGPT, epo, maxOxy, sleepMode, sleepSwitch, videoDial, workoutDetection
 
 ### CMF Speaker S · E494
 
-- **Mapped (3)** customEQ, dualConnection, eq
-- **Partial (6)** controls, spatialAudio, supportPartyMode, supportSoundMode, supportStereMode, ultraBass
+- **Mapped (6)** customEQ, dualConnection, eq, spatialAudio, supportSoundMode, ultraBass
+- **Partial (3)** controls, supportPartyMode, supportStereMode
 - **Missing (1)** dualConnectionDelete
 
 ### CMF Speaker M · E495
 
-- **Mapped (3)** customEQ, dualConnection, eq
-- **Partial (6)** controls, spatialAudio, supportPartyMode, supportSoundMode, supportStereMode, ultraBass
+- **Mapped (6)** customEQ, dualConnection, eq, spatialAudio, supportSoundMode, ultraBass
+- **Partial (3)** controls, supportPartyMode, supportStereMode
 - **Missing (1)** dualConnectionDelete

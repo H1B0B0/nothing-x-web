@@ -1,3 +1,4 @@
+import type { AudioDevice } from "../device/useSessions"
 import { RowTitle } from "./CmfNavigation"
 import { ProductTile } from "./Graphics"
 import { LivePulse } from "./LivePulse"
@@ -135,7 +136,15 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
   )
 }
 
-export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: Watches }) {
+export function WatchDashboard({
+  watch,
+  watches,
+  audio,
+}: {
+  watch: WatchInfo
+  watches: Watches
+  audio: AudioDevice[]
+}) {
   const [busy, setBusy] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const { level, model } = watch
@@ -246,7 +255,12 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
             <RowTitle icon={SlidersHorizontal}>Commandes CMF · Expérimental</RowTitle>
             {advanced && (
               <Suspense fallback={<p>Ouverture…</p>}>
-                <CmfPanel server={watch.server} id={model.id} key={watch.source.id + model.id} />
+                <CmfPanel
+                  audio={audio}
+                  server={watch.server}
+                  id={model.id}
+                  key={watch.source.id + model.id}
+                />
               </Suspense>
             )}
           </details>

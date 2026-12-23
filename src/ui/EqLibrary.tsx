@@ -79,11 +79,13 @@ export function EqLibrary({
   values,
   precision,
   preview,
+  localOnly = false,
 }: {
   model: Model
   values: Band[]
   precision?: Band[]
   preview: (bands: Band[], precision?: Band[]) => void
+  localOnly?: boolean
 }) {
   const [saved, setSaved] = useState<Profile[]>(() => load(model))
   const [title, setTitle] = useState("")
@@ -122,8 +124,8 @@ export function EqLibrary({
     setShown("")
     setNote(
       (legacy ? "Modèle non précisé dans le QR. " : "") +
-        (model === "B192"
-          ? "Aperçu chargé. Aucun envoi au casque."
+        (localOnly
+          ? "Aperçu chargé. Aucun envoi à l’appareil."
           : "Aperçu chargé. Vérifiez les bandes puis choisissez « Appliquer »."),
     )
   }
@@ -162,7 +164,7 @@ export function EqLibrary({
   }
   return (
     <>
-      {model !== "B192" && <Explore values={values} onChoose={(p) => select(p)} />}
+      {!!values.length && <Explore values={values} onChoose={(p) => select({ ...p, precision })} />}
       <details className="rounded-2xl bg-page p-4 text-sm">
         <summary className="cursor-pointer font-medium">Mes profils et QR codes</summary>
         <fieldset className="mt-4 min-w-0 space-y-3" disabled={busy}>

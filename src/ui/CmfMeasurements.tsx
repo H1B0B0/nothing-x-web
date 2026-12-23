@@ -1,9 +1,11 @@
 import { useState } from "react"
 import type { WatchModel } from "../device/watchModels"
+import { Trends } from "./CmfTrends"
 import type { Run } from "./CmfPanel"
 import type { Session } from "../device/cmf/session"
 import { gpx } from "../device/cmf/workouts"
 import { recordNames } from "../device/watchData"
+import { pulseMinutes } from "../device/cmf/measurements"
 import { sportNames } from "../device/cmf/sports"
 
 type Result = Awaited<ReturnType<Session["history"]>>
@@ -112,32 +114,94 @@ function Week({ sessions }: { sessions: Result["workouts"] }) {
     </div>
   )
 }
-function MonitoringRead({
-  run,
-  label,
-  read,
-}: {
-  run: Run
-  label: string
-  read: (session: Session) => Promise<string>
-}) {
-  const [value, setValue] = useState<string>()
+function Monitoring({ run }: { run: Run }) {
+  const [pulse, setPulse] = useState<Awaited<ReturnType<Session["pulseSetting"]>>>()
+  const [sleep, setSleep] = useState<boolean>()
   return (
-    <div className="space-y-2">
+    <>
       <button
         className={action}
         onClick={() =>
           run(async (session) => {
-            setValue(undefined)
-            setValue(await read(session))
-            return "Réglage reçu de la montre."
+            setPulse(undefined)
+            setPulse(await session.pulseSetting())
+            return "Intervalle reçu de la montre."
           })
         }
       >
-        {label}
+        Lire l’intervalle de mesure du pouls
       </button>
-      {value && <p className={note}>{value}</p>}
-    </div>
+      {pulse && (
+        <div className="space-y-2">
+          <p>Intervalle configuré · {pulse.minutes} min</p>
+          <p className={note}>
+            Le suivi cardiaque peut être désactivé. Un intervalle plus court réduit l’autonomie.
+          </p>
+          {pulse.editable ? (
+            <div className="grid grid-cols-4 gap-1" role="group" aria-label="Intervalle du pouls">
+              {pulseMinutes.map((minutes) => (
+                <button
+                  key={minutes}
+                  className="rounded-full bg-tile px-1 py-3 text-xs aria-pressed:bg-ink aria-pressed:text-page"
+                  aria-pressed={minutes === pulse.minutes}
+                  disabled={minutes === pulse.minutes}
+                  onClick={() => {
+                    if (!confirm("Régler l’intervalle de mesure du pouls sur " + minutes + " min ?"))
+                      return
+                    run(async (session) => {
+                      setPulse(undefined)
+                      setPulse(await session.updateHeartInterval(pulse.minutes, minutes))
+                      return "Nouvel intervalle vérifié sur la montre."
+                    })
+                  }}
+                >
+                  {minutes} min
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className={note}>Format en lecture seule sur cette montre.</p>
+          )}
+        </div>
+      )}
+      <button
+        className={action}
+        onClick={() =>
+          run(async (session) => {
+            setSleep(undefined)
+            setSleep(await session.advancedSleep())
+            return "Suivi du sommeil reçu de la montre."
+          })
+        }
+      >
+        Lire le suivi avancé du sommeil
+      </button>
+      {sleep !== undefined && (
+        <div className="space-y-2">
+          <p>{sleep ? "Suivi avancé activé" : "Suivi avancé désactivé"}</p>
+          <button
+            className={action}
+            onClick={() => {
+              if (
+                !confirm(
+                  sleep
+                    ? "Désactiver le suivi avancé du sommeil ?"
+                    : "Activer le suivi avancé du sommeil ? Ce mode peut réduire l’autonomie.",
+                )
+              )
+                return
+              run(async (session) => {
+                setSleep(undefined)
+                setSleep(await session.updateAdvancedSleep(sleep, !sleep))
+                return "Suivi du sommeil vérifié sur la montre."
+              })
+            }}
+          >
+            {sleep ? "Désactiver" : "Activer"} le suivi avancé
+          </button>
+        </div>
+      )}
+    </>
   )
 }
 export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
@@ -153,26 +217,7 @@ export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
         fermeture de la session.
       </p>
       {id !== "D395" && <ActiveScore run={run} />}
-      {id === "D399" && (
-        <>
-          <MonitoringRead
-            run={run}
-            label="Lire l’intervalle de mesure du pouls"
-            read={async (session) =>
-              "Intervalle configuré · " +
-              (await session.heartInterval()) +
-              " min. La surveillance peut être désactivée."
-            }
-          />
-          <MonitoringRead
-            run={run}
-            label="Lire le suivi avancé du sommeil"
-            read={async (session) =>
-              (await session.advancedSleep()) ? "Suivi avancé activé" : "Suivi avancé désactivé"
-            }
-          />
-        </>
-      )}
+      {id === "D399" && <Monitoring run={run} />}
       <label className="flex items-start gap-2">
         <input
           className="size-5 shrink-0"
@@ -215,6 +260,7 @@ export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
               sur la montre
             </p>
           )}
+          <Trends rows={result.rows} workouts={result.workouts} />
           <Week sessions={result.workouts} />
           {result.workouts.map((w) => (
             <details key={w.start} className="space-y-2 rounded-2xl bg-tile p-4 tabular-nums">

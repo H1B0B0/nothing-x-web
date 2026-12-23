@@ -4,6 +4,16 @@ import type { Bytes } from "./frames.ts"
 const invalid = "Relevé de montre non reconnu."
 const dataView = (b: Bytes) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 const validTime = (time: number) => time >= 1672531200 && time < 4102444800
+// Options offered by the Watch 3 Pro controller in Nothing X 3.10.7.
+export const pulseMinutes = [1, 3, 5, 10] as const
+export function pulseUpdate(minutes: number) {
+  if (!pulseMinutes.some((value) => value === minutes)) throw Error(invalid)
+  const data = new Uint8Array(10)
+  data.set([1, 1])
+  dataView(data).setUint32(2, minutes * 60, true)
+  return data
+}
+
 // A08C carries a status, a sensor ID and an interval in seconds.
 // Only accept the selector requested by the D399 heart-rate query.
 export function heartInterval(b: Bytes) {

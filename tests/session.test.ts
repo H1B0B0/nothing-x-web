@@ -261,3 +261,33 @@ test("Ear (open) only asks about adaptive volume after a compatible firmware rep
   await setImmediate()
   assert.equal(device.state.adapterVolume, undefined)
 })
+
+test("a stale timer cannot confirm a night timer change even if the night flag matches", async (t) => {
+  const { device, session } = await fixture(t, undefined, "E494")
+  const reply = (command: number, data: number[]) =>
+    device.reply(
+      device.requests.find((r) => r.command === command)!,
+      data,
+    )
+  reply(0xc072, [1, 30, 0])
+  reply(0xc04e, [0, 6])
+  await setImmediate()
+  device.pauseAt = 0xc072
+  session.change({ nightDelay: 720 })
+  await setImmediate()
+  assert.deepEqual([...device.requests.at(-2)!.data], [1, 208, 2])
+  device.reply(device.requests.at(-1)!, [1, 30, 0])
+  await device.waitForWarning()
+  assert.equal(device.state.nightMinutes, 30)
+})
+
+test("the physical Flat EQ event refreshes affected controls without writes", async (t) => {
+  const { device } = await fixture(t, undefined, "B192")
+  const start = device.requests.length
+  device.reply({ id: 0, command: 0xe01c, data: new Uint8Array() }, [1])
+  await setImmediate()
+  assert.deepEqual(
+    device.requests.slice(start).map((r) => r.command),
+    [0xc068, 0xc01e, 0xc01f, 0xc04c, 0xc06c, 0xc069, 0xc04f, 0xc05a],
+  )
+})

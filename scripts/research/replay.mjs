@@ -51,6 +51,8 @@ async function replay(model, hardware, rule) {
   const presets = [],
     boost = []
   let bass = [0, p.speaker ? 5 : 0]
+  let night = [0, 0, 0],
+    spatial = [0, 0]
   let standby = [1, 30, 0],
     detail = [0, 1]
   const extra = []
@@ -116,10 +118,24 @@ async function replay(model, hardware, rule) {
           case 0xc04c:
           case 0xc06c:
           case 0xc068:
-          case 0xc072:
-          case 0xc04f:
           case 0xc067:
             reply = [0]
+            break
+          case 0xc072:
+            reply = night
+            break
+          case 0xc04f:
+            reply = spatial
+            break
+          case 0xf076:
+            assert.ok(p.speaker)
+            night = frameData(data)
+            extra.push(night)
+            break
+          case 0xf052:
+            assert.ok(p.speaker)
+            spatial = frameData(data)
+            extra.push(spatial)
             break
           case 0xc04e:
             reply = bass
@@ -209,13 +225,43 @@ async function replay(model, hardware, rule) {
         assert.deepEqual(boost.at(-1), [1, strength])
         assert.equal((state.speakerBass ?? state.bass).enabled, true)
       }
+      if (speaker) {
+        for (const level of [1, 2, 3, 4, 5]) {
+          session.change({ speakerLevel: level })
+          await setImmediate()
+          assert.deepEqual(boost.at(-1), [1, 2 * level])
+          assert.equal(state.speakerBass.strength, 2 * level)
+        }
+      }
       session.change(speaker ? { speakerBoost: false } : { bass: { enabled: false, level: 0 } })
       await setImmediate()
-      assert.deepEqual(boost.at(-1), [0, speaker ? 5 : 0])
+      assert.deepEqual(boost.at(-1), [0, speaker ? 10 : 0])
       assert.equal((state.speakerBass ?? state.bass).enabled, false)
     }
+    if (p.speaker) {
+      session.change({ eq: 0 })
+      await setImmediate()
+      for (const value of [1, 0]) {
+        session.change({ spatial: value })
+        await setImmediate()
+        assert.deepEqual(extra.at(-1), [value, 0])
+        assert.equal(state.spatial, value)
+      }
+      session.change({ night: 1 })
+      await setImmediate()
+      assert.equal(state.night, 1)
+      for (const minutes of [30, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720, 0]) {
+        session.change({ nightDelay: minutes })
+        await setImmediate()
+        assert.deepEqual(extra.at(-1), [1, minutes % 256, minutes >> 8])
+        assert.equal(state.nightMinutes, minutes)
+      }
+      session.change({ night: 0 })
+      await setImmediate()
+      assert.equal(state.night, 0)
+    }
     if (rule.capabilities.powerOffTime) {
-      for (const minutes of [60, 120, 240, 30]) {
+      for (const minutes of [60, 120, 180, 240, 30]) {
         session.change({ standbyDelay: minutes })
         await setImmediate()
         assert.deepEqual(extra.at(-1), [1, minutes, 0])

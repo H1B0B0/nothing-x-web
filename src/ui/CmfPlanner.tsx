@@ -1,4 +1,16 @@
-import { Globe2, Hand, Moon, ListChecks, Bed, CalendarHeart, LayoutGrid, Minus } from "lucide-react"
+import { CmfQuickActions } from "./CmfQuickActions"
+import { ExportReminders } from "./CmfCalendar"
+import {
+  Watch,
+  Globe2,
+  Hand,
+  Moon,
+  ListChecks,
+  Bed,
+  CalendarHeart,
+  LayoutGrid,
+  Minus,
+} from "lucide-react"
 import { RowTitle } from "./CmfNavigation"
 import { useEffect, useRef, useState } from "react"
 import { cities } from "../device/cmf/cities"
@@ -25,6 +37,9 @@ const saveButton = "pill w-full bg-ink text-page"
 const note = "text-xs leading-relaxed text-soft"
 const group = "space-y-3 border-t border-soft/15 pt-2"
 const icons = {
+  crown: Watch,
+  rotate: Hand,
+  shake: Hand,
   clocks: Globe2,
   quick: Hand,
   quiet: Moon,
@@ -34,6 +49,9 @@ const icons = {
   screens: LayoutGrid,
 }
 const names = {
+  crown: "Raccourcis de la couronne",
+  rotate: "Rotation du poignet",
+  shake: "Secousse du poignet",
   quick: "Gestes rapides",
   quiet: "Ne pas déranger · Horaires",
   screens: "Widgets",
@@ -402,6 +420,16 @@ function QuietHours({ data, save }: Props) {
 }
 function Content({ section, data, save, readOnly }: Props & { section: Section; readOnly: boolean }) {
   switch (section) {
+    case "shake":
+    case "rotate":
+    case "crown":
+      return (
+        <CmfQuickActions
+          data={data}
+          section={section}
+          save={(actions) => save({ kind: section, actions })}
+        />
+      )
     case "quick":
       return (
         <>
@@ -429,6 +457,7 @@ function Content({ section, data, save, readOnly }: Props & { section: Section; 
             <TaskForm key={t.id} task={t} save={save} />
           ))}
           {entries.length < 40 && <TaskForm save={save} />}
+          <ExportReminders entries={entries} />
         </>
       )
     }

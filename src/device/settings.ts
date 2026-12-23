@@ -8,13 +8,14 @@ import {
   neutralBands,
   type Band,
 } from "./bands.ts"
-import { audioOptions, readOption, writeOption, type OptionsState } from "./audioOptions.ts"
+import { audioOptions, nightTimer, readOption, writeOption, type OptionsState } from "./audioOptions.ts"
 import { profile, versionAllows, stickNoiseReduction, type Model } from "./models.ts"
 import type { Frame, Request } from "./protocol.ts"
 
 export type Gesture = { side: number; common: number; type: number; action: number }
 export type Battery = { percent: number; charging: boolean }
-export const standbyMinutes = [30, 60, 120, 240]
+export const standbyMinutes = [30, 60, 120, 180, 240]
+export const speakerBassSteps = [2, 4, 6, 8, 10]
 export const hasStandby = (model: Model) => model === "B175" || model === "B186"
 const hasMimi = (model?: Model) => model === "B155" || model === "B171"
 const validIntensity = (n: number | undefined) =>
@@ -28,6 +29,7 @@ export type State = OptionsState & {
   anc?: number
   lastAnc?: number
   eq?: number
+  diracBytes?: 1 | 2
   memoRequest?: { kind: "start" | "stop"; at: number }
   finder?: { position?: number; message: string }
   fit?: "running" | "timeout" | number[]
@@ -80,7 +82,7 @@ export function demo(model: Model): State {
     ...(p.speaker
       ? {
           nightMinutes: 0,
-          speakerBass: { enabled: false, strength: 5 },
+          speakerBass: { enabled: false, strength: 6 },
           speakerGroup: { mode: "single" as const },
         }
       : {}),
@@ -248,8 +250,13 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return patch
     }
     case 0xc01f:
+      return model && profile(model).eqRead !== 0xc01f ? {} : { eq: d[0] }
     case 0xc050:
-      return { eq: d[0] }
+      if (d[0] > 8 || (model && profile(model).eqRead !== 0xc050)) return {}
+      // Flutter uses one byte, the Android helper uses a little-endian short.
+      if (d.length === 1) return { eq: d[0], diracBytes: 1 }
+      if (d.length === 2 && d[1] === 0) return { eq: d[0], diracBytes: 2 }
+      return {}
     case 0xe00d:
       return model &&
         profile(model).fitTest &&
@@ -361,6 +368,7 @@ export type Change = Partial<
     | "firmware"
     | "gestures"
     | "magicEvent"
+    | "diracBytes"
     | "studio"
     | "precisionBands"
     | "precision"
@@ -377,7 +385,14 @@ export type Change = Partial<
     | "filters"
     | "lastAnc"
   >
-> & { gesture?: Gesture; gestureBatch?: GestureBatch; speakerBoost?: boolean; standbyDelay?: number }
+> & {
+  gesture?: Gesture
+  gestureBatch?: GestureBatch
+  speakerBoost?: boolean
+  speakerLevel?: number
+  standbyDelay?: number
+  nightDelay?: number
+}
 export function update(
   model: Model,
   state: State,
@@ -395,6 +410,7 @@ export function update(
   if (
     state.speakerGroup?.mode === "party" &&
     (change.speakerBoost !== undefined ||
+      change.speakerLevel !== undefined ||
       change.eq !== undefined ||
       change.gains ||
       change.gesture ||
@@ -417,6 +433,7 @@ export function update(
       patch: { mimiIntensity: change.mimiIntensity },
     }
   }
+  if (change.nightDelay !== undefined) return nightTimer(model, state, change.nightDelay)
   if (change.standbyDelay !== undefined) {
     const previous = state.standby,
       minutes = change.standbyDelay
@@ -434,20 +451,30 @@ export function update(
       patch: { standby: { selector: previous.selector, minutes } },
     }
   }
-  if (change.speakerBoost !== undefined) {
+  if (change.speakerBoost !== undefined || change.speakerLevel !== undefined) {
     const value = state.speakerBass
+    const level = change.speakerLevel
+    const enabled = level === undefined ? change.speakerBoost : value?.enabled
     if (
       !p.speaker ||
       !value ||
-      !value.strength ||
-      typeof change.speakerBoost !== "boolean" ||
-      (change.speakerBoost && (state.spatial !== 0 || state.night !== 0))
+      !Number.isInteger(value.strength) ||
+      value.strength < 1 ||
+      value.strength > 10 ||
+      typeof enabled !== "boolean" ||
+      (level !== undefined &&
+        (!enabled ||
+          change.speakerBoost !== undefined ||
+          !Number.isInteger(level) ||
+          !speakerBassSteps[level - 1])) ||
+      (enabled && (state.spatial !== 0 || state.night !== 0))
     )
       throw Error("Boost Bass indisponible")
+    const strength = level === undefined ? value.strength : speakerBassSteps[level - 1]
     return {
       read: 0xc04e,
-      write: [0xf051, [+change.speakerBoost, value.strength]],
-      patch: { speakerBass: { ...value, enabled: change.speakerBoost } },
+      write: [0xf051, [+enabled, strength]],
+      patch: { speakerBass: { enabled, strength } },
     }
   }
   if (
@@ -503,7 +530,11 @@ export function update(
     state.leakage !== 2 &&
     (p.presetIds.includes(eq) || p.customMode === eq)
   )
-    return setting([p.eqWrite, [eq, 0]], p.eqRead, { eq })
+    return setting(
+      [p.eqWrite, p.eqWrite === 0xf01d && state.diracBytes === 1 ? [eq] : [eq, 0]],
+      p.eqRead,
+      { eq },
+    )
   if (bass && state.bass && p.bassSteps) {
     const { enabled, level } = bass
     if (enabled && bassRestriction(model, state)) throw Error("Boost Bass indisponible")

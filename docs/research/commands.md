@@ -33,13 +33,14 @@ The pinned library contains 97 distinct immediate values in the selected audio r
 
 ## Watch frame construction
 
-The analysis matched 39 distinct command pairs to constant F5 constructors. Each site sets the header, family, fragment count, index and command in the same object. The first field is the command family. The second distinguishes operations. Offsets refer to the uncompressed ARMv7 libapp.so in this build.
+The analysis matched 42 distinct command pairs to constant F5 constructors. Each site sets the header, family, fragment count, index and command in the same object. The first field is the command family. The second distinguishes operations. Offsets refer to the uncompressed ARMv7 libapp.so in this build.
 
 Labels combine [Android builder observations](planner-v7.md), [sensor formats](history-v7.md), [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). The code is shared across devices. A match does not establish support on a particular model, the body format or authority to use a private service. No watch writes are made by this analysis.
 
 | Pair | Likely operation | ARM instruction offsets |
 | --- | --- | --- |
 | 005C 0002 | Battery status query | 0x3f14370 |
+| 005D 0001 | Find watch | 0x35f849c |
 | 005E 0001 | Activity goals | 0x1f62ae4 |
 | 005F 0001 | Time format | 0x1f6249c |
 | 0060 0001 | Stand reminder · set | 0x35f04dc |
@@ -50,8 +51,9 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0062 0002 | Raise to wake · query | 0x308b524 |
 | 0063 0001 | Alarm · set | 0x3c2a724 |
 | 0063 0002 | Alarm · query | 0x3c2cb30 |
+| 0065 0001 | App notification | 0x3f8d3b4 |
 | 0095 0001 | Activity profile | 0x1f60d3c |
-| 0099 0001 | Do not disturb · set | 0x1f5f98c, 0x3f94cd4 |
+| 0099 0001 | Do not disturb · set | 0x1f5f98c, 0x373b2c8, 0x3f94cd4 |
 | 0099 0002 | Do not disturb · query | 0x2f90e8c |
 | 009B 0001 | Heart rate monitoring · set | 0x35e7050, 0x3edd460 |
 | 009B 0002 | Heart rate monitoring · query | 0x35e9ea4, 0x3ac4b50 |
@@ -64,7 +66,7 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | FFFF 9068 | Temperature unit | 0x1f619fc |
 | FFFF 906B | Weather | 0x1f641c0 |
 | FFFF 906D | Home screen widgets | 0x361c34c, 0x361c6c4, 0x3aac91c |
-| FFFF 906E | Message notification | 0x3f68720 |
+| FFFF 906E | Quick reply result | 0x3f68720 |
 | FFFF 9071 | Cycle preferences | 0x1fc0b4c |
 | FFFF 9072 | Task reminders | 0x1f70c80, 0x37331d8 |
 | FFFF 9073 | Quick replies | 0x1f5d80c |
@@ -73,6 +75,7 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | FFFF 9083 | World clock daylight saving time | 0x361b2e4 |
 | FFFF 908C | Health monitoring interval | 0x35e8928, 0x35ecb44 |
 | FFFF 9092 | Crown and gesture assignments | 0x2fd88d0, 0x2fd9434, 0x2fe7c30, 0x2fe8338, 0x3aab830, 0x3ac4210 |
+| FFFF 9093 | Calendar events | 0x1f26908, 0x1f2ac50 |
 | FFFF 9096 | Advanced sleep monitoring | 0x35e5c48, 0x35e9b64 |
 | FFFF 90A2 | Scheduled Do Not Disturb | 0x308b890, 0x399e408 |
 | FFFF 90C5 | Quick gesture switch | 0x308b254, 0x373ccf8 |
@@ -109,7 +112,7 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xC01C | GET_DEVICE_MODEL | deviceModel | settings.ts | — |
 | 0xC01D | GET_NOISE_REDUCTION_CONFIGURATION | — | — | — |
 | 0xC01E | GET_CURRENT_NOISE_REDUCTION | noiseReduction | settings.ts, session.ts | 1 |
-| 0xC01F | GET_EQ_MODE | eQMode, eqMode | settings.ts, presets.ts | 4 |
+| 0xC01F | GET_EQ_MODE | eQMode, eqMode | settings.ts, session.ts, presets.ts | 4 |
 | 0xC020 | GET_PERSONALIZED_ANC | personalizedAnc | audioOptions.ts | 1 |
 | 0xC021 | GET_PERSONALIZED_NOISE_VALUE | — | — | 1 |
 | 0xC022 | GET_MIMI_ENABLE | mimiSwitch | audioOptions.ts | — |
@@ -130,7 +133,7 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xC04C | GET_ADVANCE_CUSTOM_EQ_MODE | advanceCustomEQMode | session.ts, audioOptions.ts | 3 |
 | 0xC04D | GET_ADVANCE_CUSTOM_EQ_VALUE | advanceCustomEQValue | settings.ts, session.ts | 1 |
 | 0xC04E | GET_BASS_BOOST | bassBoost, bassBoostSwitch, lowSoundSwitch | settings.ts | 1 |
-| 0xC04F | GET_SPATIAL_AUDIO | spatialAudio, spatialAudioSwitch | audioOptions.ts | 1 |
+| 0xC04F | GET_SPATIAL_AUDIO | spatialAudio, spatialAudioSwitch | session.ts, audioOptions.ts | 1 |
 | 0xC050 | GET_DIRAC_OPTEO_EQ | diracOpteoEQ | settings.ts, presets.ts | 1 |
 | 0xC051 | GET_ANC_FIR_MODE | — | — | — |
 | 0xC053 | GET_BASS_ENHANCER_MODE | — | — | — |
@@ -143,12 +146,12 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xC05C | GET_BOX_VERSION | — | — | 1 |
 | 0xC062 | GET_MUTUALLY_EXCLUSIVE | mutuallyExclusive | — | 1 |
 | 0xC063 | GET_SKY_WALK_SUPPORT | — | — | — |
-| 0xC068 | GET_STUDIO_MODE | studioMode | settings.ts, audioOptions.ts | 1 |
-| 0xC069 | GET_DETAIL_ENHANCEMENT | detailEnhancement | audioOptions.ts | 1 |
-| 0xC06C | GET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_MODE | thirdDriverAdvanceCustomEQMode | audioOptions.ts | 1 |
+| 0xC068 | GET_STUDIO_MODE | studioMode | settings.ts, session.ts, audioOptions.ts | 1 |
+| 0xC069 | GET_DETAIL_ENHANCEMENT | detailEnhancement | session.ts, audioOptions.ts | 1 |
+| 0xC06C | GET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_MODE | thirdDriverAdvanceCustomEQMode | session.ts, audioOptions.ts | 1 |
 | 0xC06D | GET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_VALUE | thirdDriverAdvanceCustomEQValue | settings.ts, session.ts | 1 |
 | 0xC071 | GET_SCENARIO_MODE | scenarioMode | audioOptions.ts | 1 |
-| 0xC072 | GET_XX_MODE_C | soundMode | settings.ts, audioOptions.ts | 1 |
+| 0xC072 | GET_XX_MODE_C | soundMode | settings.ts, session.ts, audioOptions.ts | 1 |
 | 0xE001 | EVENT_BATTERY_CHANGED | — | settings.ts | — |
 | 0xE002 | EVENT_DEVICE_STATUS_CHANGED | — | — | — |
 | 0xE003 | EVENT_NOISE_REDUCTION_LEVEL_CHANGED | — | settings.ts | — |
@@ -163,7 +166,7 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xE015 | EVENT_HEAD_TRACK | — | — | — |
 | 0xE016 | EVENT_LE_AUDIO_CONNECT | — | — | — |
 | 0xE018 | EVENT_RECORDING | — | settings.ts | — |
-| 0xE01C | EVENT_STUDIO_MODE | — | settings.ts | — |
+| 0xE01C | EVENT_STUDIO_MODE | — | settings.ts, session.ts | — |
 | 0xF002 | SET_WHERE_AM_I | whereAmI | finder.ts | 1 |
 | 0xF003 | SET_KEY_CONFIGURATION | keyConfiguration | settings.ts | 2 |
 | 0xF004 | SET_EXTRA_FEATURE_STATUS | extraFeatureStatus | settings.ts | 1 |
@@ -187,7 +190,7 @@ Labels combine [Android builder observations](planner-v7.md), [sensor formats](h
 | 0xF01A | SET_DUAL_ENABLE | dual | settings.ts | 2 |
 | 0xF01B | SET_CONNECT_DEVICE | — | multipoint.ts | 1 |
 | 0xF01C | SET_LHDC_COMMANDS | LHDC, lhdc | audioOptions.ts | 1 |
-| 0xF01D | SET_DIRAC_OPTEO_EQ | diracOpteoEQ | presets.ts | 1 |
+| 0xF01D | SET_DIRAC_OPTEO_EQ | diracOpteoEQ | settings.ts, presets.ts | 1 |
 | 0xF040 | SET_LAG_MODE | lagMode | settings.ts | 1 |
 | 0xF041 | SET_CUSTOM_EQ, SET_SIMPLE_CUSTOM_EQ | customEQValue, simpleCustomEQ | settings.ts | 1 |
 | 0xF042 | SET_ADAPTIVE_EQ | — | — | — |

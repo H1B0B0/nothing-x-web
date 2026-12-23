@@ -1,4 +1,4 @@
-import { hasStandby } from "../../src/device/settings.ts"
+import { hasStandby, standbyMinutes, speakerBassSteps } from "../../src/device/settings.ts"
 import { boundaries } from "./boundaries.mjs"
 import { positions } from "../../src/device/finder.ts"
 import { dialSizes } from "../../src/device/dial.ts"
@@ -6,7 +6,7 @@ import { dialSizes } from "../../src/device/dial.ts"
 import { readFileSync, writeFileSync } from "node:fs"
 import { devices, profile, revisions } from "../../src/device/models.ts"
 import { watchModels } from "../../src/device/watchModels.ts"
-import { audioOptions } from "../../src/device/audioOptions.ts"
+import { audioOptions, nightDelays } from "../../src/device/audioOptions.ts"
 import { variant, hardware as revision } from "../../src/device/variants.ts"
 
 const inventory = JSON.parse(readFileSync(process.argv[2], "utf8"))
@@ -96,6 +96,7 @@ for (const [id, row] of Object.entries(inventory)) {
     if (id === "D399")
       for (const key of [
         "cyclesSwitch",
+        "aiCrownShortcut",
         "quickGestures",
         "dndScheduled",
         "aiCoach",
@@ -104,7 +105,10 @@ for (const [id, row] of Object.entries(inventory)) {
         "heartRateInterval",
       ])
         subset.add(key)
-    if (rule.protocols.appNotificationProtocol === 1) subset.add("appNotification")
+    if ([1, 2].includes(rule.protocols.appNotificationProtocol)) {
+      subset.add("appNotification")
+      subset.add("notification")
+    }
   }
   if (!watch) {
     const p = profile(base)
@@ -130,10 +134,13 @@ for (const [id, row] of Object.entries(inventory)) {
         throw Error("EQ mask mismatch " + id)
     }
     if (p.presetIds.length && p.eqRead === 0xc01f) implemented.add("eq")
-    if (hasStandby(base)) subset.add("powerOffTime")
+    if (hasStandby(base) && [30, 60, 120, 180, 240].every((n) => standbyMinutes.includes(n)))
+      implemented.add("powerOffTime")
     if (base === "B190") subset.add("recording")
-    if (p.speaker)
-      for (const key of ["ultraBass", "supportPartyMode", "supportStereMode"]) subset.add(key)
+    if (p.speaker) {
+      for (const key of ["supportPartyMode", "supportStereMode"]) subset.add(key)
+      if (speakerBassSteps.join() === "2,4,6,8,10") implemented.add("ultraBass")
+    }
     if (base === "B192") subset.add("supportAuracast")
     if (base === "B174" && audioOptions(base, "1.0.1.27").some((o) => o.key === "adapterVolume"))
       implemented.add("adapterVolume")
@@ -168,6 +175,8 @@ for (const [id, row] of Object.entries(inventory)) {
     }
     for (const k of keys) {
       if (k === "soundProfile") subset.add(["B155", "B171"].includes(base) ? "mimi" : "audiodo")
+      else if (p.speaker && ((k === "night" && nightDelays.includes(720)) || k === "spatial"))
+        implemented.add(map[k])
       else if (["advanced", "studio", "spatial", "ancProfile", "precision", "night"].includes(k))
         subset.add(map[k])
       else implemented.add(map[k])
@@ -225,7 +234,7 @@ const output = [
   "",
   "A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.",
   "",
-  "Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. Messages are local to the PWA. Weight covers local input conversion only. Coaching covers the number of entries in a compatible course packet. D399 uses a separate schedule for Do Not Disturb. See the [watch settings](planner-v7.md) and [history notes](history-v7.md) for wire formats and limits.",
+  "Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. The PWA can send its own battery alerts. User-selected calendar events become one-time reminders on D398 and D399. The separate watch calendar is still unavailable. Weight covers local input conversion only. Coaching covers the number of entries in a compatible course packet. D399 uses a separate schedule for Do Not Disturb. See the [watch settings](planner-v7.md), [crown and alerts](watch-v8.md) and [health controls](history-v8.md) for wire formats and limits.",
   "",
   "## Remaining work by area",
   "",

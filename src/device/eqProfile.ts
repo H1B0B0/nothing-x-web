@@ -1,4 +1,4 @@
-import { validBands, type Band } from "./bands.ts"
+import { validBands, validBand, precisionRanges, type Band } from "./bands.ts"
 import type { Model } from "./models.ts"
 
 // Android compares a tagged QR against the Bluetooth name, not the catalogue title.
@@ -27,20 +27,18 @@ function validName(value: string) {
 
 // QRCodeUtil.parameterBuilder uses a different representation than Bluetooth.
 // Type, byte length, then value. No gain header or filter ID in the band data.
-function supported(model: Model, bands: Band[], precision?: Band[]) {
+export function supported(model: Model, bands: Band[], precision?: Band[]) {
+  if (!eqNames[model]) return false
   if (model !== "B192") return !precision && validBands(bands)
-  const valid = (b: Band, min: number, max: number) =>
-    Math.abs(b.gain) <= 15 &&
-    b.frequency >= min &&
-    b.frequency <= max &&
-    b.quality >= 0.1 &&
-    b.quality <= 10
   return (
+    Array.isArray(bands) &&
     bands.length >= 1 &&
     bands.length <= 8 &&
-    bands.every((b) => valid(b, 20, 20000)) &&
-    (!precision ||
-      (precision.length === 4 && precision.every((b, i) => valid(b, 5000 + i * 1250, 6250 + i * 1250))))
+    Array.from(bands).every((b) => validBand(b, 20, 20000, 15)) &&
+    (precision === undefined ||
+      (Array.isArray(precision) &&
+        precision.length === precisionRanges.length &&
+        precisionRanges.every(([min, , max], i) => validBand(precision[i], min, max, 15))))
   )
 }
 function encodeCurve(type: number, bands: Band[]) {
