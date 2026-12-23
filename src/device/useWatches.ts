@@ -74,6 +74,7 @@ async function readWatch(
   const vendor = !!(await service(server, 0xfff0))
   return {
     source,
+    server,
     name,
     ...product,
     level: connection.level,
@@ -156,7 +157,7 @@ export function useWatches() {
       known ??
       (await navigator.bluetooth.requestDevice({
         filters: prefixes.map((namePrefix) => ({ namePrefix })),
-        optionalServices: [0x180f, 0x180a, ...watchServices],
+        optionalServices: [0x180f, 0x180a, 0x180d, ...watchServices],
       }))
     signal.throwIfAborted()
     const previous = list.find((item) => item.source.id === source.id)

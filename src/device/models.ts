@@ -1,3 +1,4 @@
+import { equalizer } from "./presets.ts"
 export const devices = {
   B173: "Ear (3)",
   B155: "Ear (2)",
@@ -168,8 +169,6 @@ function controls(model: Model, version?: string) {
   return groups
 }
 
-const standard = ["Équilibré", "Voix", "Aigus", "Basses"]
-const listening = ["Dirac", "Rock", "Électro", "Pop", "Voix", "Classique"]
 // Bluetooth intensity bytes for each active level, in ascending order.
 // B195 and B197 use a different scale from the original CMF revisions.
 const bassSteps = [2, 4, 6, 8, 10]
@@ -219,18 +218,6 @@ export function stickNoiseReduction(version?: string) {
 export function profile(model: Model, version?: string) {
   const readOnly = model === "B191"
   const speaker = model.startsWith("E")
-  const modes = [
-    "B193",
-    "B172",
-    "B195",
-    "B168",
-    "B179",
-    "B197",
-    "B184",
-    "B185",
-    "B175",
-    "B189",
-  ].includes(model)
   const stereo = ["B164", "B175", "B170", "B186", "B192"].includes(model)
   return {
     readOnly,
@@ -262,9 +249,6 @@ export function profile(model: Model, version?: string) {
           : model === "B168" || model === "B185" || model === "B157"
             ? [1]
             : [3, 2, 1, 4],
-    presets: readOnly ? [] : modes ? listening : standard,
-    customMode: model === "B181" || readOnly || speaker ? undefined : modes ? 6 : 5,
-    eqRead: modes ? 0xc050 : 0xc01f,
-    eqWrite: modes ? 0xf01d : 0xf010,
+    ...equalizer(model),
   }
 }

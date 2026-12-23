@@ -1,3 +1,5 @@
+import { Diagnostics } from "./Diagnostics"
+import { Finder } from "./Finder"
 import { Sources } from "./Sources"
 import { FitTest } from "./FitTest"
 import { AudioOptions } from "./AudioOptions"
@@ -130,13 +132,15 @@ export function Settings({
             />
           )}
           {d.profile.dual && d.state.dual && d.active && (
-            <Sources key={d.active.id} manager={d.active.session.multipoint} />
+            <Sources key={"hosts-" + d.active.id} manager={d.active.session.multipoint} />
           )}
           {d.profile.superMic && <MicOptions device={d} floatMenu={floatMenu} />}
           <AudioOptions key={d.active?.id ?? d.model} device={d} />
           {d.state.features !== undefined && <ReportedFeatures bits={d.state.features} />}
+          {d.status === "live" && d.active && <Finder key={"find-" + d.active.id} device={d} />}
           {d.status === "live" && d.profile.fitTest && <FitTest device={d} />}
-          {d.state.leds && <Leds device={d} />}
+          {d.state.leds && <Leds key={"leds-" + (d.active?.id ?? d.model)} device={d} />}
+          {d.status === "live" && d.active && <Diagnostics key={"check-" + d.active.id} device={d} />}
           {d.status === "live" && <BluetoothTimings {...d.timings} />}
         </>
       )}

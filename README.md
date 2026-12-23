@@ -36,13 +36,27 @@ After the audio device reports that dual connection is on, open **Réglages → 
 
 In **Commandes**, open **Guide des gestes** for the selected control. The CMF Buds Pro 2 (B172/B187) and Clip Pro (B189) have separate **Boîtier** and **Boîtier en appel** settings when those buttons are reported. Noise control gestures can cycle through two or three modes on supported models.
 
+### Find a connected device
+
+Open **Réglages → Retrouver mon appareil**. The chime can be very loud. Move the headphones or earbuds away from everyone’s ears before confirming. Ear (1) rings both sides together. Other supported earbuds offer separate buttons. The app requests a stop after eight seconds, when the panel closes or when the page becomes hidden. A lost connection can prevent the stop from reaching the device. Keep it away from your ears until the sound has stopped.
+
+**Réglages → Diagnostic audio** watches read responses for five seconds. The optional clipboard report contains the model code, read command numbers, labels and response statuses. A missing reply can also indicate a busy connection. This check never plays sound.
+
 ### Bass boost
 
-On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
+On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement independently of the EQ preset. Select a number to enable it at that strength or use the switch to turn it off. Ear (3) has five levels. CMF Clip Pro, Headphone (a) and the B195 and B197 revisions have two active levels. On CMF Speaker S and M, the experimental switch in **Réglages** preserves the intensity returned by the speaker. A missing or zero intensity disables that switch. The control waits for the device to report its setting. Spatial audio on Headphone (1) and long battery life mode on CMF Clip Pro can block activation.
 
 ### EQ profiles and QR images
 
 On supported eight-band devices, open **Réglages → Égaliseur avancé → Mes profils et QR codes**. Save up to 20 presets per model locally, import an EQ QR image or download your current curve as a PNG. Import only previews the values. Review the bands and choose **Appliquer** to write them. The QR contains your profile name, band values and the factory Bluetooth model name. Images stay on this device. Compatibility with the Android app still needs testing on physical devices.
+
+**Explorer des profils** compares four original curves against the current band gains. On editable models, load a curve into the editor and review it before applying it. Headphone (1) Pro only supports visual comparison with the main curve.
+
+### Activity and heart rate
+
+Open **Montres CMF → Activité · Fichiers locaux** to inspect a GPX track, even without connecting a watch. The app draws the route locally without map tiles. It skips gaps between track segments when calculating distance and time. The experimental Watch Pro 2 file reader also accepts [decoded records](docs/research/README.md#local-activity-and-live-pulse). Closing the panel discards the results.
+
+On a connected watch, **Lire le pouls** requests standard Bluetooth heart rate notifications only when you choose it. Availability depends on the watch exposing the standard sensor to the browser. Hiding the page, switching watches or stopping the reading discards the value. No health data or coordinates are stored or sent by the app.
 
 ### Photo watch faces
 
@@ -72,7 +86,7 @@ With Ear (3) connected, choose **Appel · suivi micro** to enable Super Mic and 
 | CMF speakers | Speaker S and Speaker M (experimental) |
 | CMF watches | Watch Pro, Watch Pro 2 and Watch 3 Pro (experimental, read-only Bluetooth information) |
 
-[Read the Android interoperability notes](docs/research/README.md) or [compare the capability tables by model](docs/research/coverage.md). The web client uses standard watch battery and device information services when present. Watch faces, health data and alarms remain unavailable.
+[Read the Android interoperability notes](docs/research/README.md) or [compare the capability tables by model](docs/research/coverage.md). The web client uses standard watch battery and device information services when present. Installing watch faces, synchronising private health history and changing alarms still require a supported watch session.
 
 On supported audio models, **Réglages** includes custom EQ, spatial audio, codec preference and an ear tip fit test. Some options appear only after a compatible reply. The hearing profile switch uses a profile already configured in Nothing X.
 

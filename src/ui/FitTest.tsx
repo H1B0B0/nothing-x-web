@@ -13,7 +13,7 @@ export function FitTest({ device }: { device: Device }) {
       </p>
       <button
         className="pill w-full"
-        disabled={running}
+        disabled={running || !!device.state.finder?.position}
         onClick={() => device.active?.session.testFit()}
       >
         {running ? "Mesure en cours…" : "Lancer le test"}

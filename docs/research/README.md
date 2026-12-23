@@ -92,6 +92,16 @@ For an offline check without the APK, pass the combined inventory JSON from the 
 
 The [replay harness](../../scripts/research/replay.mjs) uses all 42 bundled audio configurations across 28 hardware references. A synthetic serial peer reports a battery level, a version and the gesture slots from each configuration. It checks every F003 write and sends a fresh C018 report through the normal fragmented frame decoder. The 665 writes cover 458 distinct tuples, excluding platform-specific operations, fixed gestures and submenus. Repeated rules account for the difference. Three additional checks compare watch product codes, dimensions and protocol numbers. This confirms routing against fixtures. Device acceptance, timing, proprietary services and physical behaviour require separate testing.
 
+### Additional serial checks
+
+The same run replays 163 noise mode changes, 174 preset selections, 107 bass changes and 128 chime start or stop requests. Together with gestures these total 1,237 simulated writes. The simulator checks the actual frames and sends fragmented replies. It does not produce sound.
+
+- `UnknownProduct` and `DeviceNoiseReduction` distinguish mode masks from wire values. The mask bits in ascending order represent strong, medium, weak, adaptive, transparency and off. The simulator returns 253 for adaptive, 254 for transparency and 0 for off. Writes use 4, 7 and 5 respectively.
+- `UnknownFunction.getEQList`, `getDiracOpteoEQList` and `UnknownEqualizerViewModel` define separate mode tables. Standard bits correspond to 0, 1, 2, 3, 5, 6, 7. The alternative table maps to 7, 0, 1, 2, 3, 4, 5, 6, 8. This exposes instrument mode on B192, Dirac Opteo on B185 and immersion on B193. The inventory includes the raw diracOpteo field. Every positive EQ mask and ANC mask is checked against the web profile.
+- E494 and E495 declare standard EQ mask 31, a custom filter layout, bass type 0 and mutually exclusive modes. `TWSDeviceExtKt.bassBoost` uses an enable byte and strength. The switch preserves a nonzero returned strength within 1–10. Enabling boost or editing EQ requires both night and spatial modes to report off. The available speaker intensities and acceptance of those commands still need hardware verification.
+- `whereAmI` and Ear (web) agree on F002. Position 5 sends only an enable flag. IDs 2, 3 and 6 precede that flag for left, right and single-body products. A C002 reply contains a count and pairs of position and flag. Check the same target after each change. An unconfirmed stop leaves the stop button available. No chime is offered on watches, speakers or Ear (note).
+- The audio diagnostic records only whether an expected read response was understood. It never requests factory mode. The Flutter references to native recorders and service reports describe separate functionality.
+
 ### Version-dependent controls
 
 The profiles use the last two components of Android's wildcard version rules. Ear (2) gates advanced EQ at 1.95 and Ear (stick) at 1.80. Headphone (1) gates the existing Audiodo profile at 1.75. Speaker S and M gate dual connection at 1.49 and 1.41 respectively. An unavailable version leaves the normal response checks in place. Ear (stick) noise reduction requires an explicit compatible version.
@@ -172,6 +182,14 @@ The [offline parsers](../../scripts/research/watch.ts) and [fixtures](../../test
 | Daily activity target | 10 | Big-endian uint32 steps and metres followed by uint16 kcal |
 
 The user-initiated channel check only inspects the notify/indicate and write properties of the service characteristics. It does not subscribe to private channels. A missing grant is reported separately from a missing service. A positive result still requires a supported pairing flow.
+
+### Local activity and live pulse
+
+The Android ARMv7 image references `Nothing GPX DATA`, `/strava.gpx` and GPX track segments. These show a Strava exchange path. They do not establish that the phone app offers file export on every device. The PWA reads user-selected GPX tracks up to 4 MiB. It validates coordinates, omits time calculations when timestamps are missing or reversed within a segment and draws the path without any remote map service. Run `node scripts/research/dial-export.mjs Activite-CMF.html --activity` after the web build for a standalone reader.
+
+The D398 [local readers](../../src/device/watchData.ts) follow [Watch Pro 2 protocol notes, section 8](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). They accept decoded little-endian records only, without F5 headers. An activity record has 32 bytes including timestamp, steps, metres and calories. The display converts calories to kcal. Sleep uses one 18-byte header and eight bytes per interval. Intervals must agree with the stage totals. Pulse, oxygen and stress each use a four-byte timestamp and four-byte value. Resting pulse uses a one-byte value. Choose the correct kind because the bytes alone cannot identify it. The tests use synthetic samples.
+
+The optional Heart Rate service (180D, characteristic 2A37) is separate from the private CMF channel. The web client subscribes on demand, handles 8-bit and 16-bit values and rejects lost contact or incomplete RR intervals. No CMF model is assumed to expose this service.
 
 ## Limits for a browser client
 

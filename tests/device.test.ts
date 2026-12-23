@@ -67,12 +67,16 @@ test("Bass Boost reads and writes the model's actual scale independently of the 
   const short = ["B193", "B186", "B189", "B195", "B197"]
   for (const id of Object.keys(devices) as Model[]) {
     const steps = full.includes(id) ? [2, 4, 6, 8, 10] : short.includes(id) ? [5, 10] : []
-    assert.equal(queries(id).includes(0xc04e), steps.length > 0)
+    const speaker = id === "E494" || id === "E495"
+    assert.equal(queries(id).includes(0xc04e), steps.length > 0 || speaker)
     const change = { bass: { enabled: true, level: 1 } }
     assert.throws(() => update(id, {}, change))
     if (!steps.length) {
       assert.throws(() => update(id, { bass: change.bass }, change))
-      assert.deepEqual(decode(frame(0x404e, 1, 10), {}, id), {})
+      assert.deepEqual(
+        decode(frame(0x404e, 1, 10), {}, id),
+        speaker ? { speakerBass: { enabled: true, strength: 10 } } : {},
+      )
       continue
     }
     const state = demo(id)
@@ -110,4 +114,58 @@ test("Bass Boost respects spatial audio and long battery life mode conflicts", (
     assert.doesNotThrow(() => update(id, { bass, ...conflict }, { bass: { ...bass, enabled: false } }))
     assert.doesNotThrow(() => update(id, { bass, ...decode(frame(command, 0), {}, id) }, { bass }))
   }
+})
+
+test("dirac and standard mode masks keep sparse preset IDs distinct", () => {
+  for (const [model, eq] of [
+    ["B185", 7],
+    ["B193", 8],
+    ["B192", 7],
+  ] as const) {
+    assert.equal(update(model, demo(model), { eq }).write[1]?.[0], eq)
+  }
+  for (const [model, eq] of [
+    ["B185", 0],
+    ["B175", 0],
+    ["B193", 7],
+    ["B192", 6],
+    ["B172", 7],
+  ] as const) {
+    assert.throws(() => update(model, demo(model), { eq }))
+  }
+})
+test("speaker EQ and boost require reported modes and preserve strength", () => {
+  for (const id of ["E494", "E495"] as const) {
+    const s = { eq: 1, night: 0, spatial: 0, speakerBass: { enabled: false, strength: 7 } }
+    assert.deepEqual(update(id, s, { speakerBoost: true }).write, [0xf051, [1, 7]])
+    assert.deepEqual(update(id, s, { eq: 5 }).write, [0xf010, [5, 0]])
+    for (const disabled of [
+      { spatial: 1 },
+      { night: 1 },
+      { spatial: undefined },
+      { night: undefined },
+    ]) {
+      assert.throws(() => update(id, { ...s, ...disabled }, { speakerBoost: true }))
+      assert.throws(() => update(id, { ...s, ...disabled }, { eq: 5 }))
+    }
+    assert.throws(() =>
+      update(id, { ...s, speakerBass: { enabled: false, strength: 0 } }, { speakerBoost: true }),
+    )
+    assert.deepEqual(decode(frame(0x404e, 1, 11), {}, id), {})
+    assert.deepEqual(decode(frame(0x404e, 1), {}, id), {})
+  }
+})
+
+test("finding refuses disabled products, charging, empty batteries and malformed ring reports", async () => {
+  const { available, ringState } = await import("../src/device/finder.ts")
+  assert.equal(available("B173", demo("B173"), 2), true)
+  for (const id of ["B191", "E494", "E495"] as const) assert.equal(available(id, demo(id), 2), false)
+  for (const v of [
+    { percent: 0, charging: false },
+    { percent: 20, charging: true },
+  ]) {
+    assert.equal(available("B173", { battery: { 2: v } }, 2), false)
+  }
+  for (const data of [[2, 2, 1], [1, 3, 1], [2, 2, 1, 2, 0], [1, 2, 2], [0]])
+    assert.equal(ringState(Uint8Array.from(data), 2), undefined)
 })

@@ -1,3 +1,5 @@
+import { observation } from "./diagnostics.ts"
+import { available, ring, ringState } from "./finder.ts"
 import { Multipoint } from "./multipoint.ts"
 import { Decoder, encode, type Request } from "./protocol.ts"
 import { profile, versionAllows, stickNoiseReduction, type Model } from "./models.ts"
@@ -19,12 +21,14 @@ export class Session {
   private port: SerialPort
   private reader?: ReadableStreamDefaultReader<Uint8Array>
   private reading?: Promise<void>
+  private locate?: { position: number; phase: "queued" | "active" | "stop" }
+  private ringTimer?: number
   private fitTimer?: number
   private fitQueued = false
   private reads = new Set<number>()
   private changes: Job[] = []
   private running?: Promise<void>
-  private waiting?: { command: number; id: number; finish: () => void }
+  private waiting?: { command: number; id: number; finish: (data?: Uint8Array) => void }
   private revisions = new Map<keyof State, number>()
   private issued = new Map<number, number>()
   private latest = new Map<number, number>()
@@ -41,6 +45,7 @@ export class Session {
   private progress: Progress = { opened: false, sent: 0, bytes: 0, frames: 0 }
   private retry?: number
   private writer?: WritableStreamDefaultWriter<Uint8Array>
+  observe?: (code: number, result: ReturnType<typeof observation>) => void
   onProgress: (progress: Progress) => void = () => {}
   private handleDisconnect = () => this.lost()
   onData: (state: State, pending: Preview, timings: Timings) => void = () => {}
@@ -89,10 +94,68 @@ export class Session {
 
   refresh() {
     for (const command of queries(this.model)) this.reads.add(command)
+    if (this.model === "B157" && stickNoiseReduction(this.state.firmware)) this.reads.add(0xc01e)
     this.pump()
   }
 
+  find(position: number) {
+    if (!this.ready || this.closed || this.locate || !available(this.model, this.state, position)) return
+    this.locate = { position, phase: "queued" }
+    this.state.finder = { position, message: "Demande en attente…" }
+    this.ringTimer = window.setTimeout(() => this.stopFinding(), 8000)
+    this.publish()
+    this.pump()
+  }
+
+  stopFinding() {
+    if (!this.locate || this.closed) return
+    clearTimeout(this.ringTimer)
+    if (this.locate.phase === "queued") {
+      this.locate = undefined
+      delete this.state.finder
+    } else {
+      this.locate.phase = "stop"
+      this.state.finder = { position: this.locate.position, message: "Arrêt demandé…" }
+      this.pump()
+    }
+    this.publish()
+  }
+
+  private async locateStep(job: NonNullable<Session["locate"]>) {
+    const { position, phase } = job
+    const start = phase === "queued"
+    if (start && !available(this.model, this.state, position)) return this.stopFinding()
+    if (start) job.phase = "active"
+    const status = (message: string) => {
+      this.state.finder = { position, message }
+      this.publish()
+    }
+    status(start ? "Sonnerie demandée…" : "Arrêt demandé…")
+    await this.exchange(ring(position, start))
+    if (this.closed || (start && job.phase === "stop")) return
+    const reply = await this.exchange([0xc002], 300)
+    if (this.closed || (start && job.phase === "stop")) return
+    const ringing = reply && ringState(reply, position)
+    if (start) {
+      status(ringing ? "Sonnerie confirmée" : "Sonnerie non confirmée")
+    } else if (ringing === false) {
+      this.locate = undefined
+      this.state.finder = { message: "Arrêt confirmé" }
+      this.publish()
+    } else {
+      // Keep Stop available if the device did not confirm the end.
+      job.phase = "active"
+      status("Arrêt non confirmé. Gardez l’appareil éloigné et réessayez.")
+      this.onWarning("Arrêt de la sonnerie non confirmé.")
+    }
+  }
+
+  private get locatePending() {
+    return this.locate && this.locate.phase !== "active"
+  }
+
   testFit() {
+    if (this.locate) return
     if (!this.ready || this.closed || !profile(this.model).fitTest || this.state.fit === "running")
       return
     this.fitQueued = true
@@ -128,13 +191,23 @@ export class Session {
       .catch(() => this.lost())
       .finally(() => {
         this.running = undefined
-        if (this.fitQueued || this.changes.length || this.multipoint.queued || this.reads.size)
+        if (
+          this.locatePending ||
+          this.fitQueued ||
+          this.changes.length ||
+          this.multipoint.queued ||
+          this.reads.size
+        )
           this.pump()
       })
   }
 
   private async drain() {
     while (!this.closed) {
+      if (this.locate && this.locatePending) {
+        await this.locateStep(this.locate)
+        continue
+      }
       if (this.fitQueued) {
         this.fitQueued = false
         this.fitTimer = window.setTimeout(() => {
@@ -247,11 +320,11 @@ export class Session {
     this.issued.set(id, command)
     this.latest.set(command, id)
     // Arm before write(): a reply can arrive before the write promise settles.
-    const response = new Promise<void>((resolve) => {
-      const finish = () => {
+    const response = new Promise<Uint8Array | undefined>((resolve) => {
+      const finish = (data?: Uint8Array) => {
         clearTimeout(timer)
         this.waiting = undefined
-        resolve()
+        resolve(data)
       }
       const timer = setTimeout(finish, timeout)
       this.waiting = { command, id, finish }
@@ -266,7 +339,7 @@ export class Session {
       writer.releaseLock()
       this.writer = undefined
     }
-    await response
+    return response
   }
 
   private async listen(reader: ReadableStreamDefaultReader<Uint8Array>) {
@@ -296,7 +369,7 @@ export class Session {
           const waiting = this.waiting
           if (waiting?.command === command && frame.id === waiting.id) {
             if (this.echoedIds.size < 2) this.echoedIds.add(frame.id)
-            waiting.finish()
+            waiting.finish(frame.data)
           }
           if (
             command === 0xc028 &&
@@ -311,6 +384,8 @@ export class Session {
             this.pump()
           }
           const patch = decode(frame, this.state, this.model)
+          if (this.observe && command >= 0xc000 && command < 0xd000 && this.latest.has(command))
+            this.observe(command, observation(command, patch))
           if ("dual" in patch && !patch.dual) this.multipoint.close()
           if (Object.keys(patch).length) {
             for (const key of Object.keys(patch) as (keyof State)[]) {
@@ -359,6 +434,22 @@ export class Session {
   async close() {
     if (this.closed) return
     this.closed = true
+    clearTimeout(this.ringTimer)
+    if (this.locate && this.locate.phase !== "queued" && this.port.writable) {
+      // Queue one last stop behind any pending write before releasing the port.
+      const ownsLock = !this.writer
+      const writer = this.writer ?? this.port.writable.getWriter()
+      try {
+        await Promise.race([
+          writer.write(encode((this.id % 255) + 1, ring(this.locate.position, false))),
+          new Promise((resolve) => setTimeout(resolve, 300)),
+        ])
+      } catch {
+        /* The transport may already be gone. */
+      } finally {
+        if (ownsLock) writer.releaseLock()
+      }
+    }
     this.multipoint.close()
     this.port.removeEventListener("disconnect", this.handleDisconnect)
     clearTimeout(this.fitTimer)

@@ -22,11 +22,13 @@ export type State = OptionsState & {
   anc?: number
   lastAnc?: number
   eq?: number
+  finder?: { position?: number; message: string }
   fit?: "running" | "timeout" | number[]
   bands?: Band[]
   precisionBands?: Band[]
   gains?: number[]
   filters?: number[]
+  speakerBass?: { enabled: boolean; strength: number }
   bass?: { enabled: boolean; level: number }
   dual?: boolean
   latency?: boolean
@@ -47,7 +49,7 @@ export function demo(model: Model): State {
     ),
     ...(firmware ? { firmware } : {}),
     anc: p.anc ? 1 : undefined,
-    eq: 0,
+    eq: p.presetIds[0],
     ...(p.customMode ? demoSimple() : {}),
     bands: audioOptions(model).some((o) => o.key === "advanced") ? neutralBands() : undefined,
     bass: p.bassSteps ? { enabled: false, level: 0 } : undefined,
@@ -78,7 +80,7 @@ export function queries(model: Model) {
     ...(p.anc ? [0xc01e] : []),
     p.eqRead,
 
-    ...(p.bassSteps ? [0xc04e] : []),
+    ...(p.bassSteps || p.speaker ? [0xc04e] : []),
     0xc041,
     ...(p.inEar ? [0xc00e] : []),
     ...(p.dual ? [0xc027] : []),
@@ -148,7 +150,7 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       if (d.length % 3 !== 0 || (model === "B157" && !stickNoiseReduction(current.firmware))) return {}
       const patch: State = {}
       for (let i = 0; i < d.length; i += 3) {
-        const value = d[i + 1]
+        const value = d[i + 1] === 253 ? 4 : d[i + 1]
         if (d[i] === 2 && value >= 1 && value <= 4) patch.lastAnc = value
         if (d[i] !== 1) continue
         const anc = value === 254 ? 7 : value || 5
@@ -189,6 +191,10 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return bands ? { bands } : {}
     }
     case 0xc04e: {
+      if (model && profile(model).speaker)
+        return d.length === 2 && flag(d[0]) && d[1] <= 10
+          ? { speakerBass: { enabled: !!d[0], strength: d[1] } }
+          : {}
       const steps = model && profile(model).bassSteps
       if (!steps || d.length < 2 || !flag(d[0])) return {}
       const level = steps.indexOf(d[1]) + 1
@@ -254,6 +260,8 @@ export type Change = Partial<
     | "precisionBands"
     | "precision"
     | "night"
+    | "finder"
+    | "speakerBass"
     | "fit"
     | "reportedModel"
     | "colorId"
@@ -261,7 +269,7 @@ export type Change = Partial<
     | "filters"
     | "lastAnc"
   >
-> & { gesture?: Gesture }
+> & { gesture?: Gesture; speakerBoost?: boolean }
 export function update(
   model: Model,
   state: State,
@@ -275,9 +283,25 @@ export function update(
     )
   )
     throw Error("Profil en lecture seule")
+  if (change.speakerBoost !== undefined) {
+    const value = state.speakerBass
+    if (
+      !p.speaker ||
+      !value ||
+      !value.strength ||
+      typeof change.speakerBoost !== "boolean" ||
+      (change.speakerBoost && (state.spatial !== 0 || state.night !== 0))
+    )
+      throw Error("Boost Bass indisponible")
+    return {
+      read: 0xc04e,
+      write: [0xf051, [+change.speakerBoost, value.strength]],
+      patch: { speakerBass: { ...value, enabled: change.speakerBoost } },
+    }
+  }
   if (
     (change.eq !== undefined || change.gains) &&
-    (state.precision || state.night || (p.speaker && state.spatial))
+    (state.precision || state.night || (p.speaker && (state.spatial !== 0 || state.night !== 0)))
   )
     throw Error("Mode audio incompatible")
   if (
@@ -323,7 +347,7 @@ export function update(
     state.eq !== undefined &&
     !state.endurance &&
     state.leakage !== 2 &&
-    (p.presets[eq] || p.customMode === eq)
+    (p.presetIds.includes(eq) || p.customMode === eq)
   )
     return setting([p.eqWrite, [eq, 0]], p.eqRead, { eq })
   if (bass && state.bass && p.bassSteps) {

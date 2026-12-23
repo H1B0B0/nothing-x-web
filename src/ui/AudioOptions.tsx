@@ -1,3 +1,4 @@
+import { Explore } from "./Explore"
 import { EqLibrary } from "./EqLibrary"
 import { useState } from "react"
 import { audioOptions, blocked, type AudioOption } from "../device/audioOptions"
@@ -11,6 +12,24 @@ export function AudioOptions({ device: d }: { device: Device }) {
   return (
     <section className="space-y-4 border-t border-soft/20 pt-5">
       <h3 className="font-medium">Réglages audio</h3>
+      {d.profile.speaker && d.state.speakerBass && (
+        <div>
+          <Switch
+            label="Boost Bass"
+            value={
+              d.state.speakerBass.strength &&
+              (d.state.speakerBass.enabled || (d.state.spatial === 0 && d.state.night === 0))
+                ? d.state.speakerBass.enabled
+                : undefined
+            }
+            toggle={(speakerBoost) => d.change({ speakerBoost })}
+          />
+          <p className="text-xs text-soft">
+            Conserve le niveau de l’enceinte. Une intensité valide est nécessaire. Désactivez le mode
+            nuit et l’audio spatial avant activation.
+          </p>
+        </div>
+      )}
       <CustomEq device={d} />
       {options.map((o) => (
         <Setting key={o.key} device={d} option={o} />
@@ -20,6 +39,9 @@ export function AudioOptions({ device: d }: { device: Device }) {
       )}
       {d.model === "B192" && d.state.advanced === 1 && (
         <DriverBands name="Principal" bands={d.state.bands} />
+      )}
+      {d.model === "B192" && d.state.advanced === 1 && d.state.bands && (
+        <Explore values={d.state.bands} />
       )}
       {d.model !== "B192" &&
         d.state.advanced === 1 &&
@@ -184,6 +206,7 @@ function Bands({ device, initial }: { device: Device; initial: Band[] }) {
 export function CustomEq({ device }: { device: Device }) {
   const { state, profile } = device
   const current = state.eq === profile.customMode
+  if (profile.speaker && (state.spatial !== 0 || state.night !== 0)) return null
   if (!profile.customMode || state.eq === undefined || state.advanced || state.precision || state.studio)
     return null
   return (

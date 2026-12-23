@@ -4,6 +4,7 @@
 import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
 import { setImmediate } from "node:timers/promises"
+import { positions } from "../../src/device/finder.ts"
 import { Session } from "../../src/device/session.ts"
 import { profile, revisions } from "../../src/device/models.ts"
 import { Decoder, encode } from "../../src/device/protocol.ts"
@@ -28,6 +29,32 @@ async function replay(model, hardware, rule) {
   }))
   const rows = fields.map(({ location, actions }) => [...location, actions.at(-1)])
   const decoder = new Decoder()
+  const modes = [1, 2, 3, 4, 7, 5].filter((_, i) => rule.capabilities.ancLevel & (1 << i))
+  const p = profile(model, firmware)
+  assert.deepEqual(
+    p.anc ? [...p.levels, 5, ...(p.passThrough ? [7] : [])].sort() : [],
+    [...modes].sort(),
+    hardware,
+  )
+  const dirac = rule.parameters.diracOpteo
+  const mask = dirac || rule.capabilities.eq
+  const presetIds = (dirac ? [7, 0, 1, 2, 3, 4, 5, 6, 8] : [0, 1, 2, 3, 5, 6, 7]).filter(
+    (_, bit) => mask & (1 << bit),
+  )
+  if (mask)
+    assert.deepEqual(
+      [...p.presetIds, ...(p.customMode ? [p.customMode] : [])].sort(),
+      [...presetIds].sort(),
+      hardware,
+    )
+  let eq = presetIds[0] ?? 0
+  const presets = [],
+    boost = []
+  let bass = [0, p.speaker ? 5 : 0]
+  let anc = 5
+  const noise = [],
+    finder = []
+  const cells = p.batteryIds
   let input
   const warnings = [],
     writes = []
@@ -45,10 +72,46 @@ async function replay(model, hardware, rule) {
         let reply = []
         switch (command) {
           case 0xc007:
-            reply = [1, profile(model).batteryIds[0], 76]
+            reply = [cells.length, ...cells.flatMap((id) => [id, 76])]
             break
           case 0xc042:
             reply = [...new TextEncoder().encode(firmware)]
+            break
+          case 0xc01e:
+            reply = [1, anc === 4 ? 253 : anc === 7 ? 254 : anc === 5 ? 0 : anc, 0]
+            break
+          case 0xf00f:
+            anc = data[1]
+            noise.push(frameData(data))
+            break
+          case 0xf002:
+            finder.push(frameData(data))
+            break
+          case 0xc002: {
+            const row = finder.at(-1)
+            reply = row.length === 1 ? [2, 2, row[0], 3, row[0]] : [1, ...row]
+            break
+          }
+          case 0xc01f:
+          case 0xc050:
+            reply = [eq, 0]
+            break
+          case 0xc072:
+          case 0xc04f:
+          case 0xc067:
+            reply = [0]
+            break
+          case 0xc04e:
+            reply = bass
+            break
+          case 0xf051:
+            bass = frameData(data)
+            boost.push(bass)
+            break
+          case 0xf010:
+          case 0xf01d:
+            eq = data[0]
+            presets.push([command, ...data])
             break
           case 0xc018:
             reply = [rows.length, ...rows.flat()]
@@ -99,7 +162,77 @@ async function replay(model, hardware, rule) {
         unique.add([hardware, ...location, action].join("."))
       }
     }
-    return { firmware, commands: writes.length }
+    for (const mode of [1, 2, 3, 4, 5, 7]) {
+      if (!modes.includes(mode)) {
+        assert.throws(() => session.change({ anc: mode }), hardware)
+        continue
+      }
+      session.change({ anc: mode })
+      await setImmediate()
+      assert.equal(state.anc, mode)
+      assert.deepEqual(noise.at(-1), [1, mode, 0])
+    }
+    assert.equal(noise.length, modes.length)
+    for (const id of presetIds) {
+      session.change({ eq: id })
+      await setImmediate()
+      assert.deepEqual(presets.at(-1), [dirac ? 0xf01d : 0xf010, id, 0])
+      assert.equal(state.eq, id)
+    }
+    assert.equal(presets.length, presetIds.length)
+    if (rule.capabilities.ultraBass) {
+      const speaker = hardware === "E494" || hardware === "E495"
+      const steps = speaker ? [5] : rule.parameters.ultraBassType === 3 ? [5, 10] : [2, 4, 6, 8, 10]
+      for (const [index, strength] of steps.entries()) {
+        session.change(speaker ? { speakerBoost: true } : { bass: { enabled: true, level: index + 1 } })
+        await setImmediate()
+        assert.deepEqual(boost.at(-1), [1, strength])
+        assert.equal((state.speakerBass ?? state.bass).enabled, true)
+      }
+      session.change(speaker ? { speakerBoost: false } : { bass: { enabled: false, level: 0 } })
+      await setImmediate()
+      assert.deepEqual(boost.at(-1), [0, speaker ? 5 : 0])
+      assert.equal((state.speakerBass ?? state.bass).enabled, false)
+    }
+    const expected = {
+      B181: [5],
+      B191: [],
+      E494: [],
+      E495: [],
+      B170: [6],
+      B175: [6],
+      B186: [6],
+      B192: [6],
+      B164: [6],
+    }[model] ?? [2, 3]
+    assert.deepEqual(positions(model), expected)
+    for (const id of expected) {
+      session.find(id)
+      await setImmediate()
+      assert.equal(state.finder.message, "Sonnerie confirmée")
+      session.stopFinding()
+      await setImmediate()
+      assert.equal(state.finder.message, "Arrêt confirmé")
+      assert.deepEqual(
+        finder.slice(-2),
+        id === 5
+          ? [[1], [0]]
+          : [
+              [id, 1],
+              [id, 0],
+            ],
+      )
+    }
+    assert.equal(finder.length, 2 * expected.length)
+    assert.deepEqual(warnings, [])
+    return {
+      firmware,
+      commands: writes.length,
+      presets: presets.length,
+      boost: boost.length,
+      noise: noise.length,
+      finder: finder.length,
+    }
   } finally {
     await session.close()
   }
@@ -137,6 +270,10 @@ const summary = {
   audioRules: runs.length,
   writes: runs.reduce((n, r) => n + r.commands, 0),
   uniqueGestures: unique.size,
+  presets: runs.reduce((n, r) => n + r.presets, 0),
+  boost: runs.reduce((n, r) => n + r.boost, 0),
+  noise: runs.reduce((n, r) => n + r.noise, 0),
+  finder: runs.reduce((n, r) => n + r.finder, 0),
 }
 if (inputData.replay)
   assert.deepEqual({ summary, result }, inputData.replay, "The run differs from the packaged report")

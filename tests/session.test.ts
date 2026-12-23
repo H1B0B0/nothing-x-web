@@ -185,3 +185,25 @@ test("a late Ear (stick) version response starts a gated mode read even when the
   assert.deepEqual([...device.requests.find((r) => r.command === 0xc01e)!.data], [3])
   assert.equal(device.state.anc, 1)
 })
+
+test("do not replay a queued or duplicate ring, always stop on session close", async (t) => {
+  const { session, device } = await fixture(t, 0xc042)
+  session.find(2)
+  session.stopFinding()
+  device.reply(device.requests.at(-1)!, [49])
+  await setImmediate()
+  const writes = () => device.requests.filter((r) => r.command === 0xf002).map((r) => [...r.data])
+  assert.deepEqual(writes(), [])
+  session.find(3)
+  assert.deepEqual(writes(), [])
+  session.find(2)
+  session.find(2)
+  await setImmediate()
+  assert.deepEqual(writes(), [[2, 1]])
+  assert.equal(device.state.finder?.message, "Sonnerie non confirmée")
+  await session.close()
+  assert.deepEqual(writes(), [
+    [2, 1],
+    [2, 0],
+  ])
+})

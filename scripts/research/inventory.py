@@ -136,7 +136,7 @@ def inventory(base, catalogue=None):
                       for k in features if config.get(k)}
             bounds = {k: config[k] for k in ("minFirmware", "maxFirmware", "maxVersion", "otherVersion") if config.get(k)}
             protocols = {k: v for k, v in config.items() if k.endswith("Protocol") and model in codes}
-            flags = ("dualConnectionReboot", "mutuallyExclusive", "spaceOrAdvance",
+            flags = ("diracOpteo", "dualConnectionReboot", "mutuallyExclusive", "spaceOrAdvance",
                      "spatialUltraBassExclusive", "exclusiveSpaceNightEq", "advancedEqTotalGain",
                      "ultraBassType", "testFitDuration", "buttonPosition", "useAudiodoSpatial",
                      "notUsePhoneSpatial", "maxForecastDays", "dialHeight", "dialWidth",

@@ -1,9 +1,27 @@
+import { LivePulse } from "./LivePulse"
 import { WatchChannels } from "./WatchChannels"
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { BluetoothOff, BluetoothSearching, RefreshCw, Watch as WatchIcon } from "lucide-react"
 import type { Watches, WatchInfo } from "../device/useWatches"
 import { watchIdentity, type WatchModel } from "../device/watchModels"
 
+const Activity = lazy(() => import("./Activity"))
+function WatchFiles({ model }: { model?: WatchModel }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details
+      className={model ? "card" : "rounded-3xl bg-tile px-5 py-4"}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-medium">Activité · Fichiers locaux</summary>
+      {open && (
+        <Suspense fallback={<p>Ouverture…</p>}>
+          <Activity d398={!model || model.id === "D398"} />
+        </Suspense>
+      )}
+    </details>
+  )
+}
 const DialEditor = lazy(() => import("./DialEditor"))
 function Dial({ model }: { model?: WatchModel }) {
   const [open, setOpen] = useState(false)
@@ -106,12 +124,16 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
         <BluetoothSearching size={18} />
         {pending ? "Connexion…" : "Choisir une montre"}
       </button>
-      <p className="text-center text-xs text-soft">Lecture Bluetooth locale · Aucune donnée de santé</p>
+      <p className="text-center text-xs text-soft">Aucune mesure de santé à la connexion</p>
       {error && (
         <p role="alert" className="text-soft">
           {error}
         </p>
       )}
+      <WatchFiles
+        model={models.length === 1 ? models[0] : undefined}
+        key={"data" + models.map((m) => m.id).join()}
+      />
       <Dial model={models.length === 1 ? models[0] : undefined} key={models.map((m) => m.id).join()} />
     </fieldset>
   )
@@ -222,6 +244,8 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
             {model && !watch.color && " Coloris illustratif."}
           </p>
         </div>
+        <WatchFiles model={model} key={watch.source.id + "-files"} />
+        <LivePulse source={watch.server} key={watch.source.id + "-pulse"} />
         {model && <Dial model={model} key={watch.source.id + "-dial"} />}
         <WatchChannels watch={watch} key={watch.source.id} />
       </div>

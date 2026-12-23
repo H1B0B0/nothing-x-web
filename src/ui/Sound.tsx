@@ -115,8 +115,8 @@ export function Sound({ device: d }: { device: Device }) {
         ) : (
           <Wave preset={state.eq} compact={!!p.bassSteps} />
         )}
-        <div className={p.presets.length === 4 ? "flex gap-1.5" : "grid grid-cols-3 gap-2"}>
-          {(p.presets.length === 4 ? [0, 3, 2, 1] : [0, 3, 1, 5, 2, 4]).map((n) => (
+        <div className={p.presetIds.length === 4 ? "flex gap-1.5" : "grid grid-cols-3 gap-2"}>
+          {p.presetIds.map((n) => (
             <button
               key={n}
               disabled={
@@ -125,7 +125,7 @@ export function Sound({ device: d }: { device: Device }) {
                 !!state.studio ||
                 !!state.precision ||
                 !!state.night ||
-                (p.speaker && !!state.spatial) ||
+                (p.speaker && (state.spatial !== 0 || state.night !== 0)) ||
                 !!state.endurance ||
                 state.leakage === 2
               }

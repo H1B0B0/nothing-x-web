@@ -195,12 +195,12 @@ export const copy = {
   },
   B184: {
     en: [
-      "Tune the Buds 2 Plus for music with six presets and adaptive or fixed noise reduction.",
+      "Tune the Buds 2 Plus for music with five presets and adaptive or fixed noise reduction.",
       "Can I keep the same cancellation level on my commute?",
       "In Réduction, choose Faible, Moyen or Élevé instead of Adaptatif. Compare the same song at a comfortable volume before adjusting the EQ so you can hear what each change does.",
     ],
     fr: [
-      "Adaptez vos Buds 2 Plus à la musique avec six profils et une réduction de bruit fixe ou adaptative.",
+      "Adaptez vos Buds 2 Plus à la musique avec cinq profils et une réduction de bruit fixe ou adaptative.",
       "Puis-je garder une intensité constante pendant un trajet ?",
       "Sous Réduction, choisissez Faible, Moyen ou Élevé au lieu d’Adaptatif. Comparez le même morceau à volume confortable avant d’ajuster l’égaliseur pour entendre l’effet de chaque réglage.",
     ],
@@ -243,12 +243,12 @@ export const copy = {
   },
   B175: {
     en: [
-      "Explore Dirac and genre presets on Headphone Pro and check dual connection from the dashboard.",
+      "Explore music presets on Headphone Pro and check dual connection from the dashboard.",
       "Can the headset stay paired to my phone?",
       "If Double connexion is available, enable it for two audio sources. If the web controls cannot connect, close any competing control app on the phone and retry on your computer.",
     ],
     fr: [
-      "Écoutez les profils Dirac et musicaux du Headphone Pro et vérifiez la double connexion sur le tableau de bord.",
+      "Écoutez les profils musicaux du Headphone Pro et vérifiez la double connexion sur le tableau de bord.",
       "Le casque peut-il rester associé à mon téléphone ?",
       "Si Double connexion est disponible, activez-la pour deux sources audio. Si les commandes web ne répondent pas, fermez toute autre application de contrôle sur le téléphone et réessayez sur l’ordinateur.",
     ],

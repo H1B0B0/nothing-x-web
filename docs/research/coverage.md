@@ -4,9 +4,33 @@ The Android tables contain **27 product names** across **31 hardware references*
 
 Across 55 configuration records, the audit counts 91 distinct capability fields and 119 model and button combinations. Each combination uses a device, button and gesture tuple. Left and right configurations can share a template.
 
-Of 373 model and capability pairs, 102 have a corresponding control in the PWA, 122 have partial coverage and 149 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
+Of 373 model and capability pairs, 145 have a corresponding control in the PWA, 107 have partial coverage and 121 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
 
 A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.
+
+Watch activity reports use local GPX files. Heart rate requires the optional standard GATT sensor or a supported local recording. The additional D398 record readers need decoded files. These partial entries do not imply private watch synchronisation.
+
+## Remaining work by area
+
+This table includes every partial or missing pair once. Each device section below lists the exact fields in each category.
+
+| Area | Pairs | Remaining dependency | Fields |
+| --- | ---: | --- | --- |
+| Local watch files | 6 | The PWA edits backgrounds and reads GPX tracks. Installing a face or retrieving a workout from the watch needs a connected transfer session. | dial, exerciseReport |
+| Watch measurements | 15 | Pulse notifications require an exposed Heart Rate service. Additional local record readers cover decoded Watch Pro 2 data only. Private history sync is unverified. | heartRate, bloodOxygen, sleep, stress, todayActivities |
+| Watch services | 11 | The service contract, account or data provider and device transfer path are missing. | aiDial, aiCoach, aiRecording, chatGPT, weatherUpdate, epo |
+| Phone integration | 18 | A browser cannot assume system notification, call, contacts, calendar or media privileges. The watch session is also missing. | appNotification, notification, callReminder, frequentContacts, calendarSync, musicPlayback, quickReply |
+| Watch settings | 42 | A supported watch session and version-specific state readback are missing. Alarm and target record examples alone do not enable watch writes. | alarms, commonSports, dnd, dndScheduled, findDevice, goal, hour24, length, reminder, temperature, wakeOn, weight, widgets, worldClock, workoutDetection, quickGestures, aiCrownShortcut, videoDial |
+| Private health features | 22 | These features need a supported watch session, consent for sensitive data and verified units, history or configuration layouts. | healthInfo, healthMonitoring, healthReminder, activeScore, cycles, trainingLoad, cyclesSwitch, healthInterval, heartRateInterval, maxOxy, sleepAdvance, sleepMode, sleepSwitch |
+| Source services | 5 | The app has separate note, recording or sync integrations. A button assignment cannot retrieve a recording or synchronise an account. | essentialSync, recording, isEssentialNote |
+| Audio routing | 5 | The serial profile cannot establish a second speaker link or a system broadcast route. Peer discovery and group control remain unverified. | supportAuracast, supportPartyMode, supportStereMode |
+| Pairing management | 3 | The current host list supports secondary connection changes. Forgetting a device is a separate persistent operation with no verified web flow. | dualConnectionDelete |
+| Audio protocol | 5 | The command association, accepted values, units or transition rules still need verification for this model. | powerOffTime, adapterVolume, supportMoreVolumeMode |
+| Calibration | 11 | Existing profiles may be selectable. The measurement and calibration procedures are missing. | transparencyModeCalibration, personalizedAnc, audiodo, mimi |
+| Audio processing | 44 | Processing depends on mode combinations, version and response shape. Some curves and modes are read-only. Speaker boost preserves an existing strength. | advancedEq, diracOpteoSupport, spatialAudio, supportMiddleEq, supportStudio, supportSoundMode, ultraBass, noiseReduction |
+| Gesture integrations | 33 | The web client maps configurable gesture slots. Platform actions, service integrations and fixed actions can depend on the phone. | controls, magicButton, smartKnob, clipSmartDial |
+| Local diagnostics | 1 | The PWA checks live read responses. It does not enter the factory test session, collect hardware logs or upload a service report. | selfCheckTool |
+| Local EQ gallery | 7 | The PWA includes original local curves and comparison. It has no connection to the official online catalogue. | supportExplore |
 
 ## Gesture audit
 
@@ -57,116 +81,116 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 
 ### Ear (2) · B155
 
-- **Mapped (4)** customEQ, dualConnection, earTipFitTest, highQualityAudio
-- **Partial (5)** advancedEq, ancLevel, controls, mimi, personalizedAnc
+- **Mapped (5)** ancLevel, customEQ, dualConnection, earTipFitTest, highQualityAudio
+- **Partial (4)** advancedEq, controls, mimi, personalizedAnc
 - **Missing (0)** —
 
 ### Ear (stick) · B157
 
-- **Mapped (1)** customEQ
-- **Partial (4)** advancedEq, ancLevel, controls, noiseReduction
+- **Mapped (2)** ancLevel, customEQ
+- **Partial (3)** advancedEq, controls, noiseReduction
 - **Missing (0)** —
 
 ### Ear (a) · B162
 
-- **Mapped (5)** customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
-- **Partial (2)** ancLevel, controls
+- **Mapped (6)** ancLevel, customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
+- **Partial (1)** controls
 - **Missing (0)** —
 
 ### CMF Buds Pro · B163
 
-- **Mapped (1)** customEQ
-- **Partial (2)** ancLevel, controls
+- **Mapped (2)** ancLevel, customEQ
+- **Partial (1)** controls
 - **Missing (0)** —
 
 ### CMF Neckband Pro · B164
 
-- **Mapped (3)** customEQ, dualConnection, ultraBass
-- **Partial (3)** ancLevel, controls, spatialAudio
+- **Mapped (4)** ancLevel, customEQ, dualConnection, ultraBass
+- **Partial (2)** controls, spatialAudio
 - **Missing (0)** —
 
 ### CMF Buds · B168
 
-- **Mapped (3)** customEQ, dualConnection, ultraBass
-- **Partial (3)** ancLevel, controls, diracOpteoSupport
+- **Mapped (4)** ancLevel, customEQ, dualConnection, ultraBass
+- **Partial (2)** controls, diracOpteoSupport
 - **Missing (0)** —
 
 ### Headphone (1) · B170
 
-- **Mapped (5)** customEQ, dualConnection, earDetection, highQualityAudio, ultraBass
-- **Partial (7)** advancedEq, ancLevel, audiodo, controls, eq, magicButton, spatialAudio
-- **Missing (2)** findDevice, supportExplore
+- **Mapped (8)** ancLevel, customEQ, dualConnection, earDetection, eq, findDevice, highQualityAudio, ultraBass
+- **Partial (6)** advancedEq, audiodo, controls, magicButton, spatialAudio, supportExplore
+- **Missing (0)** —
 
 ### Ear · B171
 
-- **Mapped (5)** customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
-- **Partial (4)** advancedEq, ancLevel, controls, mimi
+- **Mapped (6)** ancLevel, customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
+- **Partial (3)** advancedEq, controls, mimi
 - **Missing (0)** —
 
 ### CMF Buds Pro 2 · B172
 
-- **Mapped (5)** customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
-- **Partial (5)** ancLevel, controls, diracOpteoSupport, smartKnob, spatialAudio
+- **Mapped (6)** ancLevel, customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
+- **Partial (4)** controls, diracOpteoSupport, smartKnob, spatialAudio
 - **Missing (0)** —
 
 ### Ear (3) · B173
 
-- **Mapped (8)** callTransparency, customEQ, dualConnection, earTipFitTest, highQualityAudio, superMic, ultraBass, walkieTalkieMode
-- **Partial (6)** advancedEq, ancLevel, audiodo, controls, eq, spatialAudio
-- **Missing (2)** essentialSync, supportExplore
+- **Mapped (10)** ancLevel, callTransparency, customEQ, dualConnection, earTipFitTest, eq, highQualityAudio, superMic, ultraBass, walkieTalkieMode
+- **Partial (5)** advancedEq, audiodo, controls, spatialAudio, supportExplore
+- **Missing (1)** essentialSync
 
 ### Ear (open) · B174
 
-- **Mapped (2)** customEQ, dualConnection
-- **Partial (3)** advancedEq, controls, eq
+- **Mapped (3)** customEQ, dualConnection, eq
+- **Partial (2)** advancedEq, controls
 - **Missing (1)** adapterVolume
 
 ### CMF Headphone Pro · B175
 
-- **Mapped (3)** customEQ, dualConnection, highQualityAudio
-- **Partial (5)** ancLevel, audiodo, controls, diracOpteoSupport, spatialAudio
-- **Missing (2)** findDevice, powerOffTime
+- **Mapped (5)** ancLevel, customEQ, dualConnection, findDevice, highQualityAudio
+- **Partial (4)** audiodo, controls, diracOpteoSupport, spatialAudio
+- **Missing (1)** powerOffTime
 
 ### CMF Buds 2 · B179
 
-- **Mapped (4)** customEQ, dualConnection, earTipFitTest, ultraBass
-- **Partial (4)** ancLevel, controls, diracOpteoSupport, spatialAudio
+- **Mapped (5)** ancLevel, customEQ, dualConnection, earTipFitTest, ultraBass
+- **Partial (3)** controls, diracOpteoSupport, spatialAudio
 - **Missing (0)** —
 
 ### Ear (1) · B181
 
-- **Mapped (0)** —
-- **Partial (3)** ancLevel, controls, eq
-- **Missing (1)** findDevice
+- **Mapped (3)** ancLevel, eq, findDevice
+- **Partial (1)** controls
+- **Missing (0)** —
 
 ### Ear (a) · B183
 
-- **Mapped (5)** customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
-- **Partial (3)** ancLevel, controls, eq
+- **Mapped (7)** ancLevel, customEQ, dualConnection, earTipFitTest, eq, highQualityAudio, ultraBass
+- **Partial (1)** controls
 - **Missing (0)** —
 
 ### CMF Buds 2 Plus · B184
 
-- **Mapped (5)** customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
-- **Partial (5)** ancLevel, audiodo, controls, diracOpteoSupport, spatialAudio
+- **Mapped (6)** ancLevel, customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
+- **Partial (4)** audiodo, controls, diracOpteoSupport, spatialAudio
 - **Missing (0)** —
 
 ### CMF Buds 2a · B185
 
-- **Mapped (3)** customEQ, dualConnection, ultraBass
-- **Partial (3)** ancLevel, controls, diracOpteoSupport
+- **Mapped (4)** ancLevel, customEQ, dualConnection, ultraBass
+- **Partial (2)** controls, diracOpteoSupport
 - **Missing (0)** —
 
 ### Headphone (a) · B186
 
-- **Mapped (4)** customEQ, dualConnection, highQualityAudio, ultraBass
-- **Partial (6)** advancedEq, ancLevel, controls, eq, magicButton, spatialAudio
-- **Missing (4)** findDevice, powerOffTime, supportExplore, transparencyModeCalibration
+- **Mapped (7)** ancLevel, customEQ, dualConnection, eq, findDevice, highQualityAudio, ultraBass
+- **Partial (5)** advancedEq, controls, magicButton, spatialAudio, supportExplore
+- **Missing (2)** powerOffTime, transparencyModeCalibration
 
 ### CMF Buds Pro 2 · B187
 
-- **Mapped (5)** customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
-- **Partial (5)** ancLevel, controls, diracOpteoSupport, smartKnob, spatialAudio
+- **Mapped (6)** ancLevel, customEQ, dualConnection, earTipFitTest, highQualityAudio, ultraBass
+- **Partial (4)** controls, diracOpteoSupport, smartKnob, spatialAudio
 - **Missing (0)** —
 
 ### CMF Clip Pro · B189
@@ -177,9 +201,9 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 
 ### Ear (3a) · B190
 
-- **Mapped (4)** customEQ, dualConnection, earTipFitTest, highQualityAudio
-- **Partial (5)** advancedEq, ancLevel, controls, eq, spatialAudio
-- **Missing (4)** essentialSync, recording, selfCheckTool, supportExplore
+- **Mapped (6)** ancLevel, customEQ, dualConnection, earTipFitTest, eq, highQualityAudio
+- **Partial (5)** advancedEq, controls, selfCheckTool, spatialAudio, supportExplore
+- **Missing (2)** essentialSync, recording
 
 ### Ear (note) · B191
 
@@ -189,54 +213,54 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 
 ### Headphone (1) Pro · B192
 
-- **Mapped (4)** customEQ, dualConnection, earDetection, highQualityAudio
-- **Partial (8)** advancedEq, ancLevel, audiodo, controls, eq, spatialAudio, supportMiddleEq, supportStudio
-- **Missing (3)** findDevice, supportAuracast, supportExplore
+- **Mapped (7)** ancLevel, customEQ, dualConnection, earDetection, eq, findDevice, highQualityAudio
+- **Partial (7)** advancedEq, audiodo, controls, spatialAudio, supportExplore, supportMiddleEq, supportStudio
+- **Missing (1)** supportAuracast
 
 ### CMF Buds Neo · B193
 
-- **Mapped (3)** customEQ, dualConnection, ultraBass
-- **Partial (4)** ancLevel, controls, diracOpteoSupport, spatialAudio
+- **Mapped (4)** ancLevel, customEQ, dualConnection, ultraBass
+- **Partial (3)** controls, diracOpteoSupport, spatialAudio
 - **Missing (0)** —
 
 ### Headphone (a) · B198
 
-- **Mapped (4)** customEQ, dualConnection, highQualityAudio, ultraBass
-- **Partial (6)** advancedEq, ancLevel, controls, eq, magicButton, spatialAudio
-- **Missing (4)** findDevice, powerOffTime, supportExplore, transparencyModeCalibration
+- **Mapped (7)** ancLevel, customEQ, dualConnection, eq, findDevice, highQualityAudio, ultraBass
+- **Partial (5)** advancedEq, controls, magicButton, spatialAudio, supportExplore
+- **Missing (2)** powerOffTime, transparencyModeCalibration
 
 ### Ear (3) · B201
 
-- **Mapped (8)** callTransparency, customEQ, dualConnection, earTipFitTest, highQualityAudio, superMic, ultraBass, walkieTalkieMode
-- **Partial (6)** advancedEq, ancLevel, audiodo, controls, eq, spatialAudio
-- **Missing (2)** essentialSync, supportExplore
+- **Mapped (10)** ancLevel, callTransparency, customEQ, dualConnection, earTipFitTest, eq, highQualityAudio, superMic, ultraBass, walkieTalkieMode
+- **Partial (5)** advancedEq, audiodo, controls, spatialAudio, supportExplore
+- **Missing (1)** essentialSync
 
 ### CMF Watch Pro · D395
 
 - **Mapped (0)** —
-- **Partial (1)** dial
-- **Missing (26)** alarms, appNotification, bloodOxygen, callReminder, commonSports, dnd, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, notification, sleep, stress, temperature, todayActivities, wakeOn, weatherUpdate, weight
+- **Partial (3)** dial, exerciseReport, heartRate
+- **Missing (24)** alarms, appNotification, bloodOxygen, callReminder, commonSports, dnd, epo, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, hour24, length, musicPlayback, notification, sleep, stress, temperature, todayActivities, wakeOn, weatherUpdate, weight
 
 ### CMF Watch Pro 2 · D398
 
 - **Mapped (0)** —
-- **Partial (1)** dial
-- **Missing (36)** activeScore, aiDial, alarms, appNotification, bloodOxygen, callReminder, chatGPT, commonSports, cycles, dnd, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, heartRate, hour24, length, musicPlayback, notification, quickReply, reminder, sleep, stress, temperature, todayActivities, trainingLoad, wakeOn, weatherUpdate, weight, widgets, workoutDetection, worldClock
+- **Partial (7)** bloodOxygen, dial, exerciseReport, heartRate, sleep, stress, todayActivities
+- **Missing (30)** activeScore, aiDial, alarms, appNotification, callReminder, chatGPT, commonSports, cycles, dnd, epo, findDevice, frequentContacts, goal, healthInfo, healthMonitoring, healthReminder, hour24, length, musicPlayback, notification, quickReply, reminder, temperature, trainingLoad, wakeOn, weatherUpdate, weight, widgets, workoutDetection, worldClock
 
 ### CMF Watch 3 Pro · D399
 
 - **Mapped (0)** —
-- **Partial (1)** dial
-- **Missing (49)** activeScore, aiCoach, aiCrownShortcut, aiRecording, alarms, appNotification, bloodOxygen, calendarSync, callReminder, chatGPT, commonSports, cycles, cyclesSwitch, dnd, dndScheduled, epo, exerciseReport, findDevice, frequentContacts, goal, healthInfo, healthInterval, healthMonitoring, healthReminder, heartRate, heartRateInterval, hour24, length, maxOxy, musicPlayback, notification, quickGestures, quickReply, reminder, sleep, sleepAdvance, sleepMode, sleepSwitch, stress, temperature, todayActivities, trainingLoad, videoDial, wakeOn, weatherUpdate, weight, widgets, workoutDetection, worldClock
+- **Partial (3)** dial, exerciseReport, heartRate
+- **Missing (47)** activeScore, aiCoach, aiCrownShortcut, aiRecording, alarms, appNotification, bloodOxygen, calendarSync, callReminder, chatGPT, commonSports, cycles, cyclesSwitch, dnd, dndScheduled, epo, findDevice, frequentContacts, goal, healthInfo, healthInterval, healthMonitoring, healthReminder, heartRateInterval, hour24, length, maxOxy, musicPlayback, notification, quickGestures, quickReply, reminder, sleep, sleepAdvance, sleepMode, sleepSwitch, stress, temperature, todayActivities, trainingLoad, videoDial, wakeOn, weatherUpdate, weight, widgets, workoutDetection, worldClock
 
 ### CMF Speaker S · E494
 
-- **Mapped (1)** dualConnection
-- **Partial (4)** controls, eq, spatialAudio, supportSoundMode
-- **Missing (5)** customEQ, dualConnectionDelete, supportPartyMode, supportStereMode, ultraBass
+- **Mapped (3)** customEQ, dualConnection, eq
+- **Partial (4)** controls, spatialAudio, supportSoundMode, ultraBass
+- **Missing (3)** dualConnectionDelete, supportPartyMode, supportStereMode
 
 ### CMF Speaker M · E495
 
-- **Mapped (1)** dualConnection
-- **Partial (4)** controls, eq, spatialAudio, supportSoundMode
-- **Missing (5)** customEQ, dualConnectionDelete, supportPartyMode, supportStereMode, ultraBass
+- **Mapped (3)** customEQ, dualConnection, eq
+- **Partial (4)** controls, spatialAudio, supportSoundMode, ultraBass
+- **Missing (3)** dualConnectionDelete, supportPartyMode, supportStereMode

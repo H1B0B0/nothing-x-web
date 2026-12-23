@@ -1,3 +1,4 @@
+import { Explore } from "./Explore"
 import { useRef, useState } from "react"
 import { Download, ImagePlus, QrCode, Trash2 } from "lucide-react"
 import { eqNames, exportProfile, importProfile, parseProfile, profileBytes } from "../device/eqProfile"
@@ -154,100 +155,103 @@ export function EqLibrary({
     }
   }
   return (
-    <details className="rounded-2xl bg-page p-4 text-sm">
-      <summary className="cursor-pointer font-medium">Mes profils et QR codes</summary>
-      <fieldset className="mt-4 min-w-0 space-y-3" disabled={busy}>
-        <p className="text-xs text-soft">
-          Profils à huit bandes pour {eqNames[model]}. Lecture locale, sans caméra ni envoi de fichier.
-        </p>
-        {saved.map((p) => (
-          <div key={p.name} className="row gap-2">
-            <button
-              className="min-w-0 flex-1 truncate rounded-xl bg-tile px-3 py-2 text-left"
-              onClick={() => select(p)}
-            >
-              {p.name}
-            </button>
-            <button
-              className="round shrink-0"
-              aria-label={"Supprimer " + p.name}
-              onClick={() => {
-                if (window.confirm("Supprimer ce profil local ?"))
-                  store(saved.filter((other) => other !== p))
-              }}
-            >
-              <Trash2 size={16} />
-            </button>
-          </div>
-        ))}
-        <input
-          className="w-full rounded-xl bg-tile px-3 py-3"
-          aria-label="Nom du profil"
-          placeholder="Nom du profil"
-          value={title}
-          maxLength={48}
-          onChange={(event) => {
-            setTitle(event.target.value)
-            setNote("")
-          }}
-        />
-        <button
-          className="pill w-full bg-ink text-page"
-          disabled={!name}
-          onClick={() => {
-            if (!exists || window.confirm("Remplacer le profil du même nom ?"))
-              store([{ name, bands: values }, ...saved.filter((p) => p.name !== name)])
-          }}
-        >
-          {exists ? "Remplacer" : "Enregistrer"}
-        </button>
-        <div className="flex flex-wrap gap-2">
-          <button
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-tile px-3 disabled:opacity-45"
-            disabled={!name}
-            onClick={share}
-          >
-            <QrCode size={16} />
-            Créer le QR
-          </button>
-          <button
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-tile px-3"
-            onClick={() => fileInput.current?.click()}
-          >
-            <ImagePlus size={16} />
-            Importer
-          </button>
-        </div>
-        <input
-          hidden
-          ref={fileInput}
-          aria-label="Importer une image QR"
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ""
-            if (file) void read(file)
-          }}
-        />
-        <div className="space-y-2" hidden={shown !== fingerprint}>
-          <canvas
-            ref={canvas}
-            aria-label="QR du profil"
-            className="mx-auto w-full max-w-64 rounded-xl"
+    <>
+      <Explore values={values} onChoose={(p) => select(p)} />
+      <details className="rounded-2xl bg-page p-4 text-sm">
+        <summary className="cursor-pointer font-medium">Mes profils et QR codes</summary>
+        <fieldset className="mt-4 min-w-0 space-y-3" disabled={busy}>
+          <p className="text-xs text-soft">
+            Profils à huit bandes pour {eqNames[model]}. Lecture locale, sans caméra ni envoi de fichier.
+          </p>
+          {saved.map((p) => (
+            <div key={p.name} className="row gap-2">
+              <button
+                className="min-w-0 flex-1 truncate rounded-xl bg-tile px-3 py-2 text-left"
+                onClick={() => select(p)}
+              >
+                {p.name}
+              </button>
+              <button
+                className="round shrink-0"
+                aria-label={"Supprimer " + p.name}
+                onClick={() => {
+                  if (window.confirm("Supprimer ce profil local ?"))
+                    store(saved.filter((other) => other !== p))
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          ))}
+          <input
+            className="w-full rounded-xl bg-tile px-3 py-3"
+            aria-label="Nom du profil"
+            placeholder="Nom du profil"
+            value={title}
+            maxLength={48}
+            onChange={(event) => {
+              setTitle(event.target.value)
+              setNote("")
+            }}
           />
           <button
-            className="mx-auto flex items-center gap-2 py-2"
-            onClick={() => download(canvas.current!)}
+            className="pill w-full bg-ink text-page"
+            disabled={!name}
+            onClick={() => {
+              if (!exists || window.confirm("Remplacer le profil du même nom ?"))
+                store([{ name, bands: values }, ...saved.filter((p) => p.name !== name)])
+            }}
           >
-            <Download size={16} />
-            Télécharger le PNG
+            {exists ? "Remplacer" : "Enregistrer"}
           </button>
-        </div>
-        <p className="text-xs text-soft" role="status">
-          {busy ? "Traitement…" : note}
-        </p>
-      </fieldset>
-    </details>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-tile px-3 disabled:opacity-45"
+              disabled={!name}
+              onClick={share}
+            >
+              <QrCode size={16} />
+              Créer le QR
+            </button>
+            <button
+              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-tile px-3"
+              onClick={() => fileInput.current?.click()}
+            >
+              <ImagePlus size={16} />
+              Importer
+            </button>
+          </div>
+          <input
+            hidden
+            ref={fileInput}
+            aria-label="Importer une image QR"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ""
+              if (file) void read(file)
+            }}
+          />
+          <div className="space-y-2" hidden={shown !== fingerprint}>
+            <canvas
+              ref={canvas}
+              aria-label="QR du profil"
+              className="mx-auto w-full max-w-64 rounded-xl"
+            />
+            <button
+              className="mx-auto flex items-center gap-2 py-2"
+              onClick={() => download(canvas.current!)}
+            >
+              <Download size={16} />
+              Télécharger le PNG
+            </button>
+          </div>
+          <p className="text-xs text-soft" role="status">
+            {busy ? "Traitement…" : note}
+          </p>
+        </fieldset>
+      </details>
+    </>
   )
 }

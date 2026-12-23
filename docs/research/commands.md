@@ -1,6 +1,6 @@
 # Android command index
 
-The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 52 occur as hexadecimal literals in the 5 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
+The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 54 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
 
 Of 12 additional values in the web client, 12 also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.
 
@@ -63,7 +63,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | Number | Android names | Builder methods | Web files | ARM sites |
 | --- | --- | --- | --- | --- |
 | 0xC001 | GET_PROTOCOL_VERSION | — | — | — |
-| 0xC002 | GET_FIND_EAR_STATE | — | — | 1 |
+| 0xC002 | GET_FIND_EAR_STATE | — | session.ts | 1 |
 | 0xC003 | GET_REMOTE_MTU | — | — | — |
 | 0xC004 | GET_REMOTE_VID | — | — | — |
 | 0xC005 | GET_REMOTE_DEVICE_IDENTIFICATION | — | — | — |
@@ -88,7 +88,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC01C | GET_DEVICE_MODEL | deviceModel | settings.ts | — |
 | 0xC01D | GET_NOISE_REDUCTION_CONFIGURATION | — | — | — |
 | 0xC01E | GET_CURRENT_NOISE_REDUCTION | noiseReduction | settings.ts, session.ts | 1 |
-| 0xC01F | GET_EQ_MODE | eQMode, eqMode | settings.ts, models.ts | 4 |
+| 0xC01F | GET_EQ_MODE | eQMode, eqMode | settings.ts, presets.ts | 4 |
 | 0xC020 | GET_PERSONALIZED_ANC | personalizedAnc | audioOptions.ts | 1 |
 | 0xC021 | GET_PERSONALIZED_NOISE_VALUE | — | — | 1 |
 | 0xC022 | GET_MIMI_ENABLE | mimiSwitch | audioOptions.ts | — |
@@ -110,7 +110,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC04D | GET_ADVANCE_CUSTOM_EQ_VALUE | advanceCustomEQValue | settings.ts, session.ts | 1 |
 | 0xC04E | GET_BASS_BOOST | bassBoost, bassBoostSwitch, lowSoundSwitch | settings.ts | 1 |
 | 0xC04F | GET_SPATIAL_AUDIO | spatialAudio, spatialAudioSwitch | audioOptions.ts | 1 |
-| 0xC050 | GET_DIRAC_OPTEO_EQ | diracOpteoEQ | settings.ts, models.ts | 1 |
+| 0xC050 | GET_DIRAC_OPTEO_EQ | diracOpteoEQ | settings.ts, presets.ts | 1 |
 | 0xC051 | GET_ANC_FIR_MODE | — | — | — |
 | 0xC053 | GET_BASS_ENHANCER_MODE | — | — | — |
 | 0xC054 | GET_SMART_FREE_MODE | smartFree | — | — |
@@ -143,7 +143,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xE016 | EVENT_LE_AUDIO_CONNECT | — | — | — |
 | 0xE018 | EVENT_RECORDING | — | — | — |
 | 0xE01C | EVENT_STUDIO_MODE | — | settings.ts | — |
-| 0xF002 | SET_WHERE_AM_I | whereAmI | — | 1 |
+| 0xF002 | SET_WHERE_AM_I | whereAmI | finder.ts | 1 |
 | 0xF003 | SET_KEY_CONFIGURATION | keyConfiguration | settings.ts | 2 |
 | 0xF004 | SET_EXTRA_FEATURE_STATUS | extraFeatureStatus | settings.ts | 1 |
 | 0xF007 | SET_EQ_STATUS | — | — | — |
@@ -153,7 +153,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xF00D | SET_BOX_LED_COLOR | — | settings.ts | — |
 | 0xF00E | SET_NOISE_REDUCTION_CONFIGURATION | — | — | — |
 | 0xF00F | SET_CURRENT_NOISE_REDUCTION | noiseReduction | settings.ts | 1 |
-| 0xF010 | SET_EQ_MODE | eQMode, eqMode | models.ts | 1 |
+| 0xF010 | SET_EQ_MODE | eQMode, eqMode | presets.ts | 1 |
 | 0xF011 | SET_PERSONALIZED | personalizedAnc | audioOptions.ts | 2 |
 | 0xF012 | SET_CALIBRATION | calibration | — | 1 |
 | 0xF013 | SET_CALIBRATION_FORCE | — | — | 1 |
@@ -166,7 +166,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xF01A | SET_DUAL_ENABLE | dual | settings.ts | 2 |
 | 0xF01B | SET_CONNECT_DEVICE | — | multipoint.ts | 1 |
 | 0xF01C | SET_LHDC_COMMANDS | LHDC, lhdc | audioOptions.ts | 1 |
-| 0xF01D | SET_DIRAC_OPTEO_EQ | diracOpteoEQ | models.ts | 1 |
+| 0xF01D | SET_DIRAC_OPTEO_EQ | diracOpteoEQ | presets.ts | 1 |
 | 0xF040 | SET_LAG_MODE | lagMode | settings.ts | 1 |
 | 0xF041 | SET_CUSTOM_EQ, SET_SIMPLE_CUSTOM_EQ | customEQValue, simpleCustomEQ | settings.ts | 1 |
 | 0xF042 | SET_ADAPTIVE_EQ | — | — | — |

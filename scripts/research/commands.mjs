@@ -2,7 +2,15 @@
 import { readFileSync, writeFileSync } from "node:fs"
 const read = (path) => readFileSync(path, "utf8")
 const { android, flutter } = JSON.parse(read(process.argv[2]))
-const paths = ["settings.ts", "session.ts", "multipoint.ts", "audioOptions.ts", "models.ts"]
+const paths = [
+  "settings.ts",
+  "session.ts",
+  "finder.ts",
+  "multipoint.ts",
+  "audioOptions.ts",
+  "models.ts",
+  "presets.ts",
+]
 const sources = paths.map((path) => [
   path,
   new Set(

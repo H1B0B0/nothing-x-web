@@ -1,3 +1,5 @@
+import { boundaries } from "./boundaries.mjs"
+import { positions } from "../../src/device/finder.ts"
 import { dialSizes } from "../../src/device/dial.ts"
 // Feed this script the output of inventory.py. No Android binaries are needed at runtime.
 import { readFileSync, writeFileSync } from "node:fs"
@@ -57,21 +59,41 @@ for (const [id, row] of Object.entries(inventory)) {
       size.protocol !== rule.protocols.dialProtocol
     )
       throw Error("Unexpected dial dimensions for " + id)
-    subset.add("dial")
+    for (const key of ["dial", "exerciseReport", "heartRate"]) subset.add(key)
+    if (id === "D398")
+      for (const key of ["todayActivities", "sleep", "stress", "bloodOxygen"]) subset.add(key)
   }
   if (!watch) {
     const p = profile(base)
     const keys = audioOptions(base).map((o) => o.key)
-    if (p.anc) subset.add("ancLevel")
+    if (positions(base).length) implemented.add("findDevice")
+    const matchesLevels = row.rules.every((r) => {
+      const version = (r.limits.minFirmware || r.limits.maxFirmware)?.replaceAll("*", "1")
+      const { anc, levels, passThrough } = profile(base, version)
+      const mask = anc ? levels.reduce((bits, n) => bits | (1 << (n - 1)), passThrough ? 48 : 32) : 0
+      return mask === (r.capabilities.ancLevel ?? 0)
+    })
+    if (!matchesLevels) throw Error("ANC mask mismatch " + id)
+    if (p.anc) implemented.add("ancLevel")
     if (base === "B157" && profile(base, "1.0.2.0").anc) {
-      subset.add("ancLevel")
+      implemented.add("ancLevel")
       subset.add("noiseReduction")
     }
-    if (p.presets.length) subset.add("eq")
+    for (const rule of row.rules) {
+      const ids = [...p.presetIds, ...(p.customMode ? [p.customMode] : [])]
+      const bits = rule.parameters.diracOpteo ? [7, 0, 1, 2, 3, 4, 5, 6, 8] : [0, 1, 2, 3, 5, 6, 7]
+      const mask = rule.parameters.diracOpteo || rule.capabilities.eq
+      if (mask && bits.reduce((n, id, i) => n + (ids.includes(id) ? 1 << i : 0), 0) !== mask)
+        throw Error("EQ mask mismatch " + id)
+    }
+    if (p.presetIds.length && p.eqRead === 0xc01f) implemented.add("eq")
+    if (p.speaker) subset.add("ultraBass")
     if (p.customMode) implemented.add("customEQ")
+    if (keys.includes("advanced")) subset.add("supportExplore")
     if (p.dual) implemented.add("dualConnection")
     if (p.bassSteps) implemented.add("ultraBass")
     if (p.inEar) implemented.add("earDetection")
+    if (!p.readOnly) subset.add("selfCheckTool")
     if (p.fitTest) implemented.add("earTipFitTest")
     if (p.superMic) for (const k of ["superMic", "walkieTalkieMode"]) implemented.add(k)
     if (p.controls.length) subset.add("controls")
@@ -80,7 +102,7 @@ for (const [id, row] of Object.entries(inventory)) {
       subset.add("smartKnob")
     }
     if (p.controls.some((g) => g.button === 10)) subset.add("magicButton")
-    if (p.presets.includes("Dirac")) subset.add("diracOpteoSupport")
+    if (p.eqRead === 0xc050) subset.add("diracOpteoSupport")
     const map = {
       voice: "superMic",
       transparency: "callTransparency",
@@ -139,6 +161,7 @@ const stats = {
   partial,
   unsupported,
 }
+const gapsByArea = boundaries(hardware)
 const output = [
   "# Nothing X 3.10.7 compatibility inventory",
   "",
@@ -149,6 +172,16 @@ const output = [
   `Of ${linked + partial + unsupported} model and capability pairs, ${linked} have a corresponding control in the PWA, ${partial} have partial coverage and ${unsupported} have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.`,
   "",
   "A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.",
+  "",
+  "Watch activity reports use local GPX files. Heart rate requires the optional standard GATT sensor or a supported local recording. The additional D398 record readers need decoded files. These partial entries do not imply private watch synchronisation.",
+  "",
+  "## Remaining work by area",
+  "",
+  "This table includes every partial or missing pair once. Each device section below lists the exact fields in each category.",
+  "",
+  "| Area | Pairs | Remaining dependency | Fields |",
+  "| --- | ---: | --- | --- |",
+  ...gapsByArea.map((g) => `| ${g.name} | ${g.pairs} | ${g.reason} | ${g.fields.join(", ")} |`),
   "",
   "## Gesture audit",
   "",
@@ -185,4 +218,4 @@ const output = [
 ]
 writeFileSync("docs/research/coverage.md", output.join("\n"))
 console.log(stats)
-if (process.argv[3]) writeFileSync(process.argv[3], JSON.stringify({ hardware, stats }))
+if (process.argv[3]) writeFileSync(process.argv[3], JSON.stringify({ hardware, stats, gapsByArea }))
