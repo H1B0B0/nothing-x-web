@@ -63,7 +63,7 @@ The main sources are `base/protocol/constant/ProtocolConstant`, `core/ext/TWSDev
 | Wear detection, latency, dual connection | C00E, C041, C027 | F004, F040, F01A | Some dual connection rules declare a reboot |
 | Personal ANC and Mimi | C020, C022 | F011, F015 | Existing profiles only. Calibration also involves native or vendor components. |
 | Studio and leakage | C068, C071 | E01C, F075 | Studio state is read-only in the PWA. Leakage uses a scenario byte. |
-| Speaker sound mode | C072 | F076 | SoundModeEntity uses one mode byte plus little-endian minutes. Mode 1 identifies night mode. The PWA displays the mode on E494 and E495. Writes remain disabled. |
+| Speaker sound mode | C072 | F076 | SoundModeEntity uses one mode byte plus little-endian minutes. Mode 1 identifies night mode. E494 and E495 can send the three-byte mode after a complete response. Activation preserves the reported timer. TWSDeviceExtKt.setSoundModeNormal sends three zero bytes to cancel it. A one-byte status remains read-only. |
 
 SimpleEQEntity serializes five header bytes followed by 13 bytes per filter. EQEntity prepends the profile index. Each filter has a type byte, gain, frequency and Q as three little-endian float32 values. For three and eight filters this gives 44 and 110 bytes respectively. Some implementations pad the simple form. The decoder accepts nine extra zero bytes, while the encoder uses the compact Android form.
 
@@ -153,7 +153,21 @@ WatchPluginImpl separates the FFF0 data service (FFF1 notifications, FFF2 writes
 | 7 | Fragment index |
 | 9 | Command within the family |
 
-The parser combines the fields at offsets 3 and 9 to identify a message. The Java description map starts empty. Flutter references include alarm, watch face, quick reply, weather and widget proxies. See [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [independent Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol) for separate observations. Those sources associate alarms with family 0063 and DND with 0099. Their findings do not establish that a new browser session is authorised, or that a different watch accepts the same payload. This work does not implement a private watch session.
+The parser combines the fields at offsets 3 and 9 to identify a message. The Java description map starts empty. Flutter references include alarm, watch face, quick reply, weather and widget proxies. See [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/) and the [independent Watch Pro 2 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol) for separate observations. Those sources associate alarms with family 0063 and DND with 0099. Their findings do not establish that a new browser session is authorised, or that a different watch accepts the same payload.
+
+### Experimental owner session
+
+The [command channel](../../src/device/cmf/channel.ts) implements the existing-owner exchange described by [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/devices/cmfwatchpro) and the [D398 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). Android command sites are recorded in [the static index](commands.md). All three watches share the candidate session format. Each needs hardware validation. No APK, device key or private capture is bundled.
+
+- The dashboard does not subscribe to FFF1 or write FFF2 simply because FFF0 is present. The optional panel needs a recognised device, an existing key and a user action. The service diagnostic remains independent.
+- Web Crypto imports non-exportable session keys. The input field is cleared after submission and temporary key byte arrays are cleared on completion or cancellation. JavaScript cannot guarantee erasure of strings or prevent browser password managers. Use a trusted origin. No server pairing, account request, firmware operation or background reconnect is involved.
+- [F5 framing](../../src/device/cmf/frames.ts) checks lengths, order and CRC per fragment. Commands are serialized. A lost settings reply closes the session to avoid accepting stale acknowledgements. A successful exchange still needs a two-byte battery report before controls appear.
+- Some D398 versions require time first. A **manual** option after a missing battery reply requires a same-day observation, a one-to-five-minute lag at check start and confirmation within 90 seconds. It sends current time and local offset once. A backwards change may reset the watch. The app cannot measure the true lag or validate a manually reported zone. Skip this step if uncertain.
+- Changes to wake, call reminders, list order, alarm time or state and reminder intervals require an unchanged fresh snapshot, acknowledgement and matching readback. The editor preserves other slots, repetition bits, flags, labels and quiet periods. It accepts a maximum of five alarm slots. Reminder interval byte order must have one plausible interpretation. Sports can be promoted without introducing or removing IDs.
+- The width and payload of a goal or unit setting come from the public references. Units and goals have known compatibility issues on D398 1.0.0.46 and 1.0.0.51. ACK-only paths ask for a visual check. Monitoring controls do not edit alert thresholds. A notification test uses the v1 format for D395 and D398. D398 can also query the installed dial list. There is no dial list write.
+- The local music panel handles playback, track and volume events from the watch and sends only a generic track number, playback state and volume. The browser controls its own audio element. Closing the player revokes its object URL. It has no access to other apps.
+- A separate user action starts a history transfer. The reader waits for ready, transfer metadata and a finish marker. A timeout ends the session. It limits accepted records to 50,000 across 365 local dates and deduplicates by type and timestamp. It ignores incompatible shapes including D395 activity and D399 stress. Sleep is attributed to the wake date. Unsupported records, partial days or a prior transfer to another app can leave gaps. No GPS routes or workout summaries are imported from the private stream.
+- [Node tests](../../tests/cmf.test.ts) exercise records and transport boundaries. [Chromium tests](../../tests/cmf.spec.ts) use a synthetic peer built with Node crypto and zlib. They cover connection, readback, concurrent changes, cancellation on failure, the time guard, history and local media. They cannot establish firmware behaviour.
 
 ### Watch photo backgrounds
 
@@ -173,7 +187,7 @@ The BIN contains two raw LZ4 blocks with little-endian RGB565 pixels. The encode
 
 The [command index](commands.md) includes the offsets of 26 distinct pairs found in complete constant header constructors. For example, the alarm setter at 0x3c2a724 calls a helper at 0x3c2a884 from the enclosing routine. The helper contains a 32-element field and time conversion operations. DND uses the 0099 family in both directions. The labels come from the independent Watch Pro 2 notes. The native image alone cannot identify which paired model executed a path.
 
-The [offline parsers](../../scripts/research/watch.ts) and [fixtures](../../tests/watchRecords.test.ts) document individual records from those notes. They consume already-decoded values. The PWA neither sends these records nor requests private watch data.
+The [offline parsers](../../scripts/research/watch.ts) and [fixtures](../../tests/watchRecords.test.ts) document individual records from those notes. They consume already-decoded values. The separate owner panel uses these layouts after an explicit connection and data request.
 
 | Record | Size | Layout |
 | --- | --- | --- |
@@ -194,7 +208,7 @@ The optional Heart Rate service (180D, characteristic 2A37) is separate from the
 ## Limits for a browser client
 
 - Bluetooth discovery and reconnection require a browser grant. Android's bonded-device list, audio route controls and system tile are native APIs.
-- Alarm, face, sport and health views need a valid watch session and independently checked response layouts. Exposing a service UUID alone would leave those screens without reliable data.
+- The CMF session depends on an existing owner key. First pairing, face uploads, full workout transfers and version-specific health records remain unverified.
 - Notification mirroring, call state, contacts, calendar access, health sync and background workers need separate permissions or platform integrations. A PWA cannot assume the same access.
 - Hearing calibration, EQ sharing, connected accounts, voice services and content catalogues have dependencies outside the local Bluetooth protocol. The offline analysis used no account data or private service calls.
 - Tests use fixtures and simulated devices. Before enabling more controls, verify read-only responses on each revision and confirm changes by a fresh read on the same connection. Never interpret silence or a write acknowledgement as success.

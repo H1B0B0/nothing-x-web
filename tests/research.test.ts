@@ -71,7 +71,7 @@ test("all option choices decode and only writable options with a prior read can 
         const change = { [o.key]: index }
         assert.deepEqual(
           decode(frame(o.read & 0x7fff, ...c.data), {}, model),
-          change,
+          o.key === "night" ? { ...change, nightMinutes: null } : change,
           model + " " + o.key,
         )
         if (!o.write) {
@@ -80,7 +80,7 @@ test("all option choices decode and only writable options with a prior read can 
         }
         assert.deepEqual(update(model, state, change).write, [
           o.write,
-          o.key === "advanced" ? [index, 0] : c.data,
+          o.key === "advanced" ? [index, 0] : o.key === "night" ? [index, 0, 0] : c.data,
         ])
       }
     }
@@ -162,7 +162,7 @@ test("Headphone Pro keeps the main and precision EQ read-only and validates layo
 
 test("night mode and speaker spatial state guard EQ writes, Ear (3a) selects LDAC after a read", () => {
   for (const id of ["E494", "E495"] as const) {
-    assert.deepEqual(decode(frame(0x4072, 1, 30, 0), {}, id), { night: 1 })
+    assert.deepEqual(decode(frame(0x4072, 1, 30, 0), {}, id), { night: 1, nightMinutes: 30 })
     assert.deepEqual(decode(frame(0x4072, 1, 30), {}, id), {})
     assert.throws(() => update(id, { ...demo(id), night: 1 }, { eq: 1 }))
     assert.throws(() => update(id, { ...demo(id), spatial: 1 }, { eq: 1 }))
@@ -231,5 +231,21 @@ test("case media and call gestures remain independent, including disabled action
     )
     assert.throws(() => update(model, state, { gesture: { ...gesture, common: 1 } }))
     assert.throws(() => update(model, state, { gesture: { ...gesture, action: 8 } }))
+  }
+})
+
+test("speaker night mode preserves the reported LE timer and requires compatible modes", () => {
+  for (const id of ["E494", "E495"] as const) {
+    const ready = { ...demo(id), ...decode(frame(0x4072, 0, 44, 1), {}, id) }
+    assert.deepEqual(update(id, ready, { night: 1 }).write, [0xf076, [1, 44, 1]])
+    assert.deepEqual(update(id, { ...ready, night: 1 }, { night: 0 }).write, [0xf076, [0, 0, 0]])
+    for (const incompatible of [
+      { nightMinutes: null },
+      { nightMinutes: 65535 },
+      { spatial: 1 },
+      { speakerBass: { enabled: true, strength: 5 } },
+      { speakerBass: undefined },
+    ])
+      assert.throws(() => update(id, { ...ready, ...incompatible }, { night: 1 }))
   }
 })

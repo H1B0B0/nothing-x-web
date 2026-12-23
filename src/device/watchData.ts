@@ -11,7 +11,7 @@ export function heartRate(data: DataView | undefined) {
   if (bpm > 0 && bpm <= 300) return bpm
 }
 
-// D398 only. These are decoded record bodies, without a transport header.
+// Decoded D398 layouts. The live reader filters incompatible protocol versions.
 export const recordNames = {
   activity: "Activité",
   sleep: "Sommeil",

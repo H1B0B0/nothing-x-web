@@ -109,7 +109,7 @@ export function audioOptions(model: Model) {
   }
   if (model === "E494" || model === "E495") {
     options.push(
-      option("night", "Mode nuit", 0xc072, 0),
+      option("night", "Mode nuit", 0xc072, 0xf076),
       option("spatial", "Audio spatial", 0xc04f, 0, [spatial.off, spatial.fixed]),
     )
   }
@@ -151,11 +151,27 @@ export function readOption(model: Model, command: number, data: Uint8Array): Opt
   return value < 0 ? {} : { [match.key]: value }
 }
 
-type Current = OptionsState & { bass?: { enabled: boolean }; mic?: boolean }
+type Current = OptionsState & {
+  nightMinutes?: number | null
+  speakerBass?: { enabled: boolean }
+  bass?: { enabled: boolean }
+  mic?: boolean
+}
 export function blocked(model: Model, state: Current, key: OptionKey, choice: number) {
   if (key === "voice" && !state.mic) return "Activez d’abord le Super Mic."
   if (key === "codec" && model === "B189" && state.endurance !== 0)
     return "Vérifiez le mode longue autonomie."
+  if (key === "night") {
+    if (
+      state.nightMinutes == null ||
+      !Number.isInteger(state.nightMinutes) ||
+      state.nightMinutes < 0 ||
+      state.nightMinutes > 1440
+    )
+      return "Durée du mode nuit non communiquée ou inconnue."
+    if (choice && (state.spatial !== 0 || state.speakerBass?.enabled !== false))
+      return "Vérifiez que l’audio spatial et le Boost Bass sont désactivés."
+  }
   if (!choice) return
   if (key === "spatial") {
     if (model === "B170" && state.bass?.enabled !== false)
@@ -184,6 +200,14 @@ export function writeOption(model: Model, state: Current, change: OptionsState) 
     blocked(model, state, key, next)
   )
     throw Error("Réglage audio indisponible")
+  if (key === "night") {
+    const minutes = next === 0 ? 0 : state.nightMinutes!
+    return {
+      write: [write, [next, minutes & 255, minutes >>> 8]] as Request,
+      read,
+      patch: { night: next, nightMinutes: minutes },
+    }
+  }
   const data = key === "advanced" ? [next, 0] : choices[next].data
   return { write: [write, data] as Request, read, patch: { [key]: next } }
 }

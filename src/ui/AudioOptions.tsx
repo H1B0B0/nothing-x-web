@@ -104,7 +104,14 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
         <span className="text-sm text-soft">{o.choices[current].label}</span>
       </div>
     )
-  const toggle = ["advanced", "soundProfile", "ancProfile", "transparency", "endurance"].includes(o.key)
+  const toggle = [
+    "night",
+    "advanced",
+    "soundProfile",
+    "ancProfile",
+    "transparency",
+    "endurance",
+  ].includes(o.key)
   return (
     <div className="space-y-1">
       {toggle ? (
@@ -127,6 +134,14 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
         </label>
       )}
       {reason && <p className="text-xs text-soft">{reason}</p>}
+      {o.key === "night" && d.state.nightMinutes != null && (
+        <p className="text-xs text-soft">
+          {d.state.nightMinutes > 0
+            ? "Arrêt automatique indiqué par l’enceinte · " + d.state.nightMinutes + " min"
+            : "Aucune minuterie indiquée."}{" "}
+          Le retour au mode normal efface la minuterie.
+        </p>
+      )}
       {o.key === "soundProfile" && (
         <p className="text-xs text-soft">Utilise le profil déjà configuré dans Nothing X.</p>
       )}

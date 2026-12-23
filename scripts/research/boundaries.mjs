@@ -9,7 +9,7 @@ const groups = [
   [
     "Watch measurements",
     "heartRate bloodOxygen sleep stress todayActivities",
-    "Pulse notifications require an exposed Heart Rate service. Additional local record readers cover decoded Watch Pro 2 data only. Private history sync is unverified.",
+    "Pulse notifications require an exposed Heart Rate service. The CMF history reader accepts matching record formats and skips incompatible versions. Local files use the Watch Pro 2 layout. Physical sync is unverified.",
   ],
   [
     "Watch services",
@@ -19,17 +19,17 @@ const groups = [
   [
     "Phone integration",
     "appNotification notification callReminder frequentContacts calendarSync musicPlayback quickReply",
-    "A browser cannot assume system notification, call, contacts, calendar or media privileges. The watch session is also missing.",
+    "A browser cannot assume system notification, call, contacts, calendar or media privileges. An owner session supports call reminders, a local player and a test message on compatible versions.",
   ],
   [
     "Watch settings",
     "alarms commonSports dnd dndScheduled findDevice goal hour24 length reminder temperature wakeOn weight widgets worldClock workoutDetection quickGestures aiCrownShortcut videoDial",
-    "A supported watch session and version-specific state readback are missing. Alarm and target record examples alone do not enable watch writes.",
+    "Watch settings vary by protocol. The experimental session can edit existing alarms and reorder sports after readback. Units, time format and goals still need manual verification.",
   ],
   [
     "Private health features",
     "healthInfo healthMonitoring healthReminder activeScore cycles trainingLoad cyclesSwitch healthInterval heartRateInterval maxOxy sleepAdvance sleepMode sleepSwitch",
-    "These features need a supported watch session, consent for sensitive data and verified units, history or configuration layouts.",
+    "The owner can request monitoring settings and change reminder intervals. Additional metrics, alerts and advanced schedules need validated layouts and explicit consent.",
   ],
   [
     "Source services",
@@ -59,7 +59,7 @@ const groups = [
   [
     "Audio processing",
     "advancedEq diracOpteoSupport spatialAudio supportMiddleEq supportStudio supportSoundMode ultraBass noiseReduction",
-    "Processing depends on mode combinations, version and response shape. Some curves and modes are read-only. Speaker boost preserves an existing strength.",
+    "Processing depends on mode combinations, version and response shape. Some curves and modes are read-only. Speaker boost preserves an existing strength. Night mode needs a valid three-byte response.",
   ],
   [
     "Gesture integrations",

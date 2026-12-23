@@ -52,11 +52,25 @@ On supported eight-band devices, open **Réglages → Égaliseur avancé → Mes
 
 **Explorer des profils** compares four original curves against the current band gains. On editable models, load a curve into the editor and review it before applying it. Headphone (1) Pro only supports visual comparison with the main curve.
 
+On CMF Speaker S and M, **Mode nuit** requires a valid timer reply. Enabling it preserves the reported duration. Returning to normal clears the timer. Turn off spatial audio and bass enhancement before enabling night mode.
+
 ### Activity and heart rate
 
 Open **Montres CMF → Activité · Fichiers locaux** to inspect a GPX track, even without connecting a watch. The app draws the route locally without map tiles. It skips gaps between track segments when calculating distance and time. The experimental Watch Pro 2 file reader also accepts [decoded records](docs/research/README.md#local-activity-and-live-pulse). Closing the panel discards the results.
 
 On a connected watch, **Lire le pouls** requests standard Bluetooth heart rate notifications only when you choose it. Availability depends on the watch exposing the standard sensor to the browser. Hiding the page, switching watches or stopping the reading discards the value. No health data or coordinates are stored or sent by the app.
+
+### Experimental watch controls
+
+A recognised CMF Watch Pro, Watch Pro 2 or Watch 3 Pro exposing the command service can show **Commandes CMF · Expérimental**. This optional panel reconnects a previously paired watch using a 32-digit hexadecimal association key you already own. Bluetooth permission alone cannot supply it. Never send anyone your key or include it in a report. Use a trusted build. The PWA uses Web Crypto locally and does not save the key. Hiding the page, switching watches, closing the panel or reaching 15 minutes ends the session.
+
+After a valid battery reply, use **Lire sur la montre** to inspect a setting. The app checks for concurrent edits and verifies changes to existing alarms, reminder intervals, call reminders, wrist wake and sports order. For units, hour format, health monitoring and daily goals, check the result on the watch. An acknowledgement only confirms the response. The local player accepts your own audio files and shares a generic track number with the watch. It controls only playback inside this page.
+
+**Clock warning.** Some versions require a time update before sending data. The PWA never sets the time automatically. [Gadgetbridge reports](https://gadgetbridge.org/gadgets/wearables/nothing/) that moving a Watch Pro 2 backwards can cause a factory reset. Close the session if the date or zone differs, if you cannot establish that the watch is behind, or if you cannot accept data loss. The manual check depends on your observation. It cannot verify the watch clock independently.
+
+**Lire mon historique** asks for a separate confirmation. A transfer may affect what another app can sync later. Keep the page visible. The app groups compatible records by local day and discards results on session close. Missing or unexpected records can make totals incomplete. The summaries are for personal reference only.
+
+These paths have been tested against simulated watches. See the [protocol notes and model limits](docs/research/README.md#experimental-owner-session) before using them on hardware.
 
 ### Photo watch faces
 
@@ -84,9 +98,9 @@ With Ear (3) connected, choose **Appel · suivi micro** to enable Super Mic and 
 | Nothing headphones | Headphone (1), Headphone (a), Headphone (1) Pro |
 | CMF audio | Buds, Buds Pro, Buds Pro 2, Buds 2, Buds 2a, Buds 2 Plus, Clip Pro, Neckband Pro, Headphone Pro, Buds Neo (experimental) |
 | CMF speakers | Speaker S and Speaker M (experimental) |
-| CMF watches | Watch Pro, Watch Pro 2 and Watch 3 Pro (experimental, read-only Bluetooth information) |
+| CMF watches | Watch Pro, Watch Pro 2 and Watch 3 Pro (standard Bluetooth data and experimental owner controls) |
 
-[Read the Android interoperability notes](docs/research/README.md) or [compare the capability tables by model](docs/research/coverage.md). The web client uses standard watch battery and device information services when present. Installing watch faces, synchronising private health history and changing alarms still require a supported watch session.
+[Read the Android interoperability notes](docs/research/README.md) or [compare the capability tables by model](docs/research/coverage.md). The web client uses standard watch battery and device information services when present. Private controls require the optional owner session. Initial CMF pairing and installation of watch faces remain unavailable.
 
 On supported audio models, **Réglages** includes custom EQ, spatial audio, codec preference and an ear tip fit test. Some options appear only after a compatible reply. The hearing profile switch uses a profile already configured in Nothing X.
 

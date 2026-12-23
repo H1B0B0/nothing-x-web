@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react"
 import tailwind from "@tailwindcss/vite"
 
 const csp =
-  "default-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'"
+  "default-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'"
 export default defineConfig({
   plugins: [
     {

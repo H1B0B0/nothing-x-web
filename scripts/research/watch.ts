@@ -13,24 +13,7 @@ export function watchHeader(frame: Uint8Array) {
   return { length, family: view.getUint16(3), count, index, command: view.getUint16(9) }
 }
 
-// D398. Preserve the raw repeat mask and flags until weekdays and one-off
-// behaviour have been confirmed. A malformed record must never look enabled.
-export function alarmRecord(bytes: Uint8Array) {
-  if (bytes.length !== 40 || bytes[5] > 1) return
-  const seconds = viewOf(bytes).getUint32(0)
-  if (seconds >= 86400) return
-  const label = bytes.subarray(8)
-  const end = label.indexOf(0)
-  try {
-    const name = new TextDecoder("utf-8", { fatal: true }).decode(
-      end < 0 ? label : label.subarray(0, end),
-    )
-    if (/[\p{Cc}\p{Cf}]/u.test(name)) return
-    return { seconds, index: bytes[4], enabled: bytes[5] === 1, repeat: bytes[6], flags: bytes[7], name }
-  } catch {
-    return
-  }
-}
+export { alarmRecord } from "../../src/device/cmf/records.ts"
 
 export function reminderRecord(bytes: Uint8Array) {
   if (bytes.length !== 11 || bytes[0] > 1) return

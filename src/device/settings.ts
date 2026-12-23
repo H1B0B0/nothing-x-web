@@ -28,6 +28,7 @@ export type State = OptionsState & {
   precisionBands?: Band[]
   gains?: number[]
   filters?: number[]
+  nightMinutes?: number | null
   speakerBass?: { enabled: boolean; strength: number }
   bass?: { enabled: boolean; level: number }
   dual?: boolean
@@ -52,6 +53,7 @@ export function demo(model: Model): State {
     eq: p.presetIds[0],
     ...(p.customMode ? demoSimple() : {}),
     bands: audioOptions(model).some((o) => o.key === "advanced") ? neutralBands() : undefined,
+    ...(p.speaker ? { nightMinutes: 0, speakerBass: { enabled: false, strength: 5 } } : {}),
     bass: p.bassSteps ? { enabled: false, level: 0 } : undefined,
     ...Object.fromEntries(audioOptions(model).map((o) => [o.key, 0])),
     dual: p.dual ? false : undefined,
@@ -108,6 +110,11 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
           battery[d[i]] = { percent, charging: !!(d[i + 1] & 128) }
       }
       return { battery }
+    }
+    case 0xc072: {
+      if (!model || !profile(model).speaker || !flag(d[0]) || !(d.length === 1 || d.length === 3))
+        return {}
+      return { night: d[0], nightMinutes: d.length === 3 ? d[1] + 256 * d[2] : null }
     }
     case 0xc01c: {
       if (d.length !== 2 && d.length !== 3) return {}
@@ -259,7 +266,7 @@ export type Change = Partial<
     | "studio"
     | "precisionBands"
     | "precision"
-    | "night"
+    | "nightMinutes"
     | "finder"
     | "speakerBass"
     | "fit"

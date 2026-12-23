@@ -1,0 +1,150 @@
+import type { Bytes } from "./frames.ts"
+const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+
+// D398. Preserve the raw repeat mask and flags until weekdays and one-off
+// behaviour have been confirmed. A malformed record must never look enabled.
+export function alarmRecord(bytes: Uint8Array) {
+  if (bytes.length !== 40 || bytes[5] > 1) return
+  const seconds = viewOf(bytes).getUint32(0)
+  if (seconds >= 86400) return
+  const label = bytes.subarray(8)
+  const end = label.indexOf(0)
+  try {
+    const name = new TextDecoder("utf-8", { fatal: true }).decode(
+      end < 0 ? label : label.subarray(0, end),
+    )
+    if (/[\p{Cc}\p{Cf}]/u.test(name)) return
+    return { seconds, index: bytes[4], enabled: bytes[5] === 1, repeat: bytes[6], flags: bytes[7], name }
+  } catch {
+    return
+  }
+}
+
+const invalid = "Format de la montre non reconnu. Aucune modification."
+function range(n: number, min: number, max: number) {
+  if (!Number.isInteger(n) || n < min || n > max)
+    throw Error("Valeur attendue entre " + min + " et " + max + ".")
+  return n
+}
+export function alarms(bytes: Bytes) {
+  if (bytes.length % 40 || bytes.length > 200) throw Error(invalid)
+  const indices = new Set<number>()
+  return Array.from({ length: bytes.length / 40 }, (_, i) => {
+    const rec = alarmRecord(bytes.subarray(40 * i, 40 * i + 40))
+    if (!rec || indices.has(rec.index) || rec.seconds % 60) throw Error(invalid)
+    indices.add(rec.index)
+    return rec
+  })
+}
+export function changeAlarm(bytes: Bytes, index: number, hhmm: string, enabled: boolean) {
+  if (!alarms(bytes)[index] || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) throw Error(invalid)
+  const [h, m] = hhmm.split(":").map(Number)
+  const out = bytes.slice()
+  viewOf(out).setUint32(index * 40, h * 3600 + m * 60)
+  out[index * 40 + 5] = Number(enabled)
+  return out
+}
+export function reminder(bytes: Bytes) {
+  if (bytes.length !== 11 || bytes[0] > 1) throw Error(invalid)
+  const v = viewOf(bytes)
+  // Older watches and D398 reports differ. Accept only an unambiguous layout.
+  const layouts = [true, false].filter(
+    (le) =>
+      v.getUint16(1, le) > 0 &&
+      v.getUint16(1, le) <= 180 &&
+      v.getUint32(3, le) < 86400 &&
+      v.getUint32(7, le) < 86400,
+  )
+  if (layouts.length !== 1) throw Error(invalid)
+  return { enabled: !!bytes[0], minutes: v.getUint16(1, layouts[0]), le: layouts[0] }
+}
+export function changeReminder(bytes: Bytes, minutes: number, enabled: boolean) {
+  const out = bytes.slice()
+  viewOf(out).setUint16(1, range(minutes, 1, 180), reminder(bytes).le)
+  out[0] = Number(enabled)
+  return out
+}
+export function goals(steps: number, metres: number, kcal: number) {
+  const out = new Uint8Array(10)
+  const view = viewOf(out)
+  view.setUint32(0, range(steps, 2000, 30000))
+  view.setUint32(4, range(metres, 1000, 65000))
+  view.setUint16(8, range(kcal, 100, 5000))
+  return out
+}
+export function testNotification(now: number) {
+  const title = new TextEncoder().encode("Nothing X Web")
+  const text = new TextEncoder().encode("Test Bluetooth")
+  const out = Uint8Array.of(255, 0, 0, 0, 0, 0, title.length, ...title, ...text)
+  viewOf(out).setUint32(2, Math.floor(now / 1000))
+  return out
+}
+// Never let the form supply an arbitrary target timestamp. A backwards jump
+// can cause data loss. Bind the observation to the start of a short check.
+export function clock(observed: string, started: Date, confirmed: boolean, now: Date) {
+  const seen = new Date(observed)
+  const gap = started.getTime() - seen.getTime()
+  if (
+    !Number.isFinite(+seen) ||
+    !Number.isFinite(+started) ||
+    !Number.isFinite(+now) ||
+    new Date(+seen - seen.getTimezoneOffset() * 60000).toISOString().slice(0, observed.length) !==
+      observed
+  )
+    throw Error("Date ou heure non valide.")
+  if (
+    !confirmed ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(observed) ||
+    seen.toDateString() !== now.toDateString() ||
+    gap < 60000 ||
+    gap > 300000 ||
+    now < started ||
+    +now - +started > 90000 ||
+    seen.getTimezoneOffset() !== now.getTimezoneOffset() ||
+    now.getFullYear() < 2024 ||
+    now.getFullYear() > 2037
+  )
+    throw Error(
+      "Heure refusée. Vérifiez la date, le fuseau et un retard réel de 1 à 5 minutes au début du contrôle.",
+    )
+  const out = new Uint8Array(8)
+  viewOf(out).setInt32(0, Math.floor(+now / 1000))
+  viewOf(out).setInt32(4, -now.getTimezoneOffset() * 60000)
+  return out
+}
+
+export function sports(bytes: Bytes) {
+  if (bytes.length < 2 || bytes.length > 37 || bytes[0] !== bytes.length - 1) throw Error(invalid)
+  const ids = [...bytes.slice(1)]
+  const end = ids.indexOf(0)
+  if (end !== -1 && ids.slice(end).some(Boolean)) throw Error(invalid)
+  const list = ids.filter(Boolean)
+  if (!list.length || new Set(list).size !== list.length) throw Error(invalid)
+  return list
+}
+export function promote(bytes: Bytes, index: number) {
+  const list = sports(bytes)
+  range(index, 0, list.length - 1)
+  list.unshift(...list.splice(index, 1))
+  const out = bytes.slice()
+  out.set(list, 1)
+  return out
+}
+export function installed(bytes: Bytes) {
+  const [result, index, total, capacity] = bytes
+  if (
+    result !== 1 ||
+    !total ||
+    index >= total ||
+    total > capacity ||
+    capacity > 64 ||
+    bytes.length !== 8 + total * 4 ||
+    viewOf(bytes).getUint32(bytes.length - 4) !== 0xffffffff
+  )
+    throw Error(invalid)
+  return {
+    index,
+    capacity,
+    ids: Array.from({ length: total }, (_, i) => viewOf(bytes).getUint32(4 + i * 4, true)),
+  }
+}

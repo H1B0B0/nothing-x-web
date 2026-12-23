@@ -1,6 +1,6 @@
 # Android command index
 
-The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 54 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
+The analysis found 124 distinct audio command and event numbers under 126 symbolic names. Of those numbers, 55 occur as hexadecimal literals in the 7 web Bluetooth files checked. This is a source cross-reference. A literal can be a read, a notification handler, a write or an unused constant. It cannot establish compatibility by itself.
 
 Of 12 additional values in the web client, 12 also occur at candidate command sites in the ARMv7 Flutter build. These require independent semantic checks. The DEX constants alone do not describe them.
 
@@ -127,7 +127,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xC06C | GET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_MODE | thirdDriverAdvanceCustomEQMode | audioOptions.ts | 1 |
 | 0xC06D | GET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_VALUE | thirdDriverAdvanceCustomEQValue | settings.ts, session.ts | 1 |
 | 0xC071 | GET_SCENARIO_MODE | scenarioMode | audioOptions.ts | 1 |
-| 0xC072 | GET_XX_MODE_C | soundMode | audioOptions.ts | 1 |
+| 0xC072 | GET_XX_MODE_C | soundMode | settings.ts, audioOptions.ts | 1 |
 | 0xE001 | EVENT_BATTERY_CHANGED | — | settings.ts | — |
 | 0xE002 | EVENT_DEVICE_STATUS_CHANGED | — | — | — |
 | 0xE003 | EVENT_NOISE_REDUCTION_LEVEL_CHANGED | — | settings.ts | — |
@@ -185,7 +185,7 @@ Labels are cross-references to [Gadgetbridge](https://gadgetbridge.org/gadgets/w
 | 0xF06C | SET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_MODE | thirdDriverAdvanceCustomEQMode | — | 1 |
 | 0xF06D | SET_THIRD_DRIVER_ADVANCE_CUSTOM_EQ_VALUE | thirdDriverAdvanceCustomEQValue | — | 1 |
 | 0xF075 | SET_SCENARIO_MODE | scenarioMode | audioOptions.ts | 1 |
-| 0xF076 | SET_XX_MODE_C | setSoundModeNormal | — | 1 |
+| 0xF076 | SET_XX_MODE_C | setSoundModeNormal | audioOptions.ts | 1 |
 
 ## Android dependencies
 

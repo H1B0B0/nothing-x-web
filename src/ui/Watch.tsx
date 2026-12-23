@@ -5,6 +5,7 @@ import { BluetoothOff, BluetoothSearching, RefreshCw, Watch as WatchIcon } from 
 import type { Watches, WatchInfo } from "../device/useWatches"
 import { watchIdentity, type WatchModel } from "../device/watchModels"
 
+const CmfPanel = lazy(() => import("./CmfPanel"))
 const Activity = lazy(() => import("./Activity"))
 function WatchFiles({ model }: { model?: WatchModel }) {
   const [open, setOpen] = useState(false)
@@ -141,6 +142,7 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
 
 export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: Watches }) {
   const [busy, setBusy] = useState(false)
+  const [advanced, setAdvanced] = useState(false)
   const { level, model } = watch
   const rows = [
     ["Nom Bluetooth", watch.name],
@@ -239,11 +241,21 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
           </dl>
           <p className="mt-3 text-xs leading-relaxed text-soft">
             {watch.vendor
-              ? "Service CMF détecté. Les cadrans et alarmes ne sont pas encore pilotables depuis le web."
+              ? "Service CMF détecté. Accès avancé avec votre clé d’association."
               : "Lecture des services Bluetooth standard uniquement."}
             {model && !watch.color && " Coloris illustratif."}
           </p>
         </div>
+        {model && watch.vendor && (
+          <details className="card" onToggle={(e) => setAdvanced(e.currentTarget.open)}>
+            <summary className="cursor-pointer font-medium">Commandes CMF · Expérimental</summary>
+            {advanced && (
+              <Suspense fallback={<p>Ouverture…</p>}>
+                <CmfPanel server={watch.server} id={model.id} key={watch.source.id + model.id} />
+              </Suspense>
+            )}
+          </details>
+        )}
         <WatchFiles model={model} key={watch.source.id + "-files"} />
         <LivePulse source={watch.server} key={watch.source.id + "-pulse"} />
         {model && <Dial model={model} key={watch.source.id + "-dial"} />}

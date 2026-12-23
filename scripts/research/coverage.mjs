@@ -59,9 +59,30 @@ for (const [id, row] of Object.entries(inventory)) {
       size.protocol !== rule.protocols.dialProtocol
     )
       throw Error("Unexpected dial dimensions for " + id)
-    for (const key of ["dial", "exerciseReport", "heartRate"]) subset.add(key)
-    if (id === "D398")
-      for (const key of ["todayActivities", "sleep", "stress", "bloodOxygen"]) subset.add(key)
+    // All owner-session controls remain conditional pending hardware checks.
+    for (const key of [
+      "dial",
+      "exerciseReport",
+      "heartRate",
+      "sleep",
+      "bloodOxygen",
+      "alarms",
+      "callReminder",
+      "commonSports",
+      "findDevice",
+      "goal",
+      "healthMonitoring",
+      "healthReminder",
+      "hour24",
+      "length",
+      "musicPlayback",
+      "temperature",
+      "wakeOn",
+    ])
+      subset.add(key)
+    if (rule.protocols.appNotificationProtocol === 1) subset.add("appNotification")
+    if (rule.protocols.stressProtocol === 1) subset.add("stress")
+    if (rule.protocols.todayActivitiesProtocol === 2) subset.add("todayActivities")
   }
   if (!watch) {
     const p = profile(base)
@@ -173,7 +194,7 @@ const output = [
   "",
   "A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.",
   "",
-  "Watch activity reports use local GPX files. Heart rate requires the optional standard GATT sensor or a supported local recording. The additional D398 record readers need decoded files. These partial entries do not imply private watch synchronisation.",
+  "Watch controls are experimental. The optional CMF session requires an existing owner key, a successful handshake and a valid battery reply. All watch controls count as partial, including the GPX reader and local photo editor. Music controls apply only to the local player. The test notification does not mirror system notifications.",
   "",
   "## Remaining work by area",
   "",

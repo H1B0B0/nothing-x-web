@@ -28,7 +28,8 @@ const hits = (value) => sources.filter(([, nums]) => nums.has(value)).map(([file
 const rows = [...commands.keys()].sort()
 const matched = rows.filter((v) => hits(v).length)
 const allWeb = [...new Set(sources.flatMap(([, nums]) => [...nums]))].filter((v) => /^0x[CEF]/.test(v))
-const extra = allWeb.filter((v) => !commands.has(v)).sort()
+// C000 is the diagnostic range boundary in session.ts, never a request.
+const extra = allWeb.filter((v) => v !== "0xC000" && !commands.has(v)).sort()
 const builders = Object.entries(android.audioBuilders)
 const bridges = Object.entries(android.bridges)
 const watch = Object.entries(flutter.watchSites)
