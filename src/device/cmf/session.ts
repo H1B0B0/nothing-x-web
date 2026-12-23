@@ -24,6 +24,7 @@ import {
   type Contact,
 } from "./personal.ts"
 import { History } from "./history.ts"
+import { Transfer } from "./transfer.ts"
 import {
   sports,
   promote,
@@ -46,7 +47,7 @@ export type Setting = "dnd" | "sports" | "wake" | "calls" | "alarm" | "water" | 
 const ids = { dnd: 0x99, sports: 0xdc, wake: 0x62, alarm: 0x63, water: 0x61, standing: 0x60 }
 export type Sensor = keyof typeof sensors
 export type Option = "hours" | "distance" | "temperature"
-export type Battery = { level: number; charging: boolean }
+export type Battery = { level: number; charging: boolean } | { level: number; standard: true }
 
 export class Session {
   private channel: Channel
@@ -60,7 +61,8 @@ export class Session {
   private waiting = false
   private report?: Battery
   private firmwareSeen = false
-  private cancelHistory?: () => void
+  private historyTransfer = new Transfer()
+  private bluetoothLevel?: number
   get timeSent() {
     return this.clockSent
   }
@@ -72,8 +74,17 @@ export class Session {
     model: WatchModel["id"],
     onEnd: (message: string) => void,
     onLateBattery?: (battery: Battery) => void,
+    bluetoothLevel?: number,
   ) {
     this.model = model
+    if (
+      model === "D398" &&
+      bluetoothLevel !== undefined &&
+      Number.isInteger(bluetoothLevel) &&
+      bluetoothLevel >= 0 &&
+      bluetoothLevel <= 100
+    )
+      this.bluetoothLevel = bluetoothLevel
     this.server = server
     this.channel = new Channel(server, (msg) => {
       this.close()
@@ -81,7 +92,7 @@ export class Session {
     })
     if (model === "D398") {
       this.channel.onSetup = ({ family, command, body }) => {
-        if (family === vendor && command === 6 && body.length) this.firmwareSeen = true
+        if (family === vendor && command === 6 && body.length === 4) this.firmwareSeen = true
         if (family !== 0x5c || command !== 1 || this.ready) return
         const power = this.parseBattery(body)
         if (!power) return
@@ -156,15 +167,24 @@ export class Session {
   }
   private async firmwareQuery() {
     const data = await this.channel.request(vendor, 0x8006, 6, bytes(), 1200)
-    if (data?.length) this.firmwareSeen = true
+    if (data?.length === 4) this.firmwareSeen = true
   }
   async readStartup(probe = false): Promise<Battery | undefined> {
     this.waiting = false
     if (this.report) return this.acceptBattery(this.report)
+    // On some D398 firmware, 005C/1 is push-only. Use the same watch's
+    // standard battery only once the owner session and firmware both reply.
+    const standard = this.authenticated && this.bluetoothLevel !== undefined
+    if (standard) {
+      if (!this.firmwareSeen) await this.firmwareQuery()
+      if (this.report) return this.acceptBattery(this.report)
+      if (this.firmwareSeen) return this.acceptBattery({ level: this.bluetoothLevel!, standard: true })
+    }
     const power = await this.battery()
     if (power) return power
     // A version alone does not establish access to private data.
-    if (probe && this.model === "D398" && !this.report && !this.firmwareSeen) await this.firmwareQuery()
+    if (probe && !standard && this.model === "D398" && !this.report && !this.firmwareSeen)
+      await this.firmwareQuery()
     if (this.report) return this.acceptBattery(this.report)
     this.waiting = true
   }
@@ -524,53 +544,26 @@ export class Session {
       if (this.channel.onWorkout === listener) this.channel.onWorkout = undefined
     }
   }
+  listenPulse(receive: (sample: NonNullable<History["latestPulse"]>) => void) {
+    if (this.model !== "D398" || !this.authenticated || this.channel.onPulse) throw Error(invalid)
+    const start = Math.floor(Date.now() / 1000)
+    const listener = (body: Bytes) => {
+      const reading = new History()
+      reading.add({ family: 0x53, command: 1, body }, "D398")
+      const sample = reading.latestPulse
+      if (sample && sample.time >= start) receive(sample)
+    }
+    this.channel.onPulse = listener
+    return () => {
+      if (this.channel.onPulse === listener) this.channel.onPulse = undefined
+    }
+  }
   async history(
     update: (count: number, latest?: History["latestPulse"]) => void,
     includeRoutes = false,
   ) {
-    // A missing battery is not an authentication failure. Only an explicit
-    // history transfer can run in this limited state, never a setting change.
     if (!(this.model === "D398" && this.authenticated && this.waiting)) this.check()
-    const data = new History(includeRoutes)
-    let finish!: (ok: boolean) => void
-    const done = new Promise<boolean>((resolve) => {
-      finish = resolve
-    })
-    const timer = setTimeout(() => finish(false), 210000)
-    this.cancelHistory = () => finish(false)
-    this.channel.onEvent = (packet) => {
-      if (packet.family === vendor && packet.command === 5 && packet.body[0] === 2) finish(true)
-      else {
-        data.add(packet, this.model)
-        update(data.count, data.latestPulse)
-      }
-    }
-    try {
-      // Watch 3 Pro pushes records alongside the first ACK. Subscribe
-      // before requesting and use the second handshake only on older models.
-      const first = await this.channel.request(vendor, 0x8005, 5)
-      if (first?.[0] !== 1) throw Error(invalid)
-      if (this.model !== "D399") {
-        const second = await this.channel.request(vendor, 0x9057, 0xa057)
-        if (!second || second.length !== 8) throw Error(invalid)
-      }
-      if (!(await done)) throw Error("Transfert interrompu. Aucune synthèse calculée.")
-      return {
-        rows: data.rows,
-        workouts: data.workouts,
-        latestPulse: data.latestPulse,
-        coachEntries: data.coachEntries,
-        count: data.count,
-        skipped: data.skipped,
-      }
-    } catch (error) {
-      this.channel.close("Transfert interrompu. Session fermée pour éviter de mélanger les mesures.")
-      throw error
-    } finally {
-      clearTimeout(timer)
-      this.cancelHistory = undefined
-      this.channel.onEvent = undefined
-    }
+    return this.historyTransfer.read(this.channel, this.model, update, includeRoutes)
   }
   close() {
     this.pairing.abort()
@@ -579,7 +572,7 @@ export class Session {
     this.authenticated = false
     this.report = undefined
     this.waiting = false
-    this.cancelHistory?.()
+    this.historyTransfer.clear()
     this.channel.close()
   }
 }

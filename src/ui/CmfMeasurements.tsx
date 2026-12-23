@@ -1,3 +1,5 @@
+import { useTransferWakeLock } from "./useTransferWakeLock"
+import { CmfPulse } from "./CmfPulse"
 import { createPortal } from "react-dom"
 import { HealthSensors } from "./CmfMonitoring"
 import { useState } from "react"
@@ -186,6 +188,65 @@ function Monitoring({ run }: { run: Run }) {
     </>
   )
 }
+function TransferDetails({ result }: { result: Result }) {
+  const hint = result.hint
+  const [checked, setChecked] = useState<boolean>()
+  return (
+    <details className="space-y-2 text-xs leading-relaxed text-soft">
+      <summary className="cursor-pointer py-2">Détails du transfert</summary>
+      <p>Trames reçues pendant la synchronisation, sans leur contenu.</p>
+      <p className="font-mono">
+        A057 · {result.header === undefined ? "absent" : result.header + " octets"}
+        <br />
+        {result.packets.length
+          ? result.packets.map(([id, n]) => (
+              <span className="block" key={id}>
+                {id} × {n}
+              </span>
+            ))
+          : "Aucune autre trame de données"}
+      </p>
+      {hint && (
+        <form
+          className="space-y-2 border-t border-soft/15 pt-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            setChecked(Number(new FormData(event.currentTarget).get("bpm")) === hint.value)
+          }}
+        >
+          <p className="font-medium text-ink">Vérification expérimentale</p>
+          <p>
+            Le message de la montre contient une valeur à{" "}
+            {new Date(hint.time * 1000).toLocaleString("fr-FR")}. Elle pourrait correspondre au pouls.
+            Elle reste hors de l’historique.
+          </p>
+          <label className="block space-y-1">
+            <span>Pouls affiché sur la montre à cet instant</span>
+            <input
+              required
+              name="bpm"
+              inputMode="numeric"
+              type="number"
+              min={30}
+              max={240}
+              onChange={() => setChecked(undefined)}
+              className="w-full rounded-xl bg-tile px-3 py-2 text-base text-ink"
+            />
+          </label>
+          <button className={action}>Comparer localement</button>
+          {checked !== undefined && (
+            <p role="status">
+              {checked
+                ? "Les deux valeurs coïncident. Ce message reste à confirmer."
+                : "Les valeurs ne correspondent pas."}
+            </p>
+          )}
+        </form>
+      )}
+    </details>
+  )
+}
+
 export function Measurements({
   run,
   id,
@@ -193,6 +254,7 @@ export function Measurements({
   dashboard,
   busy,
   limited = false,
+  session,
 }: {
   run: Run
   id: WatchModel["id"]
@@ -200,10 +262,14 @@ export function Measurements({
   dashboard: HTMLDivElement | null
   busy: boolean
   limited?: boolean
+  session: Session | null
 }) {
+  const [received, setReceived] = useState<Pulse>()
   const [routes, setRoutes] = useState(false)
   const [result, setResult] = useState<Result>()
   const [progress, setProgress] = useState<{ count: number; latest?: Pulse }>()
+
+  useTransferWakeLock(!!progress)
 
   function sync() {
     const warning = routes ? " Le transfert inclut vos parcours GPS." : ""
@@ -216,13 +282,19 @@ export function Measurements({
     )
       return
     run(async (s) => {
-      setResult(undefined)
       dashboard?.scrollIntoView({ block: "start" })
       setProgress({ count: 0 })
       try {
         const data = await s.history((count, latest) => setProgress({ count, latest }), routes)
         setResult(data)
-        return "Transfert terminé · " + data.count + " relevés · " + data.skipped + " éléments ignorés"
+        if (!data.count && !data.skipped) return "Synchronisation terminée."
+        return (
+          "Transfert terminé · " +
+          data.count +
+          " nouveaux relevés · " +
+          data.skipped +
+          " éléments ignorés"
+        )
       } finally {
         setProgress(undefined)
       }
@@ -230,6 +302,20 @@ export function Measurements({
   }
 
   const latest = progress?.latest ?? result?.latestPulse
+  const fresh = received && (!latest || received.time > latest.time) ? received : undefined
+  const hasData =
+    !!result &&
+    (result.rows.length > 0 || result.workouts.length > 0 || result.coachEntries !== undefined)
+  const syncPanel = (
+    <>
+      {id === "D398" && session && (
+        <CmfPulse session={session} busy={busy} sample={fresh} onSample={setReceived} />
+      )}
+      <button className={primary} disabled={busy} onClick={sync}>
+        {progress ? "Synchronisation…" : "Synchroniser mes mesures"}
+      </button>
+    </>
+  )
   const status = (
     <>
       {progress && (
@@ -237,11 +323,29 @@ export function Measurements({
           Lecture en cours · {progress.count} relevés. Gardez cette fenêtre ouverte.
         </p>
       )}
-      {latest && <PulseReading sample={latest} />}
-      {result && !latest && (
+      {latest && !fresh && <PulseReading sample={latest} />}
+      {result && !progress && !result.count && !fresh && (
+        <div className="space-y-1" role="status">
+          <p className="font-medium">
+            {result.skipped
+              ? "Relevés non reconnus"
+              : result.unknown
+                ? "Messages reçus sans relevé reconnu"
+                : "Aucun nouveau relevé"}
+          </p>
+          <p className={note}>
+            {hasData
+              ? "Les mesures précédentes de cette session restent disponibles."
+              : id === "D398" && (result.skipped || result.unknown)
+                ? "Consultez les codes dans « Détails du transfert » pour identifier les messages de la montre."
+                : "Attendez que la montre affiche un résultat, puis relancez la synchronisation. Les données déjà lues par une autre application peuvent ne plus être transmises."}
+          </p>
+        </div>
+      )}
+      {result && hasData && !latest && !fresh && (
         <p className={note}>Aucune mesure de pouls hors séance dans les données reçues.</p>
       )}
-      {result && (
+      {result && hasData && !progress && (
         <div className="space-y-5">
           <DaySummary rows={result.rows} workouts={result.workouts} id={id} />
           <Week sessions={result.workouts} />
@@ -257,34 +361,33 @@ export function Measurements({
           </details>
         </div>
       )}
+      {result && !progress && id === "D398" && <TransferDetails result={result} />}
     </>
   )
-  if (limited)
-    return (
+  if (limited) {
+    const content = (
       <>
-        <button className={primary + " group-has-[[name=observed]]:hidden"} onClick={sync}>
-          {progress ? "Synchronisation…" : "Synchroniser mes mesures"}
-        </button>
-        {dashboard ? createPortal(status, dashboard) : status}
+        {syncPanel}
+        {status}
       </>
     )
+    return dashboard ? createPortal(content, dashboard) : content
+  }
 
   return (
     <section className={group}>
       {dashboard &&
         createPortal(
           <>
-            <button className={primary} disabled={busy} onClick={sync}>
-              {progress ? "Synchronisation…" : "Synchroniser mes mesures"}
-            </button>
+            {syncPanel}
             {status}
           </>,
           dashboard,
         )}
       <h3 className="text-lg font-medium">Activité et santé</h3>
       <p className={note}>
-        Pour un nouveau relevé, ouvrez « Fréquence cardiaque » sur la montre. Une fois la mesure
-        terminée, récupérez-la ici. Le bilan reste dans cette fenêtre jusqu’à la fermeture de la session.
+        Pour récupérer les mesures enregistrées par la montre, lancez une synchronisation. Le bilan reste
+        dans cette fenêtre jusqu’à la fermeture de la session.
       </p>
       <button className={primary} onClick={sync}>
         Lire mon historique

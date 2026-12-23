@@ -25,14 +25,21 @@ export function LivePulse({
   source,
   cmf,
   advertised,
+  onOpenCmf,
 }: {
   source: BluetoothRemoteGATTServer
   cmf: boolean
   advertised?: boolean
+  onOpenCmf?: () => void
 }) {
   const [reading, setReading] = useState<Reading>({ state: "idle" })
   const active = reading.state !== "idle" && reading.state !== "error"
   const wrist = advertised === false && reading.state === "idle"
+  const openCmf = wrist || reading.state === "error" ? onOpenCmf : undefined
+  const wristHelp = openCmf
+    ? "Ouvrez votre session CMF et touchez « Écouter le pouls CMF » avant de lancer une mesure sur la montre."
+    : "Ouvrez « Fréquence cardiaque » sur la montre et restez immobile." +
+      (cmf ? " Retrouvez les relevés dans « Mes mesures »." : "")
   const [attempt, retry] = useState(0)
   useEffect(() => {
     if (!active) return
@@ -151,8 +158,7 @@ export function LivePulse({
         <div className="space-y-1.5 text-sm">
           <p>Mesure au poignet</p>
           <p className="leading-relaxed text-soft">
-            Le direct Bluetooth est indisponible sur cette connexion. Ouvrez « Fréquence cardiaque » sur
-            la montre.{cmf && " Retrouvez les relevés dans « Mes mesures » avec votre clé CMF."}
+            Le direct Bluetooth est indisponible sur cette connexion. {wristHelp}
           </p>
         </div>
       ) : (
@@ -189,14 +195,16 @@ export function LivePulse({
         {reading.state === "error" && (
           <div className="space-y-2">
             <p>{reading.message}</p>
-            <p className="text-soft">
-              Ouvrez « Fréquence cardiaque » sur la montre et restez immobile.
-              {cmf && " Avec une session CMF, synchronisez ensuite vos mesures ci-dessous."}
-            </p>
+            <p className="text-soft">{wristHelp}</p>
           </div>
         )}
       </div>
       <div className="flex flex-wrap gap-2">
+        {openCmf && (
+          <button className="pill w-full bg-ink text-page" onClick={openCmf}>
+            Accéder au pouls CMF
+          </button>
+        )}
         {reading.state === "once" && (
           <button
             className="pill flex flex-1 items-center justify-center gap-2 bg-ink text-page"
@@ -210,17 +218,17 @@ export function LivePulse({
           </button>
         )}
         <button
-          className={"pill grow " + (active || wrist ? "" : "bg-ink text-page")}
+          className={"pill grow " + (active || wrist || openCmf ? "" : "bg-ink text-page")}
           onClick={() => setReading({ state: active ? "idle" : "waiting" })}
         >
           {reading.state === "once"
             ? "Effacer la mesure"
             : active
               ? "Arrêter la lecture"
-              : reading.state === "error"
-                ? "Réessayer"
-                : wrist
-                  ? "Revérifier le direct"
+              : wrist || openCmf
+                ? "Revérifier le direct"
+                : reading.state === "error"
+                  ? "Réessayer"
                   : "Lire le pouls"}
         </button>
       </div>

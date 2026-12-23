@@ -54,7 +54,11 @@ export class History {
   coachEntries?: number
   latestPulse?: { time: number; bpm: number }
   constructor(includeRoutes = false) {
-    if (includeRoutes) this.tracks = new Tracks()
+    this.startTransfer(includeRoutes)
+  }
+  startTransfer(includeRoutes: boolean) {
+    // Coordinates belong only to the transfer that explicitly requested them.
+    this.tracks = includeRoutes ? new Tracks() : undefined
   }
   private sessions = new Map<number, ReturnType<typeof workouts>[number]>()
   get workouts() {
@@ -107,7 +111,7 @@ export class History {
     }
     const workoutHr = family === 0xe0
     const kind = workoutHr ? "hr" : kinds.get(family)
-    if (command !== 1 || !kind) return
+    if (command !== 1 || !kind) return false
     const restSize = kind === "rest" && id === "D398" ? restingWidth(body) : 5
     const size =
       kind === "sleep" ? body.length : kind === "activity" ? 32 : kind === "rest" ? restSize : 8

@@ -5,14 +5,26 @@ import { crc32 } from "node:zlib"
 // Synthetic owner and watch, separate Node implementation of the wire format.
 const example = Buffer.alloc(16, 0x21)
 const iv = Buffer.from("5051525354555657606162636465665a", "hex")
+const d398History = [0x5c0002, 0xffff8005, 0xffff9057]
 type WatchEvents = {
+  pulse?: (time: number, bpm: number) => Promise<void>
   battery?: (body: number[]) => Promise<void>
   workout?: (cmd: number, body: number[]) => Promise<void>
   finder?: (...bodies: number[][]) => Promise<void>
 }
 async function connect(
   page: Page,
-  mode: "ready" | "silent" | "retry" | "gated" | "late" | "denied" | "stale" | "wrong" = "ready",
+  mode:
+    | "ready"
+    | "standard"
+    | "silent"
+    | "retry"
+    | "gated"
+    | "late"
+    | "early"
+    | "denied"
+    | "stale"
+    | "wrong" = "ready",
   id = "D398",
   events?: WatchEvents,
 ) {
@@ -78,6 +90,15 @@ async function connect(
       return [...h, ...response]
     }
     if (events) {
+      events.pulse = (time, bpm) => {
+        const sample = Buffer.alloc(8)
+        sample.writeUInt32LE(time)
+        sample.writeUInt32LE(bpm, 4)
+        return page.evaluate(
+          (bytes) => (window as unknown as { cmfReceive(data: number[]): void }).cmfReceive(bytes),
+          reply(1, [...sample], 0x53),
+        )
+      }
       events.battery = (body) =>
         page.evaluate(
           (bytes) => (window as unknown as { cmfReceive(data: number[]): void }).cmfReceive(bytes),
@@ -112,6 +133,15 @@ async function connect(
       return [] // TIME may have no reply.
     }
     if (family === 0x5c) {
+      if (id === "D398" && cmd === 2) {
+        expect([...payload]).toEqual([0])
+        if (mode !== "early") return []
+        // A sample can arrive during the trigger write, before the first fetch.
+        const hr = Buffer.alloc(8)
+        hr.writeUInt32LE(1750000000)
+        hr.writeUInt32LE(73, 4)
+        return reply(1, [...hr], 0x53)
+      }
       if (mode === "retry" && !log.includes(0xffff8006)) return reply(1, [187, 0])
       if ((mode === "gated" && !log.includes(0xffff8004)) || mode === "late") return []
       expect(cmd).toBe(id === "D399" ? 2 : 1)
@@ -256,6 +286,13 @@ async function connect(
     }
     if (cmd === 0x8005 && mode === "gated" && !log.includes(0xffff8004)) return []
     if (cmd === 0x8005 && id !== "D399") return reply(5, [1])
+    if (cmd === 0x9057 && mode === "standard") {
+      const header = Buffer.alloc(8)
+      header.writeUInt32LE(Math.floor(Date.now() / 1000) - 120)
+      header.writeUInt32LE(88, 4)
+      return [...reply(0xa057, [...header]), ...reply(5, [2])]
+    }
+    if (cmd === 0x9057 && mode === "early") return reply(5, [2])
     if (cmd === 0x9057 || (cmd === 0x8005 && id === "D399")) {
       const ack = id === "D399" ? reply(5, [1]) : reply(0xa057, Array(8).fill(0))
       if (++historyRequests > 2) return [...ack, ...reply(5, [2])]
@@ -301,57 +338,87 @@ async function connect(
     }
     throw Error("Unexpected command")
   })
-  await page.addInitScript((model) => {
-    const rx = Object.assign(new EventTarget(), {
-      value: new DataView(new ArrayBuffer(0)),
-      properties: { notify: true },
-      startNotifications: async () => {
-        document.body.dataset.listen = "1"
-      },
-      stopNotifications: async () => {
-        document.body.dataset.listen = "0"
-      },
-    })
-    function cmfReceive(data: number[]) {
-      rx.value = new DataView(Uint8Array.from(data).buffer)
-      rx.dispatchEvent(new Event("characteristicvaluechanged"))
-    }
-    Object.assign(window, { cmfReceive })
-    const tx = {
-      properties: { write: true },
-      writeValueWithResponse: async (data: Uint8Array) => {
-        const result = await (
-          window as unknown as { cmfResponse: (d: number[]) => Promise<number[]> }
-        ).cmfResponse([...data])
-        if (!result.length) return
-        cmfReceive(result)
-        if (model === "D399" && new DataView(data.buffer, data.byteOffset).getUint16(9) === 0x8005)
-          await new Promise((r) => setTimeout(r, 50))
-      },
-    }
-    const server = {
-      connected: true,
-      disconnect() {},
-      getPrimaryService: async (service: number) => {
-        if (service !== 0xfff0) throw Error()
-        return { getCharacteristic: async (c: number) => (c === 0xfff1 ? rx : tx) }
-      },
-    }
-    const device = {
-      id: "test-watch",
-      name:
-        model === "D398" ? "CMF Watch Pro 2" : model === "D395" ? "CMF Watch Pro" : "CMF Watch 3 Pro",
-      gatt: { connect: async () => server },
-    }
-    Object.defineProperty(navigator, "bluetooth", {
-      value: { getDevices: async () => [device], requestDevice: async () => device },
-    })
-  }, id)
+  await page.addInitScript(
+    ({ model, standard }) => {
+      if (standard)
+        Object.defineProperty(navigator, "wakeLock", {
+          value: {
+            request: async () => {
+              document.body.dataset.screen = "locked"
+              return {
+                release: async () => {
+                  document.body.dataset.screen = "released"
+                },
+              }
+            },
+          },
+        })
+      const rx = Object.assign(new EventTarget(), {
+        value: new DataView(new ArrayBuffer(0)),
+        properties: { notify: true },
+        startNotifications: async () => {
+          document.body.dataset.listen = "1"
+        },
+        stopNotifications: async () => {
+          document.body.dataset.listen = "0"
+        },
+      })
+      function cmfReceive(data: number[]) {
+        rx.value = new DataView(Uint8Array.from(data).buffer)
+        rx.dispatchEvent(new Event("characteristicvaluechanged"))
+      }
+      Object.assign(window, { cmfReceive })
+      const tx = {
+        properties: { write: true },
+        writeValueWithResponse: async (data: Uint8Array) => {
+          const result = await (
+            window as unknown as { cmfResponse: (d: number[]) => Promise<number[]> }
+          ).cmfResponse([...data])
+          if (!result.length) return
+          cmfReceive(result)
+          if (model === "D399" && new DataView(data.buffer, data.byteOffset).getUint16(9) === 0x8005)
+            await new Promise((r) => setTimeout(r, 50))
+        },
+      }
+      const server = {
+        connected: true,
+        disconnect() {},
+        getPrimaryServices: standard
+          ? async () => [
+              { uuid: "0000fff0-0000-1000-8000-00805f9b34fb" },
+              { uuid: "0000180f-0000-1000-8000-00805f9b34fb" },
+            ]
+          : undefined,
+        getPrimaryService: async (service: number) => {
+          if (standard && service === 0x180f)
+            return {
+              getCharacteristic: async () => ({
+                properties: { read: true },
+                readValue: async () => new DataView(Uint8Array.of(100).buffer),
+              }),
+            }
+          if (service !== 0xfff0) throw Error()
+          return { getCharacteristic: async (c: number) => (c === 0xfff1 ? rx : tx) }
+        },
+      }
+      const device = {
+        id: "test-watch",
+        name:
+          model === "D398" ? "CMF Watch Pro 2" : model === "D395" ? "CMF Watch Pro" : "CMF Watch 3 Pro",
+        gatt: { connect: async () => server },
+      }
+      Object.defineProperty(navigator, "bluetooth", {
+        value: { getDevices: async () => [device], requestDevice: async () => device },
+      })
+    },
+    { model: id, standard: mode === "standard" },
+  )
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto("/#model")
   await page.getByText("Montres CMF", { exact: true }).click()
   await page.getByRole("button", { name: id, exact: false }).click()
-  await page.getByText("Réglages CMF").click()
+  if (mode === "standard") await page.getByRole("button", { name: "Accéder au pouls CMF" }).click()
+  else await page.getByText("Réglages CMF").click()
   if (id === "D398") await page.getByText("Utiliser une clé existante").click()
   const input = page.getByLabel("Clé CMF")
   await input.fill("no")
@@ -428,7 +495,8 @@ for (const model of ["D398", "D395", "D399"]) {
       await expect(page.getByText(/60 kcal actives · 200 kcal au total/)).toBeVisible()
       await expect(page.getByText(/Programme du coach · 0 élément/)).toBeVisible()
       expect(commands).not.toContain(0xffff9057)
-    } else expect(commands).toContain(0xffff9057)
+    } else if (model === "D398") expect(commands.slice(-3)).toEqual(d398History)
+    else expect(commands.slice(-2)).toEqual([0xffff8005, 0xffff9057])
     await page.getByText(/12 min 0 s/).click()
     await expect(page.getByText("Score d’activité · 56")).toBeVisible()
     expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
@@ -451,15 +519,22 @@ test("GPS changes preserve health data without reusing coordinates or requesting
   const read = page.getByText("Lire mon historique")
   const pulse = page.getByText("81 bpm")
   const exportRoute = page.getByRole("button", { name: /Exporter le GPX/ })
+  async function showWorkout() {
+    await expect(read).toBeEnabled()
+    const summary = page.locator("summary").filter({ hasText: /12 min 0 s/ })
+    if (!(await summary.evaluate((node) => (node.parentElement as HTMLDetailsElement).open)))
+      await summary.click()
+    await expect(page.getByText("Score d’activité · 56")).toBeVisible()
+  }
   await read.click()
-  await page.getByText(/12 min 0 s/).click()
+  await showWorkout()
   await gps.check()
   await expect(pulse).toBeVisible()
   await expect(page.getByText("Score d’activité · 56")).toBeVisible()
   await expect(exportRoute).toHaveCount(0)
-  expect(commands.slice(4)).toEqual([0xffff8005, 0xffff9057])
+  expect(commands.slice(4)).toEqual(d398History)
   await read.click()
-  await page.getByText(/12 min 0 s/).click()
+  await showWorkout()
   await expect(exportRoute).toBeVisible()
   await expect(page.getByRole("img", { name: "Tracé de la séance" })).toBeVisible()
   await gps.uncheck()
@@ -469,11 +544,14 @@ test("GPS changes preserve health data without reusing coordinates or requesting
   await expect(exportRoute).toHaveCount(0)
   await expect(pulse).toBeVisible()
   await expect(page.getByText("Score d’activité · 56")).toBeVisible()
-  expect(commands.slice(6)).toEqual([0xffff8005, 0xffff9057])
+  expect(commands.slice(4)).toEqual([...d398History, ...d398History])
   await read.click()
-  await expect(page.getByText(/Aucune mesure de pouls hors séance/)).toBeVisible()
-  await expect(pulse).toHaveCount(0)
+  await expect(page.getByText(/Aucun nouveau relevé/)).toBeVisible()
+  await expect(pulse).toBeVisible()
+  await showWorkout()
   await expect(exportRoute).toHaveCount(0)
+  await expect(page.getByRole("img", { name: "Tracé de la séance" })).toHaveCount(0)
+  expect(commands.slice(4)).toEqual([...d398History, ...d398History, ...d398History])
 })
 for (const mode of ["stale", "wrong"] as const) {
   test("watch edits handle " + mode + " replies", async ({ page }) => {
@@ -534,9 +612,29 @@ test.describe("D398 startup after successful authentication", () => {
     await section(page, "Santé")
     await expect(page.getByText("Lire mon historique")).toBeVisible()
     expect(log).not.toContain(0xffff8005)
+    expect(log).not.toContain(0x5c0002)
     await page.getByText("Lire mon historique").click()
     await expect(page.getByText("81 bpm")).toBeVisible()
     await expect(page.getByText(/1045 pas/)).toBeVisible()
+    expect(log.slice(-3)).toEqual(d398History)
+  })
+  test("D398 keeps a pulse sent before 8005 and accepts a terminal 0005/02 without A057", async ({
+    page,
+  }) => {
+    const log = await connect(page, "early")
+    await expect(page.getByText(/Batterie CMF · 86/)).toBeVisible()
+    await expect(page.getByText(/Dernier pouls de l’historique/)).toHaveCount(0)
+    expect(log).not.toContain(0x5c0002)
+    await page.getByRole("button", { name: "Synchroniser mes mesures" }).click()
+    await expect(page.getByText("Dernier pouls de l’historique")).toBeVisible({ timeout: 10000 })
+    await expect(page.getByText("73 bpm", { exact: true })).toBeVisible()
+    await expect(page.getByText(/^Mesuré le /).locator("time")).toHaveAttribute(
+      "datetime",
+      new Date(1750000000000).toISOString(),
+    )
+    await expect(page.getByText("86 bpm", { exact: true })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Synchroniser mes mesures" })).toBeEnabled()
+    expect(log.slice(4)).toEqual(d398History)
   })
   test("an authenticated D398 can sync history before a battery report, with no settings access", async ({
     page,
@@ -549,7 +647,7 @@ test.describe("D398 startup after successful authentication", () => {
     await sync.click()
     await expect(page.getByText("81 bpm")).toBeVisible()
     await expect(page.getByText(/1045 pas/)).toBeVisible()
-    expect(log).toEqual([...startup, 0xffff8005, 0xffff9057])
+    expect(log).toEqual([...startup, ...d398History])
     await events.battery!([65, 0])
     await expect(page.getByText(/Batterie CMF · 65/)).toBeVisible()
     await expect(page.getByText("81 bpm")).toBeVisible()
@@ -572,7 +670,7 @@ test.describe("D398 startup after successful authentication", () => {
     await page.getByRole("button", { name: "Synchroniser mes mesures" }).click({ timeout: 11000 })
     await expect(page.getByText(/montre n’a pas confirmé le transfert/)).toBeVisible({ timeout: 9000 })
     await expect(page.locator("body")).toHaveAttribute("data-listen", "0")
-    expect(log).toEqual([...startup, 0xffff8005])
+    expect(log).toEqual([...startup, 0x5c0002, 0xffff8005])
   })
   test("late battery reports can finish startup while the comparison is open", async ({ page }) => {
     const events: WatchEvents = {}
@@ -586,6 +684,62 @@ test.describe("D398 startup after successful authentication", () => {
     await expect(page.getByText("Synchroniser l’heure")).toHaveCount(0)
     expect(log).toEqual(startup)
   })
+})
+test("D398 uses a real 100% standard battery and keeps an ambiguous header out of the pulse chart", async ({
+  page,
+}) => {
+  const events: WatchEvents = {}
+  const log = await connect(page, "standard", "D398", events)
+  await expect(page.getByText("Batterie Bluetooth · 100 %")).toBeVisible()
+  await expect(page.getByText(/reste indisponible/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Comparer les heures" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Accéder au pouls CMF" })).toHaveCount(0)
+  expect(log).toEqual([0xffff8049, 0xffff804b, 0xffff804d, 0xffff8006])
+  await page.getByRole("button", { name: "Synchroniser mes mesures" }).click()
+  await expect(page.getByText("Aucun nouveau relevé")).toBeVisible()
+  await expect(page.getByText("Tendances sur 7 ou 30 jours")).toHaveCount(0)
+  await expect(page.getByText(/88 bpm/)).toHaveCount(0)
+  await expect(page.locator("body")).toHaveAttribute("data-screen", "released")
+  await page.getByText("Détails du transfert").click()
+  await expect(page.getByText(/A057 · 8 octets/)).toBeVisible()
+  await page.getByLabel("Pouls affiché sur la montre à cet instant").fill("88")
+  await page.getByText("Comparer localement").click()
+  await expect(page.getByText(/deux valeurs coïncident/)).toBeVisible()
+  await expect(page.getByText(/88 bpm/)).toHaveCount(0)
+  await page.getByRole("button", { name: "Écouter le pouls CMF" }).click()
+  await events.pulse!(await page.evaluate(() => Math.floor(Date.now() / 1000)), 72)
+  await expect(page.getByText("72 bpm")).toBeVisible()
+  await expect(page.getByText("Aucun nouveau relevé")).toHaveCount(0)
+  expect(log.slice(4)).toEqual(d398History)
+})
+test("D398 listens for a new timestamped pulse only on request, without initiating a transfer", async ({
+  page,
+}) => {
+  const events: WatchEvents = {}
+  const log = await connect(page, "standard", "D398", events)
+  const listen = page.getByRole("button", { name: "Écouter le pouls CMF" })
+  await expect(listen).toBeVisible()
+  const send = async (delta: number, bpm: number) =>
+    events.pulse!((await page.evaluate(() => Math.floor(Date.now() / 1000))) + delta, bpm)
+  await send(0, 81)
+  await expect(page.getByText("81 bpm")).toHaveCount(0)
+  await listen.click()
+  await expect(page.getByText(/Écoute active pendant/)).toBeVisible()
+  await send(-1800, 82)
+  await send(1800, 83)
+  await send(0, 500)
+  await send(0, 79)
+  await expect(page.getByText("79 bpm")).toBeVisible()
+  await expect(page.getByText(/8[123] bpm/)).toHaveCount(0)
+  await expect(page.getByText("En direct", { exact: true })).toHaveCount(0)
+  await listen.click()
+  await page.getByText("Arrêter l’écoute du pouls").click()
+  await send(0, 75)
+  await expect(page.getByText("75 bpm")).toHaveCount(0)
+  await expect(page.getByText("79 bpm")).toBeVisible()
+  await page.getByRole("button", { name: "Fermer la session" }).click()
+  await expect(page.getByText("79 bpm")).toHaveCount(0)
+  expect(log).toEqual([0xffff8049, 0xffff804b, 0xffff804d, 0xffff8006])
 })
 test("access denied closes the session without data queries", async ({ page }) => {
   const log = await connect(page, "denied")
@@ -661,7 +815,7 @@ test("D398 finder stays independent of history and stops after four seconds", as
   await expect(page.getByText("Sonnerie en cours")).toBeVisible()
   await expect(page.getByText("81 bpm")).toBeVisible()
   await expect(page.getByText(/Sur la montre, lancez la recherche/)).toBeVisible({ timeout: 7000 })
-  expect(log.slice(4)).toEqual([0xffff8005, 0xffff9057])
+  expect(log.slice(4)).toEqual(d398History)
   await page.getByText("Fermer la session", { exact: true }).click()
   await expect(page.getByText(/Sur la montre, lancez la recherche/)).toHaveCount(0)
 })
@@ -1130,9 +1284,7 @@ test("CMF dashboard sync shows a dated pulse, browsable readings and other days 
   await page.getByRole("button", { name: "Lecteur musical" }).click()
   await page.getByText("Quitter le lecteur").click()
   await expect(page.getByText("81 bpm")).toBeVisible()
-  expect(commands.filter((cmd) => cmd === 0xffff8005 || cmd === 0xffff9057)).toEqual([
-    0xffff8005, 0xffff9057,
-  ])
+  expect(commands.filter((cmd) => d398History.includes(cmd))).toEqual(d398History)
   await page.getByText("Fermer la session", { exact: true }).click()
   await expect(page.getByText("81 bpm")).toHaveCount(0)
   await expect(page.getByText("Synchroniser mes mesures")).toHaveCount(0)

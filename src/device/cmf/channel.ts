@@ -6,7 +6,7 @@ export const vendor = 0xffff
 type Pending = {
   armed: boolean
   family: number
-  command: number
+  command: number | null
   finish: (data?: Bytes) => void
   fail: () => void
 }
@@ -29,6 +29,7 @@ export class Channel {
   private server: BluetoothRemoteGATTServer
   private onEnd: (message: string) => void
   onSetup?: (packet: Packet) => void
+  onPulse?: (body: Bytes) => void
   onEvent?: (packet: Packet) => void
   onWorkout?: (packet: Packet) => void
   onFinder?: (start: boolean) => void
@@ -45,6 +46,8 @@ export class Channel {
     if (!value || !value.byteLength) return
     if (++this.backlog > 128 || value.byteLength > 4096) return this.close(closed)
     const expected = this.pending?.armed ? this.pending : undefined
+    const event = this.onEvent
+    const pulse = this.onPulse
     const finder = this.onFinder
     const workout = this.onWorkout
     const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice()
@@ -76,7 +79,11 @@ export class Channel {
           } else if (this.confirmed) {
             if ((family === 0x5c && command === 1) || (family === vendor && command === 6))
               this.onSetup?.(packet)
-            else this.onEvent?.(packet)
+            else {
+              // Bind health data to the listener active when the notification arrived.
+              if (family === 0x53 && command === 1 && pulse && pulse === this.onPulse) pulse(body)
+              if (event && event === this.onEvent) event(packet)
+            }
           }
         })
       })
@@ -136,7 +143,7 @@ export class Channel {
   async request(
     family: number,
     command: number,
-    reply: number,
+    reply: number | null,
     body: Bytes = sentinel(),
     timeout = 4500,
   ) {
@@ -197,7 +204,9 @@ export class Channel {
           else await tx.writeValueWithoutResponse(bytes)
         }
         sent = true
-        if (received) finish(received)
+        // Some commands trigger a stream rather than a single reply. Their
+        // notifications belong to the stream listener, including early frames.
+        if (reply === null || received) finish(received)
       }
       void send().catch(() => this.close("Écriture Bluetooth impossible. Session fermée."))
     })
@@ -221,6 +230,7 @@ export class Channel {
     this.key = undefined
     this.decoder = new Receiver()
     this.onSetup = undefined
+    this.onPulse = undefined
     this.onEvent = undefined
     this.onWorkout = undefined
     this.onFinder = undefined

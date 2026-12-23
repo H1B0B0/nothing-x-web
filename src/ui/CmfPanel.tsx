@@ -453,6 +453,8 @@ export default function CmfPanel({
   healthRequest,
   dashboard,
   reportLevel,
+  reportOpen,
+  bluetoothLevel,
   audio,
   server,
   id,
@@ -464,6 +466,8 @@ export default function CmfPanel({
   healthRequest: number
   dashboard: HTMLDivElement | null
   reportLevel: (level?: number) => void
+  reportOpen: (open: boolean) => void
+  bluetoothLevel?: number
   audio: AudioDevice[]
   server: BluetoothRemoteGATTServer
   id: WatchModel["id"]
@@ -478,9 +482,14 @@ export default function CmfPanel({
   const [pairing, setPairing] = useState(false)
   const [battery, setBattery] = useState<Battery>()
   useEffect(() => {
-    reportLevel(battery?.level)
+    reportLevel(battery && !("standard" in battery) ? battery.level : undefined)
     return () => reportLevel(undefined)
   }, [battery, reportLevel])
+  useEffect(() => {
+    reportOpen(opened)
+    if (opened && healthRequest) dashboard?.scrollIntoView({ block: "start" })
+    return () => reportOpen(false)
+  }, [opened, reportOpen, dashboard, healthRequest])
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
   useEffect(() => {
@@ -552,6 +561,7 @@ export default function CmfPanel({
         setBattery(level)
         setStatus("")
       },
+      bluetoothLevel,
     )
     current.current = session
     setPairing(mode === "pair")
@@ -600,6 +610,8 @@ export default function CmfPanel({
         setOpened(true)
         setBattery(data)
       }
+      if (!data && bluetoothLevel !== undefined && id === "D398")
+        return "Batterie disponible par Bluetooth. La montre n’a pas encore confirmé ses réglages CMF."
       if (!data) return pendingMessage(s)
       return mode === "pair" ? "Montre associée à ce navigateur." : ""
     })
@@ -657,20 +669,25 @@ export default function CmfPanel({
               {id} ·{" "}
               {battery ? "Connectée" : pairing ? "Jumelage" : opened ? "Session ouverte" : "Ouverture"}
             </div>
-            {battery && (
-              <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
-                {battery.charging ? (
-                  <BatteryCharging size={16} aria-hidden="true" />
-                ) : battery.level < 20 ? (
-                  <BatteryLow size={16} className="text-accent" aria-hidden="true" />
-                ) : battery.level > 75 ? (
-                  <BatteryFull size={16} aria-hidden="true" />
-                ) : (
-                  <BatteryMedium size={16} aria-hidden="true" />
-                )}
-                Batterie CMF · {battery.level} % {battery.charging && "· en charge"}
-              </p>
-            )}
+            {battery &&
+              ("standard" in battery ? (
+                <p className="mt-1 text-xs tabular-nums">
+                  Batterie Bluetooth · {bluetoothLevel ?? battery.level} %
+                </p>
+              ) : (
+                <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
+                  {battery.charging ? (
+                    <BatteryCharging size={16} aria-hidden="true" />
+                  ) : battery.level < 20 ? (
+                    <BatteryLow size={16} className="text-accent" aria-hidden="true" />
+                  ) : battery.level > 75 ? (
+                    <BatteryFull size={16} aria-hidden="true" />
+                  ) : (
+                    <BatteryMedium size={16} aria-hidden="true" />
+                  )}
+                  Batterie CMF · {battery.level} % {battery.charging && "· en charge"}
+                </p>
+              ))}
           </div>
           <button
             className="flex min-h-11 items-center gap-2 rounded-full bg-tile px-3 text-xs font-medium hover:brightness-110"
@@ -874,6 +891,7 @@ export default function CmfPanel({
               dashboard={music ? null : dashboard}
               busy={busy}
               limited={!battery}
+              session={current.current}
             />
           </div>
         )}

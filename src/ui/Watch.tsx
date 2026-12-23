@@ -251,6 +251,7 @@ export function WatchDashboard({
     commands.current.querySelector("summary")?.focus({ preventScroll: true })
     commands.current.scrollIntoView({ block: "start" })
   }
+  const [sessionOpen, setSessionOpen] = useState(false)
   const [sessionLevel, setSessionLevel] = useState<number>()
   const { model } = watch
   const level = watch.level ?? sessionLevel
@@ -345,7 +346,14 @@ export function WatchDashboard({
             </button>
           </section>
         )}
-        <LivePulse advertised={watch.pulseService} source={watch.server} cmf={watch.vendor && !!model} />
+        {!(canPair && sessionOpen && watch.pulseService === false) && (
+          <LivePulse
+            advertised={watch.pulseService}
+            source={watch.server}
+            cmf={watch.vendor && !!model}
+            onOpenCmf={canPair ? () => openControls(true) : undefined}
+          />
+        )}
         {model && watch.vendor && (
           <section className="card space-y-3 py-4 max-sm:px-5 sm:py-5">
             <button
@@ -384,6 +392,8 @@ export function WatchDashboard({
                   setPaired={setPaired}
                   healthRequest={healthRequest}
                   reportLevel={setSessionLevel}
+                  bluetoothLevel={watch.level}
+                  reportOpen={setSessionOpen}
                   dashboard={dashboard}
                   audio={audio}
                   server={watch.server}
