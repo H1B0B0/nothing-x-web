@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
-import { Check, Download, Laptop, Smartphone } from "lucide-react"
+import { useUpdates } from "./useUpdates"
+import { Check, Download, Laptop, RefreshCw, Smartphone } from "lucide-react"
 
 type Prompt = Event & {
   prompt: () => Promise<unknown>
@@ -51,6 +52,7 @@ async function install() {
 export function useInstallation() {
   const state = useSyncExternalStore(subscribe, () => status)
   const running = useSyncExternalStore(subscribe, () => appWindow.matches)
+  const updates = useUpdates()
   const [offline, setOffline] = useState(false)
   useEffect(() => {
     navigator.serviceWorker?.ready.then(() => setOffline(true))
@@ -66,7 +68,7 @@ export function useInstallation() {
         .catch(() => {})
     }
   }, [])
-  return { state, running, installed: running || state === "installed", offline, install }
+  return { state, running, installed: running || state === "installed", offline, install, updates }
 }
 
 type Installation = ReturnType<typeof useInstallation>
@@ -95,7 +97,7 @@ function instructions() {
 }
 
 export function Install({ app }: { app: Installation }) {
-  const { state, installed, running } = app
+  const { state, installed, running, updates } = app
   const destination = android
     ? "l’écran d’accueil"
     : mac
@@ -115,6 +117,52 @@ export function Install({ app }: { app: Installation }) {
           </div>
         </div>
       </div>
+      {updates.build && (
+        <section className="space-y-3 rounded-3xl bg-tile p-4 text-sm">
+          <div className="row gap-3">
+            <span>Version web</span>
+            <code className="text-xs text-soft">{updates.build.slice(0, 8)}</code>
+          </div>
+          {updates.supported && (
+            <>
+              <div role="status" className="text-soft leading-relaxed">
+                {updates.status === "ready" && (
+                  <p>
+                    Mise à jour prête. Enregistrez vos modifications avant de recharger. Les connexions
+                    Bluetooth seront interrompues.
+                  </p>
+                )}
+                {updates.status === "current" && "L’application est à jour."}
+                {updates.status === "error" && "Vérification impossible. Réessayez en ligne."}
+              </div>
+              {updates.status === "ready" ? (
+                <button
+                  className="pill w-full bg-ink text-page"
+                  onClick={() => {
+                    history.replaceState(null, "", "/#install")
+                    location.reload()
+                  }}
+                >
+                  Recharger l’application
+                </button>
+              ) : (
+                <button
+                  className="pill flex w-full items-center justify-center gap-2 bg-page"
+                  onClick={() => void updates.check()}
+                  disabled={updates.status === "checking"}
+                >
+                  <RefreshCw
+                    size={16}
+                    aria-hidden="true"
+                    className={updates.status === "checking" ? "animate-spin" : ""}
+                  />
+                  {updates.status === "checking" ? "Vérification…" : "Vérifier les mises à jour"}
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
       <div role="status" className="space-y-3 text-sm leading-relaxed">
         {installed ? (
           <p>

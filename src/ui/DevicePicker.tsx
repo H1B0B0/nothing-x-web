@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   ArrowLeft,
+  Bluetooth,
   BluetoothSearching,
   ChevronRight,
-  Ear,
+  Earbuds,
   Headphones,
   LoaderCircle,
   Search,
@@ -20,7 +21,7 @@ import { Watch } from "./Watch"
 import { ProductStage, ProductTile } from "./Graphics"
 
 const categories = ["Écouteurs", "Casques", "Montres CMF", "Enceintes"]
-const categoryIcons = [Ear, Headphones, WatchIcon, Speaker]
+const categoryIcons = [Earbuds, Headphones, WatchIcon, Speaker]
 const normalize = (value: string) =>
   value
     .normalize("NFD")
@@ -38,6 +39,20 @@ export function DevicePicker({
 }) {
   const { draft: model, status, finish: product } = device
   const [detail, setDetail] = useState(!!modelLink)
+  const screen = useRef<HTMLDivElement>(null)
+  const listPosition = useRef(0)
+  useLayoutEffect(() => {
+    const dialog = screen.current?.closest("dialog")
+    if (!dialog) return
+    dialog.scrollTop = detail ? 0 : listPosition.current
+    if (detail) screen.current?.querySelector("h3")?.focus({ preventScroll: true })
+  }, [detail])
+
+  function showDetail() {
+    listPosition.current = screen.current?.closest("dialog")?.scrollTop ?? 0
+    setDetail(true)
+  }
+
   useEffect(() => {
     if (modelLink && modelLink !== model) device.select(modelLink)
   }, [modelLink])
@@ -57,7 +72,7 @@ export function DevicePicker({
       const result = await identify(controller.signal)
       if (controller.signal.aborted) return
       device.select(result.model, result)
-      setDetail(true)
+      showDetail()
     } catch (e) {
       if (controller.signal.aborted || (e instanceof DOMException && e.name === "NotFoundError")) return
       setError(
@@ -75,48 +90,60 @@ export function DevicePicker({
   const known = localStorage.getItem("lastConnectedModel") === model
   if (detail)
     return (
-      <>
+      <div
+        ref={screen}
+        className="flex flex-col gap-4 max-sm:min-h-[calc(92dvh-116px-env(safe-area-inset-bottom))]"
+      >
         <button
-          className="flex min-h-9 items-center gap-2 text-sm text-soft hover:text-ink"
+          className="flex min-h-11 items-center gap-2 self-start text-sm text-soft hover:text-ink"
           onClick={() => setDetail(false)}
         >
-          <ArrowLeft size={16} /> Tous les appareils
+          <ArrowLeft size={18} /> Tous les appareils
         </button>
-        <div className="product relative isolate rounded-3xl p-4 text-center text-[#141416]">
-          <div className="dots absolute inset-0 -z-10 opacity-60" />
-          <ProductStage src={product?.image ?? photo(model)} compact />
-          <h3 className="title mt-2">{devices[model]}</h3>
-          <p className="font-mono text-sm text-black/70">
-            {product ? product.color + " · " : ""}
-            {revision ?? model}
+        <div className="flex flex-1 flex-col justify-center gap-4">
+          <div className="product relative isolate text-center max-sm:bg-none! sm:rounded-3xl sm:p-4 sm:text-[#141416]">
+            <div className="dots absolute inset-0 -z-10 opacity-60 max-sm:hidden" />
+            <div className="max-sm:[&>div]:h-[clamp(132px,46dvh-120px,300px)]">
+              <ProductStage src={product?.image ?? photo(model)} compact />
+            </div>
+            <h3 tabIndex={-1} className="title mt-2 outline-none! max-sm:text-3xl">
+              {devices[model]}
+            </h3>
+            <p className="mt-1 font-mono text-sm text-soft sm:text-black/70">
+              {product ? product.color + " · " : ""}
+              {revision ?? model}
+            </p>
+          </div>
+          {profile(model).experimental && (
+            <p className="text-sm text-soft max-sm:text-center">
+              Profil expérimental · La connexion et les commandes restent à confirmer sur ce modèle.
+            </p>
+          )}
+          <p className="text-sm leading-relaxed text-soft max-sm:mx-auto max-sm:max-w-xs max-sm:text-center max-sm:text-balance">
+            {device.detected
+              ? "Vérifiez que ce modèle correspond à l’appareil déjà autorisé."
+              : "Associez l’appareil en Bluetooth, puis sélectionnez-le dans le navigateur."}
           </p>
         </div>
-        {profile(model).experimental && (
-          <p className="text-sm text-soft">
-            Profil expérimental · Le port série et les fonctions restent à confirmer sur ce modèle.
-          </p>
-        )}
-        <p className="text-sm leading-relaxed text-soft">
-          {device.detected
-            ? "Vérifiez que ce modèle correspond à votre appareil Bluetooth déjà autorisé."
-            : "Jumelez l’appareil dans les réglages Bluetooth, puis sélectionnez-le dans la fenêtre du navigateur pour autoriser les commandes."}
-        </p>
-        <button
-          disabled={!navigator.serial}
-          className="pill min-h-12 w-full bg-ink text-page"
-          onClick={modelLink && !known ? device.chooseAnother : device.connect}
-        >
-          Connecter
-        </button>
-        {device.detected && (
-          <button className="pill w-full" onClick={device.chooseAnother}>
-            Choisir un autre appareil
+        <div className="space-y-2">
+          <button
+            disabled={!navigator.serial}
+            className="pill flex min-h-12 w-full items-center justify-center gap-2 bg-ink text-page max-sm:min-h-14 max-sm:text-base"
+            onClick={modelLink && !known ? device.chooseAnother : device.connect}
+          >
+            <Bluetooth size={20} aria-hidden="true" />
+            Connecter
           </button>
-        )}
-        {!navigator.serial && (
-          <p className="text-sm text-soft">Utilisez Chrome sur ordinateur ou Android.</p>
-        )}
-      </>
+          {device.detected && (
+            <button className="pill w-full" onClick={device.chooseAnother}>
+              Choisir un autre appareil
+            </button>
+          )}
+          {!navigator.serial && (
+            <p className="text-center text-sm text-soft">Utilisez Chrome sur ordinateur ou Android.</p>
+          )}
+        </div>
+      </div>
     )
 
   const matchingWatches = watchModels.filter((m) =>
@@ -138,10 +165,10 @@ export function DevicePicker({
   })
 
   return (
-    <>
-      {status !== "demo" && !watch && (
+    <div ref={screen} className="flex min-w-0 flex-col gap-4">
+      {status !== "demo" && !watch && !search && (
         <button
-          className="row group w-full rounded-3xl bg-tile p-4 text-left enabled:hover:brightness-110"
+          className="row group w-full rounded-3xl bg-tile p-4 text-left enabled:hover:brightness-110 max-sm:p-3 max-[340px]:gap-2"
           disabled={!navigator.serial}
           onClick={() => (scanning ? scan.current?.abort() : discover())}
         >
@@ -149,14 +176,14 @@ export function DevicePicker({
             {scanning ? <LoaderCircle className="animate-spin" /> : <BluetoothSearching size={22} />}
           </span>
           <span className="flex-1">
-            <span className="block font-medium">
+            <span className="block font-medium max-[360px]:text-[15px]">
               {scanning ? "Recherche en cours…" : "Détecter par Bluetooth"}
             </span>
-            <span className="mt-1 block text-xs text-soft">
+            <span className="mt-0.5 block text-xs text-soft">
               {scanning
                 ? "Annuler la recherche"
                 : navigator.serial
-                  ? "Identifier le modèle et la couleur via Fast Pair"
+                  ? "Trouver le modèle et la couleur"
                   : "Ouvrez cette page dans Chrome"}
             </span>
           </span>
@@ -166,44 +193,42 @@ export function DevicePicker({
           />
         </button>
       )}
-      {error && (
+      {error && !watch && !search && (
         <p role="alert" className="text-sm text-soft">
           {error}
         </p>
       )}
-      {!watch && device.detected && !known && (
-        <p className="text-sm text-soft">
-          Appareil autorisé. Lancez la détection ou recherchez son modèle ci-dessous.
-        </p>
+      {!watch && !search && device.detected && !known && (
+        <p className="text-sm text-soft">Appareil autorisé. Confirmez son modèle ci-dessous.</p>
       )}
-      {!watch && device.detected && known && (
+      {!watch && !search && device.detected && known && (
         <button
           disabled={scanning}
-          onClick={() => setDetail(true)}
+          onClick={showDetail}
           className="row w-full rounded-3xl border border-soft/30 p-3 text-left"
         >
           <img className="size-14 object-contain" src={product?.image ?? photo(model)} alt="" />
           <span className="flex-1">
             {devices[model]}
-            <span className="block text-xs text-soft">Appareil autorisé · Vérifier le modèle</span>
+            <span className="block text-xs text-soft">Appareil autorisé</span>
           </span>
           <ChevronRight size={18} />
         </button>
       )}
-      <fieldset disabled={scanning} className="min-w-0 space-y-4">
+      <fieldset disabled={scanning} className="min-w-0 space-y-4 max-sm:order-first">
         <label className="flex items-center gap-3 rounded-full bg-page px-4 py-3 text-soft focus-within:ring-2 focus-within:ring-accent">
           <Search size={18} />
           <input
             type="search"
             aria-label="Rechercher un modèle"
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-soft outline-none!"
+            className="min-w-0 flex-1 bg-transparent text-ink placeholder:text-soft outline-none! sm:text-sm"
             placeholder="Rechercher un modèle"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
         {!search && (
-          <div className="grid grid-cols-2 gap-1 rounded-[24px] bg-page p-1 sm:grid-cols-4">
+          <div className="grid grid-cols-[1fr_1fr_1.2fr_1fr] gap-1 sm:grid-cols-4 sm:rounded-[24px] sm:bg-page sm:p-1">
             {categories.map((name, i) => {
               const Icon = categoryIcons[i]
               return (
@@ -211,18 +236,26 @@ export function DevicePicker({
                   key={name}
                   onClick={() => setCategory(name)}
                   aria-pressed={category === name}
-                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-full px-1 text-xs font-medium text-soft hover:text-ink aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
+                  className="relative flex min-h-10 flex-col items-center justify-center gap-1.5 text-xs font-medium text-soft hover:text-ink max-sm:pb-3 max-sm:tracking-tight max-sm:aria-pressed:text-ink max-[355px]:text-[11px] sm:flex-row sm:rounded-full sm:px-1 sm:text-sm sm:aria-pressed:bg-ink sm:aria-pressed:text-page"
                 >
-                  <Icon size={16} />
+                  <Icon size={16} className="max-sm:size-6" strokeWidth={1.7} />
                   {name}
+                  {name === category && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 h-[3px] w-5 rounded-full bg-accent sm:hidden"
+                    />
+                  )}
                 </button>
               )
             })}
           </div>
         )}
+      </fieldset>
+      <fieldset disabled={scanning} className="min-w-0 space-y-4">
         {watch && <Watch models={matchingWatches} add={addWatch} />}
         {results.length ? (
-          <div className="grid max-h-[min(42dvh,368px)] grid-cols-2 gap-2 overflow-y-auto overscroll-contain [scrollbar-width:thin] min-[460px]:grid-cols-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 min-[460px]:grid-cols-3 sm:max-h-[min(42dvh,368px)] sm:grid-cols-4 sm:gap-2 sm:overflow-y-auto sm:overscroll-contain sm:[scrollbar-width:thin]">
             {results.map((id) => (
               <ProductTile
                 key={id}
@@ -231,15 +264,24 @@ export function DevicePicker({
                 code={revisions[id]?.toLowerCase() === search ? revisions[id]! : id}
                 select={() => {
                   device.select(id)
-                  setDetail(true)
+                  showDetail()
                 }}
               />
             ))}
           </div>
         ) : (
-          !watch && <p className="py-4 text-center text-sm text-soft">Aucun modèle trouvé.</p>
+          !watch && (
+            <div className="space-y-3 py-6 text-center">
+              <p className="text-sm text-soft" role="status">
+                Aucun modèle trouvé.
+              </p>
+              <button className="pill" onClick={() => setQuery("")}>
+                Effacer la recherche
+              </button>
+            </div>
+          )
         )}
       </fieldset>
-    </>
+    </div>
   )
 }

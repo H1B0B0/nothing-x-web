@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { watchServices } from "./watchChannels"
-import { identifyWatch, batteryLevel, type WatchModel } from "./watchModels"
+import { identifyWatch, batteryLevel, watchIdentity, watchModels, type WatchModel } from "./watchModels"
 
 type Connection = {
   server: BluetoothRemoteGATTServer
@@ -87,9 +87,25 @@ async function readWatch(
 }
 export type WatchInfo = Awaited<ReturnType<typeof readWatch>>
 
+// These hints are consumed once on reload. Never persist names, health data or owner keys.
+const savedWatches = "nxw.watches"
+const activeWatch = "nxw.activeWatch"
+
+function canRestore() {
+  return (
+    typeof navigator.bluetooth?.getDevices === "function" && localStorage.getItem("reconnect") !== "off"
+  )
+}
+
 export function useWatches() {
   const [list, setList] = useState<WatchInfo[]>([])
-  const [selected, select] = useState<BluetoothDevice | null>(null)
+  const [selected, setSelected] = useState<BluetoothDevice | null>(null)
+  const restoring = useRef<AbortController | null>(null)
+  const audioSelected = useRef(false)
+  const select = useCallback((source: BluetoothDevice | null) => {
+    if (!source) audioSelected.current = true
+    setSelected(source)
+  }, [])
   const connections = useRef(new Map<BluetoothDevice, Connection>())
   const active = list.find((item) => item.source === selected)
   const remove = useCallback((source: BluetoothDevice) => {
@@ -99,17 +115,73 @@ export function useWatches() {
     connection.cleanup?.()
     source.removeEventListener?.("gattserverdisconnected", lost)
     setList((all) => all.filter((item) => item.source !== source))
-    select((current) => (current === source ? null : current))
+    setSelected((current) => (current === source ? null : current))
     if (connection.server.connected !== false) connection.server.disconnect()
   }, [])
   const lost = useCallback((event: Event) => remove(event.target as BluetoothDevice), [remove])
+  const remember = useEffectEvent(() => {
+    try {
+      sessionStorage.removeItem(savedWatches)
+      sessionStorage.removeItem(activeWatch)
+      if (!canRestore()) return
+      const connected = list.flatMap(({ source, model }) =>
+        source.id && model && connections.current.has(source) ? [[source.id, model.id]] : [],
+      )
+      if (!connected.length) return
+      sessionStorage.setItem(savedWatches, JSON.stringify(connected))
+      if (active && connected.some(([id]) => id === active.source.id))
+        sessionStorage.setItem(activeWatch, active.source.id)
+    } catch {
+      // Storage restrictions must never prevent closing the Bluetooth connections.
+    }
+  })
+
+  async function restore(signal: AbortSignal) {
+    const raw = sessionStorage.getItem(savedWatches)
+    const previous = sessionStorage.getItem(activeWatch)
+    sessionStorage.removeItem(savedWatches)
+    sessionStorage.removeItem(activeWatch)
+    const navigation = performance.getEntriesByType("navigation")[0] as
+      PerformanceNavigationTiming | undefined
+    if (!raw || navigation?.type !== "reload" || !canRestore()) return
+    const saved = new Map<string, string>(JSON.parse(raw))
+    const granted = await navigator.bluetooth.getDevices()
+    if (signal.aborted || !canRestore()) return
+    // A name alone is never permission to reconnect, even for a single authorized watch.
+    await Promise.allSettled(
+      [...saved].map(async ([id, code]) => {
+        const matches = granted.filter((item) => item.id === id)
+        const model = watchModels.find((item) => item.id === code)
+        if (!id || matches.length !== 1 || !model) return
+        const source = matches[0]
+        const known = watchIdentity(source.name ?? "")
+        if (known && known.model !== model) return
+        await connect(source, signal, model, previous === id)
+      }),
+    )
+  }
   useEffect(() => {
+    const controller = new AbortController()
+    restoring.current = controller
+    const timer = window.setTimeout(() => controller.abort(), 12000)
+    void restore(controller.signal)
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer)
+        restoring.current = null
+      })
     function clear() {
+      controller.abort()
+      clearTimeout(timer)
       for (const source of connections.current.keys()) remove(source)
     }
-    window.addEventListener("pagehide", clear)
+    function onHide() {
+      remember()
+      clear()
+    }
+    window.addEventListener("pagehide", onHide)
     return () => {
-      window.removeEventListener("pagehide", clear)
+      window.removeEventListener("pagehide", onHide)
       clear()
     }
   }, [])
@@ -141,6 +213,7 @@ export function useWatches() {
   }
 
   async function add(signal: AbortSignal, target?: WatchModel, known?: BluetoothDevice) {
+    restoring.current?.abort()
     const prefixes = [
       "CMF Watch",
       "CMF WATCH",
@@ -165,22 +238,35 @@ export function useWatches() {
       if (target && previous.model?.id !== target.id) throw Error("model")
       return select(previous.source)
     }
+    await connect(source, signal, target)
+  }
+  async function connect(
+    source: BluetoothDevice,
+    signal: AbortSignal,
+    target?: WatchModel,
+    restoreSelection?: boolean,
+  ) {
+    const automatic = restoreSelection !== undefined
     const server = await source.gatt?.connect()
     if (!server) throw Error()
-    if (signal.aborted) {
-      server.disconnect()
+    if (signal.aborted || (automatic && !canRestore())) {
+      if (!connections.current.has(source)) server.disconnect()
       signal.throwIfAborted()
+      return
     }
-    connections.current.set(source, { server })
+    const connection = { server }
+    connections.current.set(source, connection)
     source.addEventListener?.("gattserverdisconnected", lost)
     const cancel = () => remove(source)
     signal.addEventListener("abort", cancel, { once: true })
     try {
       const data = await refresh(source, target)
-      if (!data || !connections.current.has(source)) throw Error()
-      select(source)
+      if (!data || connections.current.get(source) !== connection || server.connected === false)
+        throw Error()
+      if (automatic && !canRestore()) throw Error()
+      if (!automatic || (restoreSelection && !audioSelected.current)) select(source)
     } catch (error) {
-      remove(source)
+      if (connections.current.get(source) === connection) remove(source)
       throw error
     } finally {
       signal.removeEventListener("abort", cancel)

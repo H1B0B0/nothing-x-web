@@ -25,11 +25,11 @@ export function NoiseModes({ device: { state, change, pending, profile } }: { de
             key={n}
             disabled={!state.anc || !!state.studio}
             aria-busy={pending.anc !== undefined && (n === 1 ? active : n === state.anc)}
-            className="group flex flex-col items-center gap-3 rounded-2xl bg-transparent text-xs text-soft aria-pressed:font-medium aria-pressed:text-ink sm:text-sm"
+            className="group flex flex-col items-center gap-3 max-sm:gap-2 rounded-2xl bg-transparent text-xs text-soft aria-pressed:font-medium aria-pressed:text-ink sm:text-sm"
             aria-pressed={n === 1 ? active : n === state.anc}
             onClick={() => change({ anc: n === 1 ? resume : n })}
           >
-            <span className="grid size-[60px] place-items-center rounded-full bg-tile text-ink ring-offset-panel group-aria-pressed:bg-accent group-aria-pressed:text-white group-aria-pressed:ring-1 group-aria-pressed:ring-accent/70 group-aria-pressed:ring-offset-4 group-aria-busy:ring-2 motion-safe:transition-transform group-enabled:group-hover:scale-105 sm:size-[72px]">
+            <span className="grid size-[60px] place-items-center rounded-full bg-tile text-ink ring-offset-panel group-aria-pressed:bg-accent group-aria-pressed:text-white group-aria-pressed:ring-1 group-aria-pressed:ring-accent/70 group-aria-pressed:ring-offset-4 group-aria-busy:ring-2 motion-safe:transition-transform group-enabled:group-hover:scale-105 max-sm:size-[52px] max-sm:group-aria-pressed:ring-0 max-sm:group-aria-pressed:ring-offset-0 sm:size-[72px]">
               <Icon size={28} strokeWidth={1.75} />
             </span>
             {label}
@@ -43,11 +43,11 @@ export function Sound({ device: d }: { device: Device }) {
   const { state, profile: p, change } = d
   const active = (state.anc ?? 5) < 5
   return (
-    <div className="grid min-w-0 gap-4 lg:gap-5">
+    <div className="contents min-w-0 gap-4 sm:grid lg:gap-5">
       {p.anc ? (
-        <section className="card flex flex-col justify-between gap-6 max-sm:px-4 max-sm:py-5">
-          <h2 className="title flex items-center gap-3">
-            <Waves size={22} />
+        <section className="card flex flex-col justify-between gap-6 max-sm:gap-4 max-sm:px-4 max-sm:py-4">
+          <h2 className="title flex items-center gap-3 max-sm:ml-1 max-sm:text-[17px]">
+            <Waves className="max-sm:hidden" size={22} />
             Contrôle du bruit
           </h2>
           <NoiseModes device={d} />
@@ -58,7 +58,7 @@ export function Sound({ device: d }: { device: Device }) {
                   key={n}
                   onClick={() => change({ anc: n })}
                   aria-pressed={state.anc === n}
-                  className="flex-1 rounded-full py-2 text-xs font-medium text-soft hover:text-ink aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
+                  className="flex-1 rounded-full py-2 text-xs max-sm:min-h-9 font-medium text-soft hover:text-ink aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
                 >
                   {strengths[n]}
                 </button>
@@ -123,64 +123,97 @@ export function Sound({ device: d }: { device: Device }) {
           )}
         </section>
       )}
-      <section className="card flex flex-col justify-between max-sm:px-4 max-sm:py-5">
-        <div className="row">
-          <h2 className="title flex items-center gap-3">
-            <SlidersHorizontal size={21} />
-            Égaliseur
-          </h2>
-          {state.eq !== undefined && !p.presets[state.eq] && (
-            <span className="text-xs text-soft">
-              {p.customMode === state.eq ? "Personnalisé" : "Autre profil"}
-            </span>
-          )}
-        </div>
-        {state.advanced || state.studio || state.precision ? (
-          <div className="my-4 text-sm text-soft">
-            {state.advanced === 1 &&
-              state.bands &&
-              !state.studio &&
-              !state.precision &&
-              !(d.model === "B192" && state.spatial) && <EqChart values={state.bands} />}
-            {state.studio
-              ? "Mode studio actif sur le casque."
-              : d.model === "B192"
-                ? "Égaliseur actif · Consultez les bandes dans Réglages."
-                : "Égaliseur avancé actif · Modifiez les bandes dans Réglages."}
+      <section
+        className={
+          "card flex flex-col justify-between " +
+          (p.bassSteps
+            ? "max-sm:order-last max-sm:rounded-[26px] max-sm:px-5 max-sm:py-3"
+            : "max-sm:hidden")
+        }
+      >
+        <div className="hidden sm:contents">
+          <div className="row">
+            <h2 className="title flex items-center gap-3 max-sm:ml-1 max-sm:text-[17px]">
+              <SlidersHorizontal size={21} />
+              Égaliseur
+            </h2>
+            {state.eq !== undefined && !p.presets[state.eq] && (
+              <span className="text-xs text-soft">
+                {p.customMode === state.eq ? "Personnalisé" : "Autre profil"}
+              </span>
+            )}
           </div>
-        ) : (
-          <Wave preset={state.eq} compact={!!p.bassSteps} />
-        )}
-        <div className={p.presetIds.length === 4 ? "flex gap-1.5" : "grid grid-cols-3 gap-2"}>
-          {p.presetIds.map((n) => (
-            <button
-              key={n}
-              disabled={
-                state.eq === undefined ||
-                !!state.advanced ||
-                !!state.studio ||
-                !!state.precision ||
-                !!state.night ||
-                (p.speaker &&
-                  (state.spatial !== 0 || state.night !== 0 || state.speakerGroup?.mode === "party")) ||
-                !!state.endurance ||
-                !!state.moreVolume ||
-                state.leakage === 2
-              }
-              aria-busy={d.pending.eq === n}
-              onClick={() => change({ eq: n })}
-              aria-pressed={
-                !state.advanced && !state.precision && !state.studio && !state.night && state.eq === n
-              }
-              className="flex-1 rounded-full bg-tile transition-none! aria-busy:ring-2 aria-busy:ring-accent/60 py-2.5 text-xs font-medium hover:brightness-125 aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
-            >
-              {p.presets[n]}
-            </button>
-          ))}
+          <Equalizer device={d} />
         </div>
         {p.bassSteps && <BassBoost device={d} steps={p.bassSteps.length} />}
       </section>
     </div>
+  )
+}
+
+export function Equalizer({ device: d }: { device: Device }) {
+  const { state, profile: p, change } = d
+  if (state.eq === undefined && !state.advanced && !state.precision && !state.studio)
+    return (
+      <div className="space-y-4 py-4 text-sm text-soft">
+        <p>En attente du profil sonore de l’appareil.</p>
+        <button className="pill w-full text-ink" onClick={d.refresh}>
+          Actualiser l’égaliseur
+        </button>
+      </div>
+    )
+  return (
+    <>
+      {state.advanced || state.studio || state.precision ? (
+        <div className="my-4 text-sm text-soft">
+          {state.advanced === 1 &&
+            state.bands &&
+            !state.studio &&
+            !state.precision &&
+            !(d.model === "B192" && state.spatial) && <EqChart values={state.bands} />}
+          {state.studio
+            ? "Mode studio actif sur le casque."
+            : d.model === "B192"
+              ? "Égaliseur actif · Consultez les bandes dans Réglages."
+              : "Égaliseur avancé actif · Modifiez les bandes dans Réglages."}
+        </div>
+      ) : (
+        <Wave preset={state.eq} compact={!!p.bassSteps} />
+      )}
+      <div
+        className={
+          p.presetIds.length === 4
+            ? "grid grid-cols-2 gap-2 sm:flex sm:gap-1.5"
+            : "grid grid-cols-3 gap-2"
+        }
+      >
+        {p.presetIds.map((n) => (
+          <button
+            key={n}
+            disabled={
+              state.eq === undefined ||
+              !!state.advanced ||
+              !!state.studio ||
+              !!state.precision ||
+              !!state.night ||
+              (p.speaker &&
+                (state.spatial !== 0 || state.night !== 0 || state.speakerGroup?.mode === "party")) ||
+              !!state.endurance ||
+              !!state.moreVolume ||
+              state.leakage === 2
+            }
+            aria-busy={d.pending.eq === n}
+            onClick={() => change({ eq: n })}
+            aria-pressed={
+              !state.advanced && !state.precision && !state.studio && !state.night && state.eq === n
+            }
+            className="max-sm:min-h-12 max-sm:text-sm flex-1 rounded-full bg-tile transition-none! aria-busy:ring-2 aria-busy:ring-accent/60 py-2.5 text-xs font-medium hover:brightness-125 aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
+          >
+            {p.presets[n]}
+          </button>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -192,7 +225,7 @@ function BassBoost({ device, steps }: { device: Device; steps: number }) {
     device.change({ bass: { enabled, level } })
   }
   return (
-    <div className="mt-4 border-t border-soft/20 pt-3">
+    <div className="sm:mt-4 sm:border-t sm:border-soft/20 sm:pt-3">
       <div className="row flex-wrap gap-y-2">
         <button
           type="button"
@@ -202,7 +235,7 @@ function BassBoost({ device, steps }: { device: Device; steps: number }) {
           aria-checked={!!bass?.enabled}
           disabled={!bass || (!!restricted && !bass.enabled)}
           onClick={() => bass && select(!bass.enabled, bass.level || 1)}
-          className="flex min-h-11 items-center gap-3 text-sm font-medium"
+          className="flex min-h-11 items-center gap-3 text-sm font-medium max-sm:flex-row-reverse max-sm:flex-1 max-sm:justify-between max-sm:text-base"
         >
           <Toggle on={!!bass?.enabled} /> Boost Bass
         </button>
@@ -216,7 +249,7 @@ function BassBoost({ device, steps }: { device: Device; steps: number }) {
           </button>
         ) : (
           <div
-            className="flex flex-1 gap-1 rounded-full bg-page p-1"
+            className="flex flex-1 gap-1 rounded-full bg-page p-1 max-sm:basis-full"
             role="group"
             aria-label="Intensité du Boost Bass"
           >

@@ -32,12 +32,29 @@ export function ProductStage({
   compact?: boolean
 }) {
   return (
-    <div className={"relative grid place-items-center " + (compact ? "h-52" : "h-[230px] sm:h-[360px]")}>
-      <Orbit />
+    <div
+      className={
+        "relative grid place-items-center " +
+        (compact ? "h-52" : "h-[clamp(170px,27svh,260px)] sm:h-[360px]")
+      }
+    >
+      {compact ? (
+        <Orbit />
+      ) : (
+        <>
+          <div className="absolute inset-0 hidden sm:block">
+            <Orbit />
+          </div>
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_closest-side,var(--ink),transparent)] opacity-20 sm:hidden" />
+        </>
+      )}
       <img
         src={src}
         alt={alt}
-        className="absolute size-[83%] object-contain drop-shadow-[0_16px_14px_#0003]"
+        className={
+          "absolute size-[83%] object-contain drop-shadow-[0_16px_14px_#0003] " +
+          (compact ? "" : "max-sm:size-[90%]")
+        }
       />
     </div>
   )
@@ -48,19 +65,19 @@ export function ProductTile({ src, name, code, select }: TileProps) {
   return (
     <button
       onClick={select}
-      className="group flex min-w-0 flex-col items-center rounded-[22px] bg-tile px-2 py-3 hover:bg-ink hover:text-page focus-visible:-outline-offset-3"
+      className="group flex min-w-0 flex-col items-center rounded-[22px] bg-tile px-2 py-3 focus-visible:-outline-offset-3 max-sm:gap-2 max-sm:pt-4 max-sm:pb-3.5 sm:hover:bg-ink sm:hover:text-page"
     >
-      <span className="relative grid aspect-square w-[84px] max-w-full place-items-center rounded-full bg-[#dedee0]">
+      <span className="relative grid h-[clamp(74px,26vw,114px)] w-full place-items-center sm:size-[84px] sm:rounded-full sm:bg-[#dedee0]">
         <img
           src={src}
           alt=""
-          className="absolute size-[82%] object-contain drop-shadow-md motion-safe:transition-transform group-hover:scale-105"
+          className="absolute size-[92%] object-contain drop-shadow-lg motion-safe:transition-transform sm:size-[82%] sm:drop-shadow-md sm:group-hover:scale-105"
         />
       </span>
-      <span className="mt-2 flex min-h-7 flex-1 items-center text-center text-sm font-medium leading-tight text-balance">
+      <span className="flex flex-1 items-center text-center text-sm font-medium leading-tight text-balance tracking-tight max-[350px]:text-[13px] sm:mt-2 sm:min-h-7 sm:tracking-normal">
         {name}
       </span>
-      <span className="font-mono text-xs text-soft group-hover:text-page">{code}</span>
+      <span className="font-mono text-xs text-soft max-sm:sr-only sm:group-hover:text-page">{code}</span>
     </button>
   )
 }
@@ -68,14 +85,15 @@ export function ProductTile({ src, name, code, select }: TileProps) {
 export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
   const count = 40
   return (
-    <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-3">
-      <svg viewBox="0 0 56 56" className="size-12 sm:size-14" aria-hidden>
+    <div className="flex items-center gap-1 min-[364px]:gap-2 sm:gap-3">
+      <svg viewBox="0 0 56 56" className="size-[clamp(32px,10.5vw,44px)] sm:size-14" aria-hidden>
         {Array.from({ length: count }, (_, i) => (
           <path
             key={i}
             d="M28 2v3"
             transform={"rotate(" + i * 9 + " 28 28)"}
-            stroke={cell && (cell.percent * count) / 100 > i ? "currentColor" : "#0002"}
+            stroke={cell && cell.percent <= 15 ? "var(--color-accent)" : "currentColor"}
+            opacity={cell && (cell.percent * count) / 100 > i ? 1 : 0.16}
             strokeWidth="2"
             strokeLinecap="round"
           />
@@ -108,9 +126,11 @@ export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
           )}
         </g>
       </svg>
-      <div className="flex flex-col text-center sm:text-left">
-        <span className="text-xs text-black/70 sm:text-[13px]">{batteryLabels[id]}</span>
-        <b className="flex items-center justify-center gap-1 text-xl font-medium tracking-tight tabular-nums sm:justify-start sm:text-2xl">
+      <div className="flex flex-col text-left">
+        <span className="text-[11px] text-soft sm:text-[13px] sm:text-black/70">
+          {batteryLabels[id]}
+        </span>
+        <b className="flex items-center justify-start gap-0.5 text-[17px] font-medium tracking-tight tabular-nums sm:text-2xl">
           {cell ? cell.percent + "%" : "—"}
           {cell?.charging && <Zap size={14} fill="currentColor" aria-label="En charge" />}
         </b>

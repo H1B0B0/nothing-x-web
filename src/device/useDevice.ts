@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { profile, devices, type Model } from "./models"
 import { variant } from "./variants"
-import { choosePort, portError, watchPorts } from "./ports"
+import { choosePort, portError, retryOpening, watchPorts } from "./ports"
 import { demo, update, type Change, type State } from "./settings"
 import { Session, type Progress, type Preview } from "./session"
 import { useSessions, type Product } from "./useSessions"
@@ -12,7 +12,7 @@ function savedModel(key: string) {
   return value && Object.hasOwn(devices, value) ? (value as Model) : null
 }
 
-export function useDevice(onAudioSelected: () => void) {
+export function useDevice(onAudioSelected: () => void, watchActive: boolean) {
   const links = useSessions()
   const [draft, setModel] = useState<Model>(
     () => savedModel("lastConnectedModel") ?? savedModel("model") ?? "B173",
@@ -40,7 +40,17 @@ export function useDevice(onAudioSelected: () => void) {
   const [notice, warn] = useState("")
   const session = useRef<Session | null>(null)
   const attempt = useRef(0)
-  const paused = useRef<"manual" | "failed" | null>(null)
+  const [startup] = useState(() => {
+    const navigation = performance.getEntriesByType("navigation")[0] as
+      PerformanceNavigationTiming | undefined
+    return {
+      reload: navigation?.type === "reload",
+      watch: navigation?.type === "reload" && !!sessionStorage.getItem("nxw.activeWatch"),
+      paused: !!sessionStorage.getItem("nxw.audioPaused"),
+    }
+  })
+  const restoring = useRef(startup.reload)
+  const paused = useRef<"manual" | "failed" | null>(startup.paused ? "manual" : null)
   const chooserTimer = useRef<number | undefined>(undefined)
 
   function reset() {
@@ -60,6 +70,7 @@ export function useDevice(onAudioSelected: () => void) {
 
   function disconnect() {
     paused.current = "manual"
+    if (active || connecting) sessionStorage.setItem("nxw.audioPaused", "1")
     if (active) links.remove(active.session)
     reset()
   }
@@ -73,14 +84,20 @@ export function useDevice(onAudioSelected: () => void) {
 
   function enableReconnect(value: boolean) {
     paused.current = value ? null : "manual"
+    if (value) sessionStorage.removeItem("nxw.audioPaused")
+    else if (session.current && !connecting) reset()
     setAutomatic(value)
     localStorage.setItem("reconnect", value ? "on" : "off")
   }
 
   useEffect(() => {
-    window.addEventListener("pagehide", reset)
+    function hide() {
+      restoring.current = true
+      reset()
+    }
+    window.addEventListener("pagehide", hide)
     return () => {
-      window.removeEventListener("pagehide", reset)
+      window.removeEventListener("pagehide", hide)
       attempt.current++
       clearTimeout(chooserTimer.current)
       void session.current?.close()
@@ -92,18 +109,28 @@ export function useDevice(onAudioSelected: () => void) {
     setAvailable(port)
     if (reconnected && paused.current === "failed") paused.current = null
     const last = savedModel("lastConnectedModel")
-    if (
-      port &&
-      last &&
-      automatic &&
-      !paused.current &&
-      (!document.querySelector("dialog[open]") || location.hash === "#quick")
-    )
-      void connect(port, last, variant(localStorage.getItem("lastProduct")))
+    if (!port || !last || !automatic || paused.current || localStorage.getItem("reconnect") === "off")
+      return
+    // A PWA update reloads /#install. Restore the link without dismissing the open panel.
+    const panel = location.hash === "#install" || location.hash === "#settings"
+    const shortcut = ["#quick", "#gestures", "#equalizer"].includes(location.hash)
+    if (document.querySelector("dialog[open]") && !panel && !shortcut) return
+    const retry = restoring.current
+    // A returning headset must not unmount an active watch and end its private session.
+    const keepWatch = retry ? startup.watch : watchActive
+    restoring.current = false
+    void connect(port, last, variant(localStorage.getItem("lastProduct")), {
+      background: panel || keepWatch,
+      keepWatch,
+      retry,
+    })
   })
   useEffect(() => {
     if (status !== "disconnected") return
-    return watchPorts(detect)
+    return watchPorts(
+      detect,
+      restoring.current && automatic && !paused.current && !!savedModel("lastConnectedModel"),
+    )
   }, [status, automatic])
 
   useEffect(() => {
@@ -141,15 +168,21 @@ export function useDevice(onAudioSelected: () => void) {
     setSimulation(demo(model))
   }
 
-  async function connect(known?: SerialPort, selected = draft, identified: Product = finish) {
+  async function connect(
+    known?: SerialPort,
+    selected = draft,
+    identified: Product = finish,
+    resume?: { background: boolean; keepWatch: boolean; retry: boolean },
+  ) {
     if (connecting) return
+    if (session.current) reset()
     const id = ++attempt.current
     paused.current = "manual"
     setModel(selected)
     setProduct(identified)
     setProgress(null)
     setFailure("")
-    setConnecting(true)
+    setConnecting(!resume?.background)
     setChoosing(!known)
     setSimulation(null)
     setAvailable(null)
@@ -168,6 +201,7 @@ export function useDevice(onAudioSelected: () => void) {
       setChoosing(false)
       const existing = links.find(port)
       if (existing) {
+        sessionStorage.removeItem("nxw.audioPaused")
         links.select(existing)
         onAudioSelected()
         setConnecting(false)
@@ -206,7 +240,8 @@ export function useDevice(onAudioSelected: () => void) {
           pending,
           timings,
         })
-        onAudioSelected()
+        if (!resume?.keepWatch) onAudioSelected()
+        sessionStorage.removeItem("nxw.audioPaused")
         localStorage.setItem("lastConnectedModel", selected)
         if (identified?.model === selected) localStorage.setItem("lastProduct", identified.sku)
         else localStorage.removeItem("lastProduct")
@@ -225,7 +260,7 @@ export function useDevice(onAudioSelected: () => void) {
         }
       }
       connection.onWarning = (message) => warn(devices[selected] + " · " + message)
-      await connection.start()
+      await connection.start(resume?.retry ? retryOpening(port) : undefined)
     } catch (error) {
       if (attempt.current !== id) return
       if (error instanceof DOMException && error.name === "NotFoundError" && !session.current)

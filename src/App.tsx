@@ -5,10 +5,12 @@ import { WatchDashboard } from "./ui/Watch"
 import { DeviceSwitcher } from "./ui/DeviceSwitcher"
 import { useDevice } from "./device/useDevice"
 import { Modal } from "./ui/Controls"
+import { Equalizer } from "./ui/Sound"
 import { Dashboard } from "./ui/Dashboard"
 import { Disconnected } from "./ui/Disconnected"
 import { Install, useInstallation } from "./ui/Install"
 import { Matrix } from "./ui/Matrix"
+import { PullToRefresh } from "./ui/PullToRefresh"
 import { MiniPlayer } from "./ui/MiniPlayer"
 import { DevicePicker } from "./ui/DevicePicker"
 import { Gestures } from "./ui/Gestures"
@@ -19,8 +21,8 @@ import { usePanels } from "./ui/usePanels"
 export function App() {
   const app = useInstallation()
   const watches = useWatches()
-  const device = useDevice(() => watches.select(null))
   const watch = watches.active
+  const device = useDevice(() => watches.select(null), !!watch)
   const floatMenu = useRef<() => void>(null)
   const canSwitch = !!(device.audio.length || watches.list.length) && device.status !== "connecting"
   const { notice, status } = device
@@ -34,18 +36,26 @@ export function App() {
     if (app.installed && status === "demo") device.disconnect()
   }, [app.installed, status])
   return (
-    <main className="mx-auto max-w-[1192px] px-4 pb-8 sm:px-8">
+    <main className="mx-auto max-w-[1192px] px-4 pb-6 sm:px-8 sm:pb-8">
       {(watch || !device.hasControls) && (
         <div className="app-title items-center justify-center text-xs text-soft">Nothing X Web</div>
       )}
-      <header className="row h-22 sm:h-28">
-        <div className="flex items-center gap-3 max-[370px]:gap-1 max-[370px]:[&>svg]:h-4 max-[370px]:[&>svg]:w-auto">
-          <Matrix text="NOTHING X" height={20} />
-          <span className="rounded-full border border-soft/50 max-[380px]:hidden px-2 py-0.5 font-mono text-[11px]">
+      <header className="flex items-center justify-between max-sm:min-h-[72px] max-sm:gap-2 sm:flex-wrap">
+        <div
+          className={
+            "flex items-center gap-3 sm:h-28 max-[340px]:[&_svg]:max-w-[108px] " +
+            (canSwitch ? "max-sm:hidden" : "")
+          }
+        >
+          <div className="max-sm:[&>svg]:h-[17px] max-sm:[&>svg]:w-auto">
+            <Matrix text="NOTHING X" height={20} />
+          </div>
+          <span className="hidden rounded-full border border-soft/50 px-2 py-0.5 font-mono text-[11px] sm:block">
             WEB
           </span>
         </div>
-        <div className="flex items-center gap-2 max-[420px]:gap-1 max-[420px]:[&>.round]:size-9">
+        {canSwitch && <DeviceSwitcher device={device} watches={watches} add={() => show("model")} />}
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
           {!app.installed && (
             <button
               aria-label="Installer"
@@ -53,7 +63,7 @@ export function App() {
                 show("install")
                 if (app.state === "ready") void app.install()
               }}
-              className="round sm:w-auto sm:gap-2 sm:px-5"
+              className="round max-sm:bg-transparent sm:w-auto sm:gap-2 sm:px-5"
             >
               <Download size={18} />
               <span className="hidden text-sm font-medium sm:block">Installer</span>
@@ -72,14 +82,14 @@ export function App() {
           )}
           <button
             aria-label={light ? "Thème sombre" : "Thème clair"}
-            className="round"
+            className="round max-sm:hidden"
             onClick={() => setTheme(light ? "Sombre" : "Clair")}
           >
             {light ? <Moon size={20} /> : <Sun size={20} />}
           </button>
           <a
             href="https://github.com/H1B0B0/nothing-x-web"
-            className="round bg-transparent hover:bg-panel"
+            className="round bg-transparent hover:bg-panel max-sm:opacity-70"
             aria-label="Nothing X Web sur GitHub"
             title="Voir le dépôt GitHub"
             target="_blank"
@@ -92,7 +102,24 @@ export function App() {
           </button>
         </div>
       </header>
-      {canSwitch && <DeviceSwitcher device={device} watches={watches} add={() => show("model")} />}
+      {app.running && !panel && status !== "connecting" && (watch || device.active) && (
+        <PullToRefresh
+          key={watch ? "pull-watch-" + watch.source.id : "pull-audio-" + device.active?.id}
+          refresh={watch ? () => watches.refresh(watch.source) : device.refresh}
+        />
+      )}
+      {app.updates.status === "ready" && status !== "connecting" && (
+        <button
+          className="row mb-4 w-full gap-3 rounded-3xl bg-panel px-5 py-4 text-left text-sm"
+          onClick={() => show("install")}
+        >
+          <span className="flex items-center gap-3">
+            <span className="size-2 rounded-full bg-accent" />
+            Mise à jour prête
+          </span>
+          <span className="text-soft">Voir</span>
+        </button>
+      )}
       {watch && status !== "connecting" ? (
         <WatchDashboard key={watch.source.id} watch={watch} watches={watches} audio={device.audio} />
       ) : !device.hasControls ? (
@@ -140,6 +167,7 @@ export function App() {
               </button>
             </>
           )}
+          {panel === "equalizer" && <Equalizer device={device} />}
           {panel === "gestures" && <Gestures device={device} />}
           {panel === "install" && <Install app={app} />}
           {notice && (

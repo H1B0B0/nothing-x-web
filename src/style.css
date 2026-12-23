@@ -120,8 +120,25 @@ body {
   }
 }
 @media (display-mode: standalone) {
+  html {
+    overscroll-behavior-y: contain;
+  }
   body {
     padding-top: env(safe-area-inset-top);
     overscroll-behavior-y: contain;
+  }
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+@media (width < 40rem) and (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+    }
+  }
+  dialog[open] {
+    transition: opacity 160ms ease-out;
   }
 }

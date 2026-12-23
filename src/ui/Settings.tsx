@@ -6,11 +6,12 @@ import { Sources } from "./Sources"
 import { FitTest } from "./FitTest"
 import { AudioOptions } from "./AudioOptions"
 import { useState } from "react"
-import { RefreshCw } from "lucide-react"
+import { ArrowUpRight, ChevronDown, MonitorSmartphone, Moon, RefreshCw, Sun } from "lucide-react"
+import { thumbnail } from "../device/images"
 import { hardware } from "../device/variants"
 import { devices } from "../device/models"
 import type { Device } from "../device/useDevice"
-import { Options, Switch } from "./Controls"
+import { Switch } from "./Controls"
 
 function Leds({ device: d }: { device: Device }) {
   const [leds, set] = useState(d.state.leds!)
@@ -38,7 +39,7 @@ function Leds({ device: d }: { device: Device }) {
 
 function BluetoothTimings({ connection, sound }: Device["timings"]) {
   return (
-    <details className="rounded-3xl bg-tile px-5 py-4 text-sm">
+    <details className="text-sm">
       <summary className="cursor-pointer font-medium">Délais Bluetooth</summary>
       <dl className="mt-4 space-y-2 tabular-nums">
         <div className="row">
@@ -71,6 +72,21 @@ function BluetoothTimings({ connection, sound }: Device["timings"]) {
   )
 }
 
+const appearances = [
+  ["Sombre", Moon],
+  ["Clair", Sun],
+  ["Système", MonitorSmartphone],
+] as const
+
+// Keep the native disclosure behaviour and align all settings in each group.
+const settingsGroup = [
+  "divide-y divide-soft/15 rounded-3xl bg-tile/65 px-4 text-[15px] empty:hidden",
+  "[&>[role=switch]]:min-h-13 [&>[role=switch]]:py-3",
+  "[&>details]:rounded-none [&>details]:bg-transparent [&>details]:p-0 [&>details[open]]:pb-4",
+  "[&_summary]:flex [&_summary]:min-h-13 [&_summary]:cursor-pointer [&_summary]:items-center [&_summary]:justify-between [&_summary]:gap-3 [&_summary]:text-[15px] [&_summary]:font-normal",
+  "[&_summary]:after:mr-1 [&_summary]:after:size-2 [&_summary]:after:shrink-0 [&_summary]:after:-rotate-45 [&_summary]:after:border-r-[1.5px] [&_summary]:after:border-b-[1.5px] [&_summary]:after:border-soft [&_details[open]>summary]:after:rotate-45",
+].join(" ")
+
 export function Settings({
   floatMenu,
   audioVisible,
@@ -84,83 +100,120 @@ export function Settings({
   theme: string
   setTheme: (v: string) => void
 }) {
+  const dual = d.profile.dual && !dualRestriction(d.state)
+  const showAudio = audioVisible && d.hasControls
   return (
     <>
-      <Options options={["Sombre", "Clair", "Système"]} current={theme} select={setTheme} />
-      {typeof navigator.serial?.getPorts === "function" && d.status !== "demo" && (
-        <div>
-          <Switch label="Reconnexion automatique" value={d.automatic} toggle={d.enableReconnect} />
-          <p className="mt-1 text-sm text-soft">
-            À l’ouverture ou au retour du Bluetooth, si un seul appareil compatible est autorisé.
-          </p>
-        </div>
-      )}
-      {audioVisible && d.hasControls && (
-        <>
+      {showAudio && (
+        <div className="space-y-5">
           <div className="row">
-            <div>
-              {devices[d.model]} · {hardware(d.model, d.product?.sku)}
-              <p className="mt-1 text-sm text-soft">
+            <img
+              className="size-14 shrink-0 object-contain"
+              src={d.product?.image ?? thumbnail(d.model)}
+              alt=""
+            />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-xl font-medium leading-tight tracking-tight">{devices[d.model]}</h3>
+              <p className="mt-1 text-[13px] text-soft">
+                {hardware(d.model, d.product?.sku)}
                 {d.status === "demo"
-                  ? "Mode démo · valeurs simulées"
-                  : "Firmware " + (d.state.firmware || "—")}
+                  ? " · Mode démo"
+                  : d.state.firmware && " · Firmware " + d.state.firmware}
               </p>
             </div>
             {d.status === "live" && (
-              <button aria-label="Actualiser" className="round bg-tile" onClick={d.refresh}>
+              <button aria-label="Actualiser" className="round shrink-0 bg-tile" onClick={d.refresh}>
                 <RefreshCw size={18} />
               </button>
             )}
           </div>
-          {d.profile.inEar && (
-            <Switch
-              label="Détection intra-auriculaire"
-              value={d.state.inEar}
-              toggle={(inEar) => d.change({ inEar })}
-            />
-          )}
-          {!d.profile.readOnly && (
-            <Switch
-              label="Faible latence"
-              value={d.state.latency}
-              toggle={(latency) => d.change({ latency })}
-            />
-          )}
-          {d.profile.dual && !dualRestriction(d.state) && (
-            <Switch
-              label="Double connexion"
-              value={d.state.dual}
-              toggle={(dual) => d.change({ dual })}
-            />
-          )}
-          {d.profile.dual && d.state.dual && d.active && !dualRestriction(d.state) && (
-            <Sources key={"hosts-" + d.active.id} manager={d.active.session.multipoint} />
-          )}
+          <div className={settingsGroup}>
+            {d.profile.inEar && (
+              <Switch
+                label="Détection intra-auriculaire"
+                value={d.state.inEar}
+                toggle={(inEar) => d.change({ inEar })}
+              />
+            )}
+            {!d.profile.readOnly && (
+              <Switch
+                label="Faible latence"
+                value={d.state.latency}
+                toggle={(latency) => d.change({ latency })}
+              />
+            )}
+            {dual && (
+              <Switch
+                label="Double connexion"
+                value={d.state.dual}
+                toggle={(dual) => d.change({ dual })}
+              />
+            )}
+            {dual && d.state.dual && d.active && (
+              <Sources key={"hosts-" + d.active.id} manager={d.active.session.multipoint} />
+            )}
+          </div>
+          <div className="empty:hidden has-[>section>h3:only-child]:hidden [&>section]:border-0 [&>section]:pt-0 [&_[role=switch]]:min-h-11">
+            <AudioOptions key={d.active?.id ?? d.model} device={d} />
+          </div>
           {d.profile.superMic && <MicOptions device={d} floatMenu={floatMenu} />}
           {d.status === "live" && d.active && (d.model === "B173" || d.model === "B190") && (
             <VoiceMemo key={"memo-" + d.active.id} model={d.model} request={d.state.memoRequest} />
           )}
-          <AudioOptions key={d.active?.id ?? d.model} device={d} />
-          {d.state.features !== undefined && <ReportedFeatures bits={d.state.features} />}
-          {d.status === "live" && d.active && <Finder key={"find-" + d.active.id} device={d} />}
           {d.status === "live" && d.profile.fitTest && <FitTest device={d} />}
           {d.state.leds && <Leds key={"leds-" + (d.active?.id ?? d.model)} device={d} />}
-          {d.status === "live" && d.active && <Diagnostics key={"check-" + d.active.id} device={d} />}
-          {d.status === "live" && <BluetoothTimings {...d.timings} />}
-        </>
+          <div className={settingsGroup}>
+            {d.status === "live" && d.active && <Finder key={"find-" + d.active.id} device={d} />}
+            {d.state.features !== undefined && <ReportedFeatures bits={d.state.features} />}
+            {d.status === "live" && d.active && <Diagnostics key={"check-" + d.active.id} device={d} />}
+            {d.status === "live" && <BluetoothTimings {...d.timings} />}
+          </div>
+        </div>
       )}
-      <p className="text-sm leading-relaxed text-soft">
-        Application indépendante. Les préférences restent sur cet appareil. Toutes les fonctions sont
-        expérimentales et varient selon le firmware.{" "}
+      <section
+        aria-label="Application"
+        className={showAudio ? "space-y-4 border-t border-soft/15 pt-5" : "space-y-4"}
+      >
+        <h3 className="font-medium">Apparence</h3>
+        <div className="grid grid-cols-3 gap-1 rounded-[22px] bg-page p-1">
+          {appearances.map(([label, Icon]) => (
+            <button
+              key={label}
+              aria-pressed={label === theme}
+              onClick={() => setTheme(label)}
+              className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-[18px] text-[13px] font-medium text-soft aria-pressed:bg-ink aria-pressed:text-page sm:min-h-11 sm:flex-row sm:gap-2"
+            >
+              <Icon size={18} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+        {(typeof navigator.serial?.getPorts === "function" ||
+          typeof navigator.bluetooth?.getDevices === "function") &&
+          d.status !== "demo" && (
+            <div className="[&>button]:min-h-11">
+              <Switch label="Reconnexion automatique" value={d.automatic} toggle={d.enableReconnect} />
+              <p className="mt-1 text-[13px] leading-relaxed text-soft">
+                Retrouve les appareils déjà autorisés quand le navigateur peut les identifier après un
+                rechargement.
+              </p>
+            </div>
+          )}
+      </section>
+      <footer className="text-[13px] leading-relaxed text-soft">
+        <p>
+          Application indépendante. Vos préférences restent sur cet appareil. Les fonctions
+          expérimentales varient selon le firmware.
+        </p>
         <a
-          className="underline"
+          className="inline-flex min-h-11 items-center gap-2 font-medium text-ink"
           href="https://github.com/H1B0B0/nothing-x-web"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
         >
-          Code source et crédits
+          Code source et crédits <ArrowUpRight size={16} aria-hidden="true" />
         </a>
-      </p>
+      </footer>
     </>
   )
 }
@@ -171,53 +224,64 @@ function MicOptions({ device: d, floatMenu }: { device: Device; floatMenu: () =>
     localStorage.getItem("callAlert") === "on" && window.Notification?.permission === "granted",
   )
   return (
-    <>
-      <Switch label="Super Mic du boîtier" value={d.state.mic} toggle={(mic) => d.change({ mic })} />
-      {d.state.mic && (
-        <Switch
-          label="Mode talkie-walkie"
-          value={d.state.walkie}
-          toggle={(walkie) => {
-            d.change({ walkie })
-            if (walkie && d.status === "live") floatMenu()
-          }}
-        />
-      )}
-      {d.status === "live" && (
-        <div className="space-y-2">
+    <section className="space-y-3">
+      <h3 className="font-medium">Appels</h3>
+      <div className={settingsGroup}>
+        <Switch label="Super Mic du boîtier" value={d.state.mic} toggle={(mic) => d.change({ mic })} />
+        {d.state.mic && (
           <Switch
-            label="Suggestions d’appel"
-            value={hints}
-            toggle={(value) => {
-              localStorage.setItem("callHints", value ? "on" : "off")
-              setHints(value)
-              window.dispatchEvent(new Event("callhints"))
+            label="Mode talkie-walkie"
+            value={d.state.walkie}
+            toggle={(walkie) => {
+              d.change({ walkie })
+              if (walkie && d.status === "live") floatMenu()
             }}
           />
-          <p className="text-sm text-soft">
-            Proposer le talkie-walkie si le navigateur signale un changement d’entrée vers les Ear (3) ou
-            leur profil mains libres. L’accès micro peut être nécessaire pour identifier le modèle. Teams
-            et Discord ne signalent pas leurs appels à la PWA.
-          </p>
-          {hints && "Notification" in window && (
+        )}
+        {d.status === "live" && (
+          <>
             <Switch
-              label="Alerte en arrière-plan"
-              value={alert}
-              toggle={async (value) => {
-                if (value && (await Notification.requestPermission()) !== "granted")
-                  return d.warn("Les notifications ne sont pas autorisées.")
-                localStorage.setItem("callAlert", value ? "on" : "off")
-                setAlert(value)
+              label="Suggestions d’appel"
+              value={hints}
+              toggle={(value) => {
+                localStorage.setItem("callHints", value ? "on" : "off")
+                setHints(value)
+                window.dispatchEvent(new Event("callhints"))
               }}
             />
-          )}
-          <p className="text-sm text-soft">
-            « Appel · suivi micro » active le Super Mic et le talkie-walkie. Le navigateur mesure le son
-            sur place, sans enregistrement ni envoi.
+            {hints && "Notification" in window && (
+              <Switch
+                label="Alerte en arrière-plan"
+                value={alert}
+                toggle={async (value) => {
+                  if (value && (await Notification.requestPermission()) !== "granted")
+                    return d.warn("Les notifications ne sont pas autorisées.")
+                  localStorage.setItem("callAlert", value ? "on" : "off")
+                  setAlert(value)
+                }}
+              />
+            )}
+          </>
+        )}
+      </div>
+      {d.status === "live" && (
+        <details className="group text-[13px] leading-relaxed text-soft">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2">
+            Quand le talkie-walkie est-il proposé ?
+            <ChevronDown size={16} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
+          </summary>
+          <p>
+            Quand le navigateur détecte le passage au micro des Ear (3) ou au profil mains libres.
+            L’accès au micro peut être nécessaire. Teams et Discord ne signalent pas leurs appels à la
+            PWA.
           </p>
-        </div>
+          <p className="mt-2">
+            « Appel · suivi micro » active le Super Mic et le talkie-walkie. Le son est mesuré sur cet
+            appareil, sans enregistrement ni envoi.
+          </p>
+        </details>
       )}
-    </>
+    </section>
   )
 }
 
@@ -238,14 +302,14 @@ function ReportedFeatures({ bits }: { bits: number }) {
   const enabled = Object.entries(flags).filter(([mask]) => bits & Number(mask))
   if (!enabled.length) return null
   return (
-    <details className="space-y-3">
-      <summary className="cursor-pointer">Fonctions signalées par l’appareil</summary>
+    <details className="space-y-3 text-sm">
+      <summary className="cursor-pointer font-medium">Fonctions signalées par l’appareil</summary>
       <p className="text-sm text-soft">
         Ces fonctions sont annoncées en Bluetooth. Certaines nécessitent l’application Nothing X.
       </p>
       <ul className="flex flex-wrap gap-2">
         {enabled.map(([id, label]) => (
-          <li className="rounded-full bg-tile px-3 py-2 text-xs" key={id}>
+          <li className="rounded-full bg-panel px-3 py-2 text-xs" key={id}>
             {label}
           </li>
         ))}

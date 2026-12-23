@@ -13,6 +13,7 @@ export function Modal({
   close: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const start = useRef(0)
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -28,13 +29,35 @@ export function Modal({
         if (e.target === ref.current) close()
       }}
       className={
-        "m-auto max-h-[90dvh] w-[94vw] rounded-[32px] bg-panel text-ink backdrop:bg-black/65 backdrop:backdrop-blur-sm " +
-        (wide ? "max-w-[620px]" : "max-w-[480px]")
+        "m-auto max-h-[92dvh] w-full max-w-none overscroll-contain rounded-t-[32px] bg-panel text-ink backdrop:bg-black/65 backdrop:backdrop-blur-sm max-sm:mb-0 max-sm:scroll-pt-20 sm:max-h-[90dvh] sm:w-[94vw] sm:rounded-[32px] " +
+        (wide ? "max-sm:h-[92dvh] sm:max-w-[620px]" : "sm:max-w-[480px]")
       }
     >
-      <section className={wide ? "space-y-4 p-5 sm:p-7" : "space-y-5 p-6 sm:p-8"}>
-        <div className="row">
-          <h2 tabIndex={-1} className="text-2xl font-medium tracking-tight outline-none!">
+      <section
+        className={
+          "min-h-full space-y-4 px-[18px] pb-[calc(24px+env(safe-area-inset-bottom))] " +
+          (wide ? "sm:p-7" : "sm:space-y-5 sm:p-8")
+        }
+      >
+        <div className="row max-sm:sticky max-sm:top-0 max-sm:z-20 max-sm:h-[76px] max-sm:bg-panel max-sm:pt-3">
+          <div
+            className="absolute inset-x-0 top-0 flex h-6 touch-none justify-center pt-2 sm:hidden"
+            aria-hidden="true"
+            onPointerDown={(e) => {
+              start.current = e.clientY
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onPointerUp={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId) && e.clientY - start.current > 60)
+                close()
+            }}
+          >
+            <span className="h-1 w-9 rounded-full bg-soft/45" />
+          </div>
+          <h2
+            tabIndex={-1}
+            className="text-[22px] font-medium leading-tight tracking-tight outline-none! sm:text-2xl"
+          >
             {title}
           </h2>
           <button className="round shrink-0 bg-tile" aria-label="Fermer" onClick={close}>
@@ -62,7 +85,7 @@ export function Switch({
       aria-checked={!!value}
       disabled={value === undefined}
       onClick={() => toggle(!value)}
-      className="row w-full py-1 text-left"
+      className="row min-h-11 w-full py-1 text-left"
     >
       <span>{label}</span>
       {value === undefined ? <span className="text-xs">Indisponible</span> : <Toggle on={value} />}

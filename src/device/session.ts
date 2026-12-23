@@ -65,13 +65,21 @@ export class Session {
     this.port = port
     this.model = model
   }
-  async start() {
+  async start(retryOpen?: (error: unknown) => Promise<boolean>) {
     this.started = performance.now()
     this.port.addEventListener("disconnect", this.handleDisconnect)
     this.timeout = window.setTimeout(() => this.lost(), 10000)
-    if (this.port.readable?.locked || this.port.writable?.locked)
-      throw new DOMException("Port déjà ouvert", "InvalidStateError")
-    await this.port.open({ baudRate: 9600, bufferSize: 2048 })
+    for (;;) {
+      try {
+        if (this.port.readable?.locked || this.port.writable?.locked)
+          throw new DOMException("Port déjà ouvert", "InvalidStateError")
+        await this.port.open({ baudRate: 9600, bufferSize: 2048 })
+        break
+      } catch (error) {
+        if (this.closed || !retryOpen || !(await retryOpen(error))) throw error
+        if (this.closed) return
+      }
+    }
     if (this.closed) {
       await this.port.close()
       return

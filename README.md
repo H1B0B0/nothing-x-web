@@ -30,6 +30,10 @@ The dashboard opens once the device responds. A dash means the device hasn’t r
 
 **Installation** is optional. Choose **Installer** to pin the app to the Dock, taskbar or home screen. After the first successful load, the interface works offline. Bluetooth still needs to be on. On supported desktop browsers, the mini window keeps battery levels and noise controls visible over other apps.
 
+On an installed mobile PWA, pull down from the top of a connected device to refresh its readings while keeping the Bluetooth session open. A full page reload closes browser connections. If automatic reconnection is enabled, the app briefly retries a busy port and checks for delayed grants. It can restore a previously connected watch in the same window when the browser exposes its exact Bluetooth ID through `getDevices()`. The private CMF session always requires a new sign-in. A manual disconnect stays in effect across reloads in that window.
+
+Open **Réglages → État de l’application** to check the build ID and request updates. Updates activate after a complete offline download. An open window keeps its current session until you choose **Recharger l’application**. If an older installation has no version field, close all Nothing X Web windows and browser tabs, then open the installed app online.
+
 ### Audio sources and gestures
 
 After the audio device reports that dual connection is on, open **Réglages → Sources Bluetooth**. Supported devices can list their remembered hosts. When a complete list identifies the active primary host, you can connect or disconnect a secondary host after confirmation. The panel reads the list again to confirm the result. Closing it clears the list. This feature is independent of the dashboard switcher for managing multiple accessories.

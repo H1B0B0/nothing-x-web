@@ -8,24 +8,25 @@ function ProductIllustration() {
   return (
     <div
       aria-hidden
-      className="relative isolate aspect-[6/5] w-full max-w-[min(530px,48svh)] select-none lg:order-last lg:max-w-[min(640px,85svh)]"
+      className="relative isolate aspect-[6/5] w-full max-w-[min(530px,48svh)] max-sm:w-[103%] max-sm:max-w-[min(103%,49svh)] select-none lg:order-last lg:max-w-[min(640px,85svh)]"
     >
       <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,var(--ink)_0.9px,transparent_1.2px)] bg-size-[10px_10px] opacity-20 mask-radial-[50%_50%] mask-radial-from-25% mask-radial-to-100%" />
+      <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse,var(--ink),transparent_68%)] opacity-10 sm:hidden" />
       <Orbit />
       <img
         alt=""
         src={photo("B170")}
-        className="absolute top-[11%] left-[26%] h-[76%] w-[48%] -rotate-15 object-contain drop-shadow-2xl"
+        className="absolute top-[11%] left-[26%] h-[76%] w-[48%] max-sm:top-[6%] max-sm:left-[23%] max-sm:h-[88%] max-sm:w-[54%] -rotate-15 object-contain drop-shadow-2xl"
       />
       <img
         alt=""
         src="/variants/D398-orange.webp"
-        className="absolute top-[45%] left-0 h-[38%] w-[30%] rotate-[17deg] object-contain drop-shadow-xl"
+        className="absolute top-[45%] left-0 h-[38%] w-[30%] max-sm:top-[57%] max-sm:w-[28%] rotate-[17deg] object-contain drop-shadow-xl"
       />
       <img
         alt=""
         src={photo("B155")}
-        className="absolute top-[17%] right-[6%] h-[31%] w-[20%] rotate-[30deg] object-contain drop-shadow-xl"
+        className="absolute top-[17%] right-[6%] h-[31%] w-[20%] max-sm:right-[3%] rotate-[30deg] object-contain drop-shadow-xl"
       />
     </div>
   )
@@ -54,17 +55,17 @@ export function Disconnected({
     ? "Sélectionnez " + devices[device.model] + " dans la fenêtre du navigateur."
     : pending
       ? progress?.opened
-        ? "En attente d’une réponse de " + devices[device.model] + "…"
-        : "Ouverture du port Bluetooth de " + devices[device.model] + "…"
+        ? devices[device.model] + " · En attente d’une réponse…"
+        : devices[device.model] + " · Ouverture de la connexion Bluetooth…"
       : detected
         ? "Un appareil Nothing ou CMF déjà autorisé est disponible. Confirmez son modèle."
         : navigator.serial
-          ? "Ajoutez vos écouteurs, votre casque, votre montre ou votre enceinte Nothing ou CMF pour accéder à vos réglages."
+          ? "Activez le Bluetooth pour retrouver vos appareils Nothing et CMF."
           : "Pour connecter un appareil audio, essayez Chrome sur Android ou sur ordinateur."
   return (
     <section
       data-welcome
-      className="flex min-h-[calc(100svh-8rem)] flex-col items-center justify-center gap-6 pb-[6svh] text-center lg:grid lg:grid-cols-[.9fr_1.1fr] lg:gap-0 lg:pb-[10svh] lg:text-left"
+      className="flex min-h-[calc(100svh-8rem)] max-sm:min-h-[calc(100svh-6rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-sm:justify-evenly max-sm:gap-4 max-sm:pb-[3svh] flex-col items-center justify-center gap-6 pb-[6svh] text-center lg:grid lg:grid-cols-[.9fr_1.1fr] lg:gap-0 lg:pb-[10svh] lg:text-left"
     >
       {pending ? (
         <div className="grid aspect-[6/5] w-full max-w-[min(530px,48svh)] place-items-center lg:order-last lg:max-w-[min(640px,85svh)]">
@@ -77,44 +78,34 @@ export function Disconnected({
       ) : (
         <ProductIllustration />
       )}
-      <div className="flex flex-col items-center lg:items-start">
+      <div className="flex flex-col items-center max-sm:w-full lg:items-start">
         <h1
-          className="text-[clamp(2.15rem,6vw,3rem)] leading-[1.03] font-medium tracking-[-.05em] text-balance lg:text-[clamp(3.75rem,5.5vw,4.4rem)]"
+          className="text-[clamp(2.15rem,6vw,3rem)] max-sm:text-[clamp(2rem,9.7vw,2.85rem)] leading-[1.03] font-medium tracking-[-.05em] text-balance lg:text-[clamp(3.75rem,5.5vw,4.4rem)]"
           aria-live="polite"
         >
           {heading}
         </h1>
-        <p className="mt-4 max-w-md text-base leading-relaxed text-balance text-soft lg:mt-6 lg:max-w-[24rem] lg:text-lg">
+        <p className="mt-4 max-w-md text-base max-sm:mt-3 max-sm:max-w-72 max-sm:text-[15px] leading-relaxed text-balance text-soft lg:mt-6 lg:max-w-[24rem] lg:text-lg">
           {description}
         </p>
-        {(progress || device.failure) && (
+        {device.failure && (
           <div className="mt-4 max-w-md rounded-3xl bg-panel px-5 py-3 text-sm text-soft">
-            {device.failure && (
-              <p role="alert" className="mb-1 font-medium text-ink">
-                {device.failure}
-              </p>
-            )}
+            <p role="alert" className="mb-1 font-medium text-ink">
+              {device.failure}
+            </p>
             {progress && (
               <p className="tabular-nums">
                 {progress.opened ? "Port ouvert" : "Port non ouvert"} · {progress.sent} envois ·{" "}
                 {progress.bytes} octets reçus · {progress.frames} trames
               </p>
             )}
-            {device.failure && (
-              <>
-                <p className="mt-2">
-                  Fermez les autres applications de contrôle, y compris sur le téléphone. Reconnectez les
-                  écouteurs en Bluetooth puis sélectionnez-les à nouveau.
-                </p>
-                <button
-                  type="button"
-                  className="pill mt-3 bg-ink text-page"
-                  onClick={device.chooseAnother}
-                >
-                  Resélectionner dans le navigateur
-                </button>
-              </>
-            )}
+            <p className="mt-2">
+              Fermez les autres applications de contrôle, y compris sur le téléphone. Reconnectez les
+              écouteurs en Bluetooth puis sélectionnez-les à nouveau.
+            </p>
+            <button type="button" className="pill mt-3 bg-ink text-page" onClick={device.chooseAnother}>
+              Resélectionner dans le navigateur
+            </button>
           </div>
         )}
         {pending ? (
@@ -123,9 +114,9 @@ export function Disconnected({
             Annuler
           </button>
         ) : (
-          <div className="mt-7 flex flex-col items-center gap-2 sm:flex-row lg:mt-9 lg:gap-4">
+          <div className="mt-7 flex flex-col items-center gap-2 max-sm:mt-[5svh] max-sm:w-full max-sm:max-w-[25rem] max-sm:px-2 sm:flex-row lg:mt-9 lg:gap-4">
             <button
-              className="flex min-h-14 items-center justify-center gap-2 rounded-full bg-ink px-8 font-medium text-page hover:opacity-85"
+              className="flex min-h-14 items-center justify-center gap-2 rounded-full bg-ink px-8 font-medium max-sm:w-full text-page hover:opacity-85"
               onClick={add}
             >
               <Plus size={21} strokeWidth={2} />

@@ -158,17 +158,17 @@ export function WatchDashboard({
   ]
   return (
     <section className="grid gap-4 md:grid-cols-[1.14fr_1fr] lg:gap-5">
-      <div className="card product relative isolate flex min-w-0 flex-col md:sticky md:top-6 md:self-start items-center justify-between overflow-hidden text-[#121213]">
-        <div className="dots absolute inset-0 -z-10" />
-        <div className="row w-full">
-          <div className="min-w-0">
-            <h1 className="title break-words">{model?.name ?? watch.name}</h1>
-            <p className="mt-2 flex items-center gap-2 text-sm text-black/65">
-              <span className="size-2 rounded-full bg-green-700" /> Connectée
+      <div className="card product relative isolate flex min-w-0 flex-col md:sticky md:top-6 md:self-start items-center justify-between overflow-hidden text-[#121213] max-sm:bg-none! max-sm:bg-transparent! max-sm:rounded-none max-sm:px-2 max-sm:pb-2 max-sm:pt-0 max-sm:text-ink">
+        <div className="dots absolute inset-0 -z-10 max-sm:hidden" />
+        <div className="row relative w-full max-sm:justify-center max-sm:px-10">
+          <div className="min-w-0 max-sm:text-center">
+            <h1 className="title break-words max-sm:text-[23px]">{model?.name ?? watch.name}</h1>
+            <p className="mt-2 flex items-center gap-2 text-sm text-black/65 max-sm:mt-1 max-sm:justify-center max-sm:text-soft">
+              <span className="size-2 rounded-full bg-green-700 max-sm:bg-emerald-500" /> Connectée
             </p>
           </div>
           <button
-            className="round shrink-0 bg-black text-white"
+            className="round shrink-0 bg-black text-white max-sm:absolute max-sm:-right-2 max-sm:top-1 max-sm:bg-transparent max-sm:text-soft"
             aria-label="Déconnecter la montre"
             onClick={() => watches.remove(watch.source)}
           >
@@ -179,15 +179,15 @@ export function WatchDashboard({
           <img
             src={watch.image}
             alt={model?.name}
-            className="my-7 h-60 w-full object-contain drop-shadow-[0_20px_16px_#0003] sm:h-80 xl:h-96"
+            className="my-4 h-[clamp(170px,25svh,260px)] w-full object-contain sm:my-7 drop-shadow-[0_20px_16px_#0003] sm:h-80 xl:h-96"
           />
         ) : (
           <WatchIcon size={64} className="my-12" />
         )}
-        <div className="row w-full border-t border-black/10 pt-5">
+        <div className="row w-full sm:border-t sm:border-black/10 sm:pt-5">
           <div className="text-sm">
             Batterie
-            <p className="text-xs text-black/60">
+            <p className="text-xs text-black/60 max-sm:text-soft">
               {watch.live ? "En direct" : level === undefined ? "Non communiquée" : "Dernière lecture"}
             </p>
           </div>
@@ -201,8 +201,8 @@ export function WatchDashboard({
                     (level !== undefined && i * 10 < level
                       ? level <= 15
                         ? "bg-accent"
-                        : "bg-black"
-                      : "bg-black/15")
+                        : "bg-black max-sm:bg-ink"
+                      : "bg-black/15 max-sm:bg-ink/15")
                   }
                 />
               ))}
@@ -214,7 +214,7 @@ export function WatchDashboard({
         </div>
       </div>
       <div className="grid min-w-0 content-start gap-3">
-        <div className="card">
+        <div className="card max-sm:order-last max-sm:px-5 max-sm:py-4">
           <div className="row mb-3">
             <h2 className="title">Informations</h2>
             <button
