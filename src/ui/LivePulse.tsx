@@ -15,7 +15,7 @@ function denied(error: unknown) {
 function explanation(error: unknown) {
   const name = error instanceof Error ? error.name : ""
   if (denied(error))
-    return "Accès au capteur refusé. Sélectionnez à nouveau la montre avec « Choisir une montre » pour autoriser le site."
+    return "Accès au capteur refusé. Sélectionnez à nouveau la montre avec « Rechercher à proximité » pour autoriser le site."
   if (name === "NotFoundError" || name === "NotSupportedError")
     return "Cette montre ne partage pas son pouls par Bluetooth standard dans cette connexion."
   return "Lecture interrompue. Réveillez la montre et vérifiez le Bluetooth."

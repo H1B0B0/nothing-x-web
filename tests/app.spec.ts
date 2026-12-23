@@ -248,7 +248,7 @@ test("watch dashboard reads standard services and disconnects on request", async
   })
   await page.goto("/#model")
   await page.getByText(/Montres CMF/).click()
-  await page.getByText("Choisir une montre").click()
+  await page.getByText("Rechercher à proximité").click()
   await expect(page.getByRole("heading", { name: "CMF Watch Pro 2" })).toBeVisible()
   await expect(page.getByText("74%")).toBeVisible()
   await expect(page.getByText("1.2.3")).toBeVisible()

@@ -1,3 +1,4 @@
+import { hasPairing } from "../device/cmf/pairStore"
 import type { AudioDevice } from "../device/useSessions"
 import { RowTitle } from "./CmfNavigation"
 import { ProductTile } from "./Graphics"
@@ -12,15 +13,15 @@ import {
   ChartNoAxesCombined,
   ChevronRight,
   BluetoothSearching,
-  QrCode,
+  LoaderCircle,
   CircleHelp,
   RefreshCw,
   Watch as WatchIcon,
 } from "lucide-react"
 import type { Watches, WatchInfo } from "../device/useWatches"
-import { watchIdentity, type WatchModel } from "../device/watchModels"
+import type { WatchModel } from "../device/watchModels"
+import { useKnownWatches } from "../device/useKnownWatches"
 
-const WatchQr = lazy(() => import("./WatchQr"))
 const CmfPanel = lazy(() => import("./CmfPanel"))
 const Activity = lazy(() => import("./Activity"))
 function WatchFiles({ model }: { model?: WatchModel }) {
@@ -58,43 +59,41 @@ function Dial({ model }: { model?: WatchModel }) {
 }
 
 export function Watch({ add, models }: { add: Watches["add"]; models: readonly WatchModel[] }) {
-  const [qr, setQr] = useState(false)
-  const [known, setKnown] = useState<BluetoothDevice[]>([])
-  const [pending, setPending] = useState(false)
+  const bluetooth = window.isSecureContext && !!navigator.bluetooth?.requestDevice
+  const [pending, setPending] = useState<"search" | "connect" | null>(null)
+  const known = useKnownWatches(bluetooth && !pending)
   const [error, setError] = useState("")
   const [target, setTarget] = useState<WatchModel>()
   const help = useRef<HTMLDetailsElement>(null)
   const operation = useRef<AbortController | null>(null)
-  useEffect(() => {
-    void navigator.bluetooth
-      ?.getDevices?.()
-      .then(setKnown)
-      .catch(() => {})
-    return () => operation.current?.abort()
-  }, [])
+  useEffect(() => () => operation.current?.abort(), [])
   function choose(model: WatchModel) {
-    const matches = known.filter((device) => watchIdentity(device.name ?? "")?.model === model)
-    void pair(model, matches.length === 1 ? matches[0] : undefined)
+    const matches = known.filter((entry) => entry.model === model)
+    void pair(model, matches.length === 1 ? matches[0].source : undefined)
   }
   function showHelp() {
     if (help.current) help.current.open = true
   }
   async function pair(model?: WatchModel, source?: BluetoothDevice | "all") {
     if (!navigator.bluetooth) return setError("Web Bluetooth est indisponible dans ce navigateur.")
-    setPending(true)
+    setPending("search")
     setError("")
     setTarget(model)
     const controller = new AbortController()
     operation.current = controller
-    const timer = setTimeout(() => {
-      controller.abort()
-      setError("Délai dépassé. Vérifiez la connexion de la montre.")
-      showHelp()
-      setPending(false)
-    }, 25000)
+    let timer: number | undefined
     controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true })
     try {
-      await add(controller.signal, model, source)
+      await add(controller.signal, model, source, () => {
+        // The user can spend as long as needed in the browser's Bluetooth picker.
+        setPending("connect")
+        timer = window.setTimeout(() => {
+          controller.abort()
+          setError("Délai dépassé. Vérifiez la connexion de la montre.")
+          showHelp()
+          setPending(null)
+        }, 25_000)
+      })
     } catch (error) {
       if (controller.signal.aborted) return
       showHelp()
@@ -102,7 +101,7 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
       if (error instanceof DOMException && error.name === "NotFoundError") return
       if (error instanceof Error && error.message === "model")
         setError(
-          "La référence ne correspond pas. Utilisez « Choisir une montre » pour détecter le modèle.",
+          "La référence ne correspond pas. Utilisez « Rechercher à proximité » pour détecter le modèle.",
         )
       else if (error instanceof Error && error.message === "unrecognized")
         setError("Impossible d’identifier une montre CMF compatible. Connexion fermée.")
@@ -114,14 +113,13 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
       else setError("Connexion impossible. Réveillez la montre et vérifiez le Bluetooth.")
     } finally {
       clearTimeout(timer)
-      if (!controller.signal.aborted) setPending(false)
+      if (!controller.signal.aborted) setPending(null)
     }
   }
-  const bluetooth = window.isSecureContext && !!navigator.bluetooth?.requestDevice
   const retryModel =
     target && models.includes(target) ? target : models.length === 1 ? models[0] : undefined
   return (
-    <fieldset disabled={pending} className="min-w-0 space-y-3 text-sm">
+    <fieldset disabled={!!pending} className="min-w-0 space-y-3 text-sm">
       {!bluetooth && (
         <p role="status" className="rounded-2xl bg-tile p-4 text-sm leading-relaxed">
           {!window.isSecureContext
@@ -130,32 +128,49 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
         </p>
       )}
       <fieldset disabled={!bluetooth} className="min-w-0 space-y-3">
+        <button
+          className="pill flex min-h-14 w-full items-center justify-center gap-2 bg-ink text-base text-page"
+          onClick={() => pair()}
+        >
+          {pending ? (
+            <LoaderCircle size={20} className="motion-safe:animate-spin" aria-hidden />
+          ) : (
+            <BluetoothSearching size={20} aria-hidden />
+          )}
+          {pending === "connect" ? "Connexion…" : pending ? "Recherche…" : "Rechercher à proximité"}
+        </button>
+        {bluetooth && (
+          <p role="status" className="mx-auto max-w-xs text-center text-sm leading-relaxed text-soft">
+            {pending === "connect"
+              ? "Gardez la montre à proximité et confirmez si une demande apparaît."
+              : "Réveillez votre montre, puis sélectionnez-la dans la liste Bluetooth."}
+          </p>
+        )}
         {known
-          .filter((source) =>
-            models.some((model) => model.id === watchIdentity(source.name ?? "")?.model.id),
-          )
-          .map((source) => (
+          .filter(({ model }) => models.includes(model))
+          .map(({ source, model, image, nearby }) => (
             <button
               key={source.id}
-              onClick={() => pair(watchIdentity(source.name ?? "")?.model, source)}
-              className="row w-full rounded-2xl bg-tile px-4 py-3 text-left"
+              onClick={() => pair(model, source)}
+              className="row w-full rounded-3xl bg-tile px-4 py-3 text-left enabled:hover:brightness-110"
             >
-              <span className="break-all">{source.name}</span>
-              <span className="shrink-0 text-xs text-soft">Déjà autorisée</span>
+              <img src={image} alt="" className="size-12 shrink-0 object-contain" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{source.name}</span>
+                <span className="mt-1 flex items-center gap-1.5 text-xs text-soft" aria-live="polite">
+                  {nearby && <span className="size-1.5 rounded-full bg-accent" aria-hidden />}
+                  {nearby ? "À proximité" : "Déjà autorisée"}
+                </span>
+              </span>
+              <ChevronRight className="shrink-0 text-soft" size={18} aria-hidden />
             </button>
           ))}
+        <p className="pt-1 text-xs font-medium text-soft">Par modèle</p>
         <div className="grid grid-cols-3 gap-2">
           {models.map((m) => (
             <ProductTile key={m.id} name={m.name} code={m.id} src={m.image} select={() => choose(m)} />
           ))}
         </div>
-        <button
-          className="pill flex w-full items-center justify-center gap-2 bg-ink text-page"
-          onClick={() => pair()}
-        >
-          <BluetoothSearching size={18} />
-          {pending ? "Connexion…" : "Choisir une montre"}
-        </button>
       </fieldset>
       {bluetooth && (
         <p className="text-center text-xs text-soft">Aucune mesure de santé à la connexion</p>
@@ -165,15 +180,7 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
           {error}
         </p>
       )}
-      <details className="rounded-3xl bg-tile px-5 py-3" onToggle={(e) => setQr(e.currentTarget.open)}>
-        <RowTitle icon={QrCode}>Identifier par QR code</RowTitle>
-        {qr && !pending && (
-          <Suspense fallback={<p>Ouverture…</p>}>
-            <WatchQr bluetooth={bluetooth} choose={(model) => pair(model)} />
-          </Suspense>
-        )}
-      </details>
-      {navigator.bluetooth && (
+      {bluetooth && (
         <details
           ref={help}
           className="scroll-mb-4 rounded-3xl bg-tile px-5 py-3"
@@ -223,10 +230,24 @@ export function WatchDashboard({
   const commands = useRef<HTMLDetailsElement>(null)
   const [dashboard, setDashboard] = useState<HTMLDivElement | null>(null)
   const [healthRequest, setHealthRequest] = useState(0)
-  function openHealth() {
+  const [paired, setPaired] = useState<boolean | null>()
+  const canPair = watch.vendor && watch.model?.id === "D398"
+  useEffect(() => {
+    if (!canPair) return
+    let stale = false
+    void hasPairing(watch.source.id)
+      .catch(() => null)
+      .then((value) => {
+        if (!stale) setPaired(value)
+      })
+    return () => {
+      stale = true
+    }
+  }, [canPair, watch.source.id])
+  function openControls(health: boolean) {
     if (!commands.current) return
     commands.current.open = true
-    setHealthRequest((n) => n + 1)
+    if (health) setHealthRequest((n) => n + 1)
     commands.current.querySelector("summary")?.focus({ preventScroll: true })
     commands.current.scrollIntoView({ block: "start" })
   }
@@ -304,11 +325,31 @@ export function WatchDashboard({
         </div>
       </div>
       <div className="grid min-w-0 content-start gap-3">
+        {canPair && !advanced && paired != null && (
+          <section className="card space-y-3 max-sm:px-5 max-sm:py-4">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tile">
+                <WatchIcon size={20} aria-hidden />
+              </span>
+              <div>
+                <h2 className="font-medium">{paired ? "Montre associée ici" : "Jumelage CMF"}</h2>
+                <p className="mt-1 text-xs leading-relaxed text-soft">
+                  {paired
+                    ? "Retrouvez vos réglages et vos mesures."
+                    : "Confirmez au poignet pour accéder à vos mesures et réglages."}
+                </p>
+              </div>
+            </div>
+            <button onClick={() => openControls(false)} className="pill w-full bg-ink text-page">
+              {paired ? "Accéder à ma montre" : "Associer ma montre"}
+            </button>
+          </section>
+        )}
         <LivePulse advertised={watch.pulseService} source={watch.server} cmf={watch.vendor && !!model} />
         {model && watch.vendor && (
           <section className="card space-y-3 py-4 max-sm:px-5 sm:py-5">
             <button
-              onClick={openHealth}
+              onClick={() => openControls(true)}
               className="row min-h-12 w-full text-left"
               aria-label="Santé CMF · Mes mesures et réglages"
             >
@@ -337,6 +378,10 @@ export function WatchDashboard({
             {advanced && (
               <Suspense fallback={<p>Ouverture…</p>}>
                 <CmfPanel
+                  deviceId={watch.source.id}
+                  image={watch.image}
+                  paired={paired}
+                  setPaired={setPaired}
                   healthRequest={healthRequest}
                   reportLevel={setSessionLevel}
                   dashboard={dashboard}
@@ -382,9 +427,13 @@ export function WatchDashboard({
             )}
           </dl>
           <p className="mt-3 text-xs leading-relaxed text-soft">
-            {watch.vendor
-              ? "Service CMF détecté. Accès avancé avec votre clé d’association."
-              : "Lecture des services Bluetooth standard uniquement."}
+            {canPair
+              ? paired
+                ? "Jumelage enregistré dans ce navigateur."
+                : "Connexion Bluetooth établie. Jumelage CMF distinct."
+              : watch.vendor
+                ? "Service CMF détecté. Accès avancé avec votre clé d’association."
+                : "Lecture des services Bluetooth standard uniquement."}
             {model && !watch.color && " Coloris illustratif."}
           </p>
         </div>

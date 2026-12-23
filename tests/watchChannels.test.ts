@@ -49,6 +49,6 @@ test("a missing service differs from a missing characteristic", async () => {
     },
   } as unknown as BluetoothRemoteGATTServer
   const report = await inspectChannels(server, new AbortController().signal)
-  assert.equal(report.length, 4)
+  assert.equal(report.length, 5)
   assert.ok(report.every((channel) => channel.status === "Absent" && !channel.properties))
 })

@@ -15,7 +15,7 @@ X-Content-Type-Options = "nosniff"
 X-Frame-Options = "DENY"
 Content-Security-Policy = "frame-ancestors 'none'"
 Referrer-Policy = "no-referrer"
-Permissions-Policy = "camera=(self), microphone=(self), geolocation=(), serial=(self), bluetooth=(self)"
+Permissions-Policy = "camera=(), microphone=(self), geolocation=(), serial=(self), bluetooth=(self)"
 Cache-Control = "no-cache"
 
 # Only Vite's content-hashed files can be cached permanently.

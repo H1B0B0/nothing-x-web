@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
-import { watchServices } from "./watchChannels"
+import { pairingService, watchServices } from "./watchChannels"
 import { identifyWatch, batteryLevel, watchIdentity, watchModels, type WatchModel } from "./watchModels"
 
 type Connection = {
@@ -30,9 +30,29 @@ const prefixes = [
 const names = new Set(prefixes.flatMap((name) => [name, name.toLowerCase(), name.toUpperCase()]))
 const filters = [
   ...Array.from(names, (namePrefix) => ({ namePrefix })),
-  ...watchServices.map((service) => ({ services: [service] })),
+  ...[...watchServices, 0xefe7].map((service) => ({ services: [service] })),
 ]
-const optionalServices = [0x180f, 0x180a, 0x180d, ...watchServices]
+// Nothing's company ID and the service UUIDs can also match unrelated devices.
+// Always confirm the model in readWatch before using a watch-specific service.
+const discoveryFilters = [...filters, { manufacturerData: [{ companyIdentifier: 0x0ccb }] }]
+const optionalServices = [0x180f, 0x180a, 0x180d, ...watchServices, pairingService]
+
+async function requestWatch(signal: AbortSignal, all: boolean) {
+  if (all) return navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices })
+  try {
+    return await navigator.bluetooth.requestDevice({ filters: discoveryFilters, optionalServices })
+  } catch (error) {
+    // Older engines treat a manufacturer-only filter as empty. A cancelled
+    // chooser or permission refusal must never open another prompt.
+    if (!(
+      error instanceof TypeError ||
+      (error instanceof DOMException && error.name === "NotSupportedError")
+    ))
+      throw error
+    signal.throwIfAborted()
+    return navigator.bluetooth.requestDevice({ filters, optionalServices })
+  }
+}
 
 async function service(server: BluetoothRemoteGATTServer, id: number) {
   try {
@@ -249,17 +269,16 @@ export function useWatches() {
     }
   }
 
-  async function add(signal: AbortSignal, target?: WatchModel, choice?: BluetoothDevice | "all") {
+  async function add(
+    signal: AbortSignal,
+    target?: WatchModel,
+    choice?: BluetoothDevice | "all",
+    onSelected?: () => void,
+  ) {
     restoring.current?.abort()
-    const source =
-      choice && choice !== "all"
-        ? choice
-        : await navigator.bluetooth.requestDevice(
-            choice === "all"
-              ? { acceptAllDevices: true, optionalServices }
-              : { filters, optionalServices },
-          )
+    const source = choice && choice !== "all" ? choice : await requestWatch(signal, choice === "all")
     signal.throwIfAborted()
+    onSelected?.()
     const previous = list.find((item) => item.source.id === source.id)
     if (previous) {
       if (target && previous.model?.id !== target.id) throw Error("model")

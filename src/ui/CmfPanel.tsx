@@ -20,6 +20,7 @@ import { Measurements, sportNames } from "./CmfMeasurements"
 import { useEffect, useRef, useState } from "react"
 import DialEditor from "./DialEditor"
 import { watchModels, type WatchModel } from "../device/watchModels"
+import { forgetPairing, loadPairing } from "../device/cmf/pairStore"
 import { parseOwnerKey, type Bytes } from "../device/cmf/frames"
 import { sports, alarmOptions, reminder, reminderV2, quietHours } from "../device/cmf/records"
 import { Session, type Battery, type Option, type Setting } from "../device/cmf/session"
@@ -487,6 +488,10 @@ function Clock({ check }: { check: (observed: string, start: Date) => void }) {
   )
 }
 export default function CmfPanel({
+  deviceId,
+  image,
+  paired,
+  setPaired,
   healthRequest,
   dashboard,
   reportLevel,
@@ -494,6 +499,10 @@ export default function CmfPanel({
   server,
   id,
 }: {
+  deviceId: string
+  image?: string
+  paired: boolean | null | undefined
+  setPaired: (value: boolean) => void
   healthRequest: number
   dashboard: HTMLDivElement | null
   reportLevel: (level?: number) => void
@@ -507,6 +516,7 @@ export default function CmfPanel({
   const [test, setTest] = useState<"idle" | "sent" | "visible">("idle")
   const [music, setMusic] = useState(false)
   const [active, setActive] = useState(false)
+  const [pairing, setPairing] = useState(false)
   const [battery, setBattery] = useState<Battery>()
   useEffect(() => {
     reportLevel(battery?.level)
@@ -530,6 +540,7 @@ export default function CmfPanel({
     setTest("idle")
     setMusic(false)
     setSection(healthRequest ? "Santé" : "Montre")
+    setPairing(false)
     setActive(false)
     setBattery(undefined)
     setBusy(false)
@@ -568,14 +579,112 @@ export default function CmfPanel({
       if (current.current === session) setBusy(false)
     }
   }
+  function start(mode: "pair" | "saved" | "manual") {
+    if (busy || document.hidden || current.current) return
+    const session = new Session(server, id, (message) => {
+      if (current.current === session) stop(message)
+    })
+    current.current = session
+    setPairing(mode === "pair")
+    setActive(true)
+    run(async (s) => {
+      let data: Battery | undefined
+      if (mode === "pair") {
+        data = await s.pair(
+          deviceId,
+          (message) => {
+            if (current.current === s) setStatus(message)
+          },
+          () => {
+            setPaired(true)
+            if (current.current === s) {
+              setPairing(false)
+              setStatus("Montre associée. Lecture de la batterie…")
+            }
+          },
+        )
+      } else {
+        const field = inputRef.current
+        let key: Bytes
+        if (mode === "manual") {
+          try {
+            key = parseOwnerKey(field?.value ?? "")
+          } finally {
+            if (field) field.value = ""
+          }
+        } else {
+          try {
+            key = await loadPairing(deviceId)
+          } catch {
+            throw Error("Association locale inaccessible. Vérifiez le stockage du navigateur.")
+          }
+        }
+        try {
+          if (current.current !== s) return ""
+          data = await s.open(key)
+        } finally {
+          key.fill(0)
+        }
+      }
+      if (current.current === s) {
+        setPairing(false)
+        setBattery(data)
+      }
+      if (!data) return "Échange initial terminé. Aucune donnée reçue."
+      return mode === "pair" ? "Montre associée à ce navigateur." : ""
+    })
+  }
+  async function forget() {
+    if (
+      active ||
+      busy ||
+      !confirm(
+        "Effacer l’association de ce navigateur ? Vous pourriez devoir jumeler la montre à nouveau. Rien ne sera effacé sur la montre.",
+      )
+    )
+      return
+    setBusy(true)
+    try {
+      await forgetPairing(deviceId)
+      setPaired(false)
+      setStatus("Association locale effacée.")
+    } catch {
+      setStatus("Impossible de supprimer l’association locale.")
+    } finally {
+      setBusy(false)
+    }
+  }
+  const manual = (
+    <div className="space-y-3">
+      <p className={note}>La clé saisie reste en mémoire pendant la connexion.</p>
+      <input
+        type="password"
+        autoComplete="off"
+        ref={inputRef}
+        aria-label="Clé CMF"
+        placeholder="Clé CMF · 32 caractères hexadécimaux"
+        spellCheck={false}
+        className={input}
+      />
+      <button className={primary} onClick={() => start("manual")}>
+        Ouvrir la session CMF
+      </button>
+    </div>
+  )
   return (
     <div className="mt-4 space-y-4 text-sm accent-accent">
       {active ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.12em] text-soft">
-              <span className="size-1.5 rounded-full bg-accent" />
-              {id} · {battery ? "Connectée" : "Ouverture"}
+              <span
+                className={
+                  pairing
+                    ? "size-1.5 rounded-full bg-accent motion-safe:animate-pulse"
+                    : "size-1.5 rounded-full bg-accent"
+                }
+              />
+              {id} · {battery ? "Connectée" : pairing ? "Jumelage" : "Ouverture"}
             </div>
             {battery && (
               <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
@@ -594,10 +703,16 @@ export default function CmfPanel({
           </div>
           <button
             className="flex min-h-11 items-center gap-2 rounded-full bg-tile px-3 text-xs font-medium hover:brightness-110"
-            onClick={() => stop()}
+            onClick={() =>
+              stop(
+                pairing
+                  ? "Demande interrompue. Refusez toute demande encore affichée sur la montre."
+                  : undefined,
+              )
+            }
           >
             <Power size={15} aria-hidden="true" />
-            {busy ? "Interrompre et fermer" : "Fermer la session"}
+            {pairing ? "Annuler le jumelage" : busy ? "Interrompre et fermer" : "Fermer la session"}
           </button>
         </div>
       ) : (
@@ -606,78 +721,83 @@ export default function CmfPanel({
             {section === "Santé" ? "Accéder à mes mesures" : "Connexion à la montre"}
           </h3>
           <p className={note}>
-            Session expérimentale de 15 minutes. Elle se ferme si vous masquez la page ou repliez ce
-            panneau.
+            La session dure 15 minutes. Masquer la page ou fermer ce panneau met fin à la session.
           </p>
         </div>
       )}
       {status && (
-        <p
+        <div
           role="status"
-          className="sticky top-2 z-10 rounded-2xl bg-tile px-4 py-3 text-xs leading-relaxed shadow-sm"
+          className="sticky top-2 z-10 flex items-center gap-3 rounded-2xl bg-tile px-4 py-3 text-xs leading-relaxed shadow-sm"
         >
-          {status}
-        </p>
+          {pairing && <img src={image} className="size-14 shrink-0 object-contain" alt="" />}
+          <span className={pairing ? "text-sm font-medium" : ""}>{status}</span>
+        </div>
       )}
       {battery && current.current?.supportsFinder && (
         <CmfFinder session={current.current} show={section === "Montre" && !music} />
       )}
       {music && current.current && <CmfPlayer session={current.current} exit={() => setMusic(false)} />}
       <fieldset hidden={music} disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
-        {id !== "D395" && (
-          <div hidden={active ? !battery || section !== "Outils" : section === "Santé"}>
-            <CmfCalendar connected={!!battery} run={run} />
-          </div>
-        )}
         {!active ? (
           <div className="space-y-3">
-            <p className="leading-relaxed">
-              {section === "Santé" ? "La montre protège les données de santé. " : ""}
-              Entrez votre clé d’association CMF pour ouvrir la session. Elle reste dans cette fenêtre.
-            </p>
-            <details className="rounded-2xl bg-tile p-4">
-              <summary className="cursor-pointer">Je n’ai pas de clé CMF</summary>
-              <p className="mt-2 leading-relaxed text-soft">
-                Ni le QR code ni la connexion Bluetooth ne donnent cette clé à votre navigateur. Sans
-                elle, la synchronisation privée reste indisponible. Vous pouvez mesurer votre pouls au
-                poignet en ouvrant « Fréquence cardiaque » sur la montre.
-              </p>
-            </details>
-            <input
-              type="password"
-              autoComplete="off"
-              ref={inputRef}
-              aria-label="Clé CMF"
-              placeholder="Clé CMF · 32 caractères hexadécimaux"
-              spellCheck={false}
-              className={input}
-            />
-            <button
-              className={primary}
-              onClick={() => {
-                const field = inputRef.current
-                if (!field || current.current) return
-                try {
-                  const key = parseOwnerKey(field.value)
-                  const s = new Session(server, id, (msg) => {
-                    if (current.current === s) stop(msg)
-                  })
-                  current.current = s
-                  setActive(true)
-                  run(async (session) => {
-                    const data = await session.open(key)
-                    if (current.current === session) setBattery(data)
-                    return data ? "" : "Échange initial terminé. Aucune donnée reçue."
-                  })
-                } catch {
-                  setStatus("La clé doit contenir 32 caractères hexadécimaux.")
-                } finally {
-                  field.value = ""
-                }
-              }}
-            >
-              Ouvrir la session CMF
-            </button>
+            {id === "D398" ? (
+              <>
+                {paired === undefined ? (
+                  <p>Vérification de l’association…</p>
+                ) : paired === null ? (
+                  <p role="status">
+                    Stockage local inaccessible. Autorisez les données du site, puis reconnectez la
+                    montre. Vous pouvez aussi utiliser une clé existante.
+                  </p>
+                ) : paired ? (
+                  <>
+                    <button className={primary} onClick={() => start("saved")}>
+                      Ouvrir ma session
+                    </button>
+                    <button className="pill w-full text-soft" onClick={forget}>
+                      Oublier sur cet appareil
+                    </button>
+                  </>
+                ) : (
+                  <section className="space-y-3 rounded-3xl bg-tile p-4">
+                    <div className="flex items-center gap-3">
+                      <img src={image} className="size-14 shrink-0 object-contain" alt="" />
+                      <div>
+                        <p className="font-medium">Jumeler ma Watch Pro 2</p>
+                        <p className={note}>Premier jumelage · Expérimental</p>
+                      </div>
+                    </div>
+                    <p className="leading-relaxed">
+                      Laissez la montre sur son écran d’association. Envoyez la demande, puis confirmez
+                      au poignet.
+                    </p>
+                    <p className={note}>
+                      <strong className="font-medium text-ink">
+                        Ce jumelage peut remplacer le lien avec Nothing X.
+                      </strong>{" "}
+                      L’accès sera chiffré et mémorisé dans ce navigateur. Utilisez votre appareil
+                      personnel.
+                    </p>
+                    <button className={primary} onClick={() => start("pair")}>
+                      Envoyer la demande
+                    </button>
+                  </section>
+                )}
+                <details className="rounded-2xl bg-tile px-4 py-3">
+                  <summary className="cursor-pointer">Utiliser une clé existante</summary>
+                  <div className="pt-3">{manual}</div>
+                </details>
+              </>
+            ) : (
+              <>
+                <p>
+                  Cette montre nécessite une clé d’association CMF existante pour accéder à ses données
+                  privées.
+                </p>
+                {manual}
+              </>
+            )}
           </div>
         ) : battery ? (
           <>
@@ -804,6 +924,11 @@ export default function CmfPanel({
               }
             />
           )
+        )}
+        {id !== "D395" && (
+          <div hidden={active ? !battery || section !== "Outils" : section === "Santé"}>
+            <CmfCalendar connected={!!battery} run={run} />
+          </div>
         )}
       </fieldset>
     </div>

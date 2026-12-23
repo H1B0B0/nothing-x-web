@@ -60,7 +60,6 @@ async function picker(
     Object.defineProperty(navigator, "bluetooth", {
       value: {
         requestDevice: async () => {
-          document.body.dataset.chosen = "yes"
           return { name: "CMF Watch Pro 2", id: "watch", gatt }
         },
       },
@@ -69,62 +68,6 @@ async function picker(
   await page.goto("/#model")
   await page.getByText("Montres CMF", { exact: true }).click()
 }
-
-test("watch QR stays local, rejects unrelated URLs and requires an explicit Bluetooth choice", async ({
-  page,
-  context,
-}) => {
-  const { encodeQR } = await import("qr")
-  const requests: string[] = []
-  page.on("request", (r) => {
-    if (r.url().includes("example.invalid")) requests.push(r.url())
-  })
-  await picker(page, "missing")
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
-  await page.reload()
-  await context.setOffline(true)
-  await page.getByText("Montres CMF", { exact: true }).click()
-  await page.getByText("Identifier par QR code").click()
-  const file = page.getByLabel("Photo du QR de la montre")
-  async function photo(payload: string) {
-    const img = await page.evaluate(
-      (grid) => {
-        const canvas = document.createElement("canvas")
-        canvas.width = canvas.height = grid.length * 6
-        const ctx = canvas.getContext("2d")!
-        grid.forEach((row, y) =>
-          row.forEach((cell, x) => {
-            ctx.fillStyle = cell ? "black" : "white"
-            ctx.fillRect(x * 6, y * 6, 6, 6)
-          }),
-        )
-        return canvas.toDataURL().split(",")[1]
-      },
-      encodeQR(payload, "raw", { border: 4 }),
-    )
-    await file.setInputFiles({
-      name: "watch.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(img, "base64"),
-    })
-  }
-  await photo("https://example.invalid/elsewhere")
-  await expect(page.getByText(/Code non reconnu/)).toBeVisible()
-  await photo("https://example.invalid/watch?M=020000000001&P=34F72851&C=19")
-  await expect(page.getByText(/D398 · Orange/)).toBeVisible()
-  await expect(page.getByText(/020000000001|example.invalid/)).toHaveCount(0)
-  const button = page.getByRole("button", { name: "Sélectionner en Bluetooth" })
-  await expect(page.locator("body")).not.toHaveAttribute("data-chosen", "yes")
-  expect(
-    await page.getByRole("dialog").evaluate((d) => d.scrollWidth - d.clientWidth),
-  ).toBeLessThanOrEqual(1)
-  await button.click()
-  await expect(page.getByRole("heading", { name: "CMF Watch Pro 2" })).toBeVisible()
-  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
-    /020000000001|example.invalid/,
-  )
-  expect(requests).toEqual([])
-})
 
 for (const mode of ["indicate", "read", "missing", "denied", "silent", "fallback", "blocked"] as const) {
   test("standard pulse on D398 · " + mode, async ({ page }) => {
@@ -150,7 +93,7 @@ for (const mode of ["indicate", "read", "missing", "denied", "silent", "fallback
       ).toBeVisible()
       await expect(body).not.toHaveAttribute("data-sensor", "read")
       await page.getByRole("button", { name: /Santé CMF/ }).click()
-      await expect(page.getByLabel("Clé CMF")).toBeVisible()
+      await expect(page.getByRole("button", { name: "Envoyer la demande" })).toBeVisible()
       await expect(body).not.toHaveAttribute("data-private", "touched")
     } else if (mode === "silent") {
       await expect(body).toHaveAttribute("data-sensor", "started")
@@ -207,5 +150,5 @@ test("a missing Bluetooth API is explained before pairing", async ({ page }) => 
   await page.goto("/#model")
   await page.getByText("Montres CMF", { exact: true }).click()
   await expect(page.getByText(/Ce navigateur ne propose pas la connexion Bluetooth/)).toBeVisible()
-  await expect(page.getByRole("button", { name: "Choisir une montre" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Rechercher à proximité" })).toBeDisabled()
 })

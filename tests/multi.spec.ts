@@ -46,7 +46,7 @@ test("two audio sessions and a watch keep separate state while switching and dis
   await expect(transparency).toHaveAttribute("aria-pressed", "false")
   await page.getByRole("button", { name: "Ajouter un appareil" }).click()
   await page.getByRole("button", { name: "Montres CMF" }).click()
-  await page.getByText("Choisir une montre").click()
+  await page.getByText("Rechercher à proximité").click()
   await expect(page.getByText("74%")).toBeVisible()
   await expect(bar.getByRole("button")).toHaveCount(4)
   await expect(transparency).toHaveCount(0)

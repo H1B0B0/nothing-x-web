@@ -133,7 +133,7 @@ test("watch channel check reads only properties and copies no device name or per
   })
   await page.goto("/#model")
   await page.getByText("Montres CMF", { exact: true }).click()
-  await page.getByText("Choisir une montre", { exact: true }).click()
+  await page.getByText("Rechercher à proximité", { exact: true }).click()
   await page.getByText("Diagnostic Bluetooth").click()
   await page.getByRole("button", { name: "Vérifier les services" }).click()
   await expect(page.getByText("180D/2A37")).toBeVisible()
@@ -152,6 +152,7 @@ test("watch channel check reads only properties and copies no device name or per
       "Commandes FFF0 · Exposé",
       "Association FFD0 · Accès refusé",
       "Cadrans FFE0 · Absent",
+      "Jumelage Watch Pro 2 77D4 · Absent",
       "Capteur cardiaque 180D/2A37 · Exposé · notify=1 indicate=0 read=1",
     ].join("\n"),
   )

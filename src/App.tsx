@@ -145,8 +145,8 @@ export function App() {
             <DevicePicker
               modelLink={modelLink}
               device={device}
-              addWatch={async (signal, target, choice) => {
-                await watches.add(signal, target, choice)
+              addWatch={async (signal, target, choice, onSelected) => {
+                await watches.add(signal, target, choice, onSelected)
                 if (!signal.aborted) {
                   if (device.status === "demo") device.disconnect()
                   close()

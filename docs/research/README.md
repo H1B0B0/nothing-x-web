@@ -185,7 +185,7 @@ The parser combines the fields at offsets 3 and 9 to identify a message. The Jav
 
 The [command channel](../../src/device/cmf/channel.ts) implements the existing-owner exchange described by [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/devices/cmfwatchpro) and the [D398 protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol). Android command sites are recorded in [the static index](commands.md). All three watches share the candidate session format. Each needs hardware validation. No APK, device key or private capture is bundled.
 
-- The dashboard does not subscribe to FFF1 or write FFF2 simply because FFF0 is present. The optional panel needs a recognised device, an existing key and a user action. The service diagnostic remains independent.
+- The dashboard does not subscribe to FFF1 or write FFF2 simply because FFF0 is present. The optional panel requires a recognised device and a user action. D398 can also request [first pairing with wrist confirmation](watch-pairing.md). The service diagnostic remains independent.
 - Web Crypto imports non-exportable session keys. The input field is cleared after submission and temporary key byte arrays are cleared on completion or cancellation. JavaScript cannot guarantee erasure of strings or prevent browser password managers. Use a trusted origin. No server pairing, account request, firmware operation or background reconnect is involved.
 - [F5 framing](../../src/device/cmf/frames.ts) checks lengths, order and CRC per fragment. Commands are serialized. A lost settings reply closes the session to avoid accepting stale acknowledgements. A successful exchange still needs a two-byte battery report before controls appear.
 - Some D398 versions require time first. A **manual** option after a missing battery reply requires a same-day observation, a one-to-five-minute lag at check start and confirmation within 90 seconds. It sends current time and local offset once. A backwards change may reset the watch. The app cannot measure the true lag or validate a manually reported zone. Skip this step if uncertain.
@@ -227,7 +227,7 @@ The [offline parsers](../../scripts/research/watch.ts) and [fixtures](../../test
 | Watch 3 Pro reminders | 20 or 21 | Optional status, two flags, interval and two time windows. [V2 read only](watch-interop.md) |
 | Daily activity target | 10 | Big-endian uint32 steps and metres followed by uint16 kcal |
 
-The [QR reader](watch-qr.md) offers a model hint before the browser chooser. The user-initiated channel check inspects the notify, indicate and write properties of private channels and the notify, indicate and read properties of 180D/2A37. It does not subscribe to private channels. A missing grant is reported separately from a missing service. A positive result still requires a supported pairing flow.
+The user-initiated channel check inspects the notify, indicate and write properties of private channels and the notify, indicate and read properties of 180D/2A37. It does not subscribe to private channels. A missing grant is reported separately from a missing service. A positive result still requires a supported pairing flow.
 
 ### Local activity and live pulse
 
@@ -246,7 +246,7 @@ For D398, the [linked workout query](https://github.com/ArunaK-netizen/cmf_watch
 ## Limits for a browser client
 
 - Bluetooth discovery and reconnection require a browser grant. Android's bonded-device list, audio route controls and system tile are native APIs.
-- The CMF session depends on an existing owner key. First pairing, face uploads, full workout transfers and version-specific health records remain unverified.
+- D395 and D399 require an existing owner key. D398 first pairing, face uploads, full workout transfers and version-specific health records still require physical validation of this client.
 - Notification mirroring, call state, contacts, calendar access, health sync and background workers need separate permissions or platform integrations. A PWA cannot assume the same access.
 - Hearing calibration, EQ sharing, connected accounts, voice services and content catalogues have dependencies outside the local Bluetooth protocol. The offline analysis used no account data or private service calls.
 - Tests use fixtures and simulated devices. Before enabling more controls, verify read-only responses on each revision and confirm changes by a fresh read on the same connection. Never interpret silence or a write acknowledgement as success.

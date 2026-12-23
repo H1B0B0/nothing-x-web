@@ -11,6 +11,8 @@ import {
 import { weather, type Forecast } from "./weather.ts"
 import type { Bytes } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
+import { pairD398 } from "./pairing.ts"
+import { hasPairing, preparePairStore, savePairing } from "./pairStore.ts"
 import { Channel, vendor } from "./channel.ts"
 import {
   contacts,
@@ -48,6 +50,8 @@ export type Battery = { level: number; charging: boolean }
 
 export class Session {
   private channel: Channel
+  private pairing = new AbortController()
+  private server: BluetoothRemoteGATTServer
   private model: WatchModel["id"]
   private ready = false
   private messageTest: "idle" | "sent" | "visible" = "idle"
@@ -59,10 +63,46 @@ export class Session {
     onEnd: (message: string) => void,
   ) {
     this.model = model
+    this.server = server
     this.channel = new Channel(server, (msg) => {
       this.close()
       onEnd(msg)
     })
+  }
+  async pair(id: string, progress: (message: string) => void, saved: () => void) {
+    if (this.model !== "D398" || !id || !this.server.connected) throw Error("Jumelage indisponible.")
+    const { signal } = this.pairing
+    let alreadyPaired: boolean
+    try {
+      await preparePairStore()
+      alreadyPaired = await hasPairing(id)
+    } catch {
+      throw Error("Stockage local indisponible. Autorisez les données du site avant le jumelage.")
+    }
+    if (alreadyPaired) throw Error("Cette montre est déjà associée à ce navigateur.")
+    signal.throwIfAborted()
+    const owner = await pairD398(this.server, signal, progress)
+    try {
+      signal.throwIfAborted()
+      progress("Ouverture de la session sécurisée…")
+      // Channel.open consumes and clears its input. Persist only after the watch confirms.
+      await this.channel.open(owner.slice())
+      signal.throwIfAborted()
+      try {
+        await savePairing(id, owner)
+      } catch {
+        throw Error(
+          "Jumelage confirmé, mais impossible de le mémoriser. Vérifiez le stockage du navigateur.",
+        )
+      }
+      // A local transaction can finish while the owner closes the panel.
+      // Keep the dashboard in sync, but never start a battery read after cancellation.
+      saved()
+      signal.throwIfAborted()
+    } finally {
+      owner.fill(0)
+    }
+    return this.battery()
   }
   async open(owner: Bytes) {
     await this.channel.open(owner)
@@ -476,6 +516,7 @@ export class Session {
     }
   }
   close() {
+    this.pairing.abort()
     this.messageTest = "idle"
     this.ready = false
     this.cancelHistory?.()

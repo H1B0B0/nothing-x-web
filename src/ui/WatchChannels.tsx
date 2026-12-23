@@ -96,7 +96,7 @@ export function WatchChannels({ watch }: { watch: WatchInfo }) {
           )}
         {report?.some((c) => c.status === "Accès refusé") && (
           <p className="text-xs text-soft">
-            Sélectionnez la montre de nouveau via « Choisir une montre » pour demander l’accès à ces
+            Sélectionnez la montre de nouveau via « Rechercher à proximité » pour demander l’accès à ces
             services.
           </p>
         )}
