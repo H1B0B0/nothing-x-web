@@ -1,0 +1,80 @@
+import { test, expect } from "@playwright/test"
+
+test("watch profile selection, live battery and notification cleanup", async ({ page }) => {
+  await page.addInitScript(() => {
+    const battery = Object.assign(new EventTarget(), {
+      properties: { notify: true, read: true },
+      value: new DataView(Uint8Array.of(72).buffer),
+      readValue: async () => battery.value,
+      startNotifications: async () => {
+        window.addEventListener("next-level", () => {
+          battery.value = new DataView(Uint8Array.of(71).buffer)
+          battery.dispatchEvent(new Event("characteristicvaluechanged"))
+        })
+      },
+    })
+    const remove = battery.removeEventListener.bind(battery)
+    battery.removeEventListener = (...args: Parameters<typeof remove>) => {
+      remove(...args)
+      document.body.dataset.cleaned = "true"
+    }
+    const device = {
+      id: "local-test",
+      name: "CMF Watch Pro 2-ABCD",
+      gatt: {
+        connect: async () => ({
+          disconnect() {},
+          getPrimaryService: async (service: number) => ({
+            getCharacteristic: async (id: number) => {
+              if (service === 0x180f && id === 0x2a19) return battery
+              if (service === 0x180a && id === 0x2a24)
+                return {
+                  readValue: async () => new DataView(new TextEncoder().encode("34F7285116").buffer),
+                }
+              throw Error()
+            },
+          }),
+        }),
+      },
+    }
+    Object.defineProperty(navigator, "bluetooth", {
+      value: { getDevices: async () => [device], requestDevice: async () => device },
+    })
+  })
+  await page.goto("/#model")
+  await page.getByText("Montres CMF", { exact: true }).click()
+  await expect(page.getByRole("button", { name: /D39[589]/ })).toHaveCount(3)
+  await page.getByRole("button", { name: /D395/ }).click()
+  await expect(page.getByText(/La référence ne correspond pas/)).toBeVisible()
+  await page.getByRole("searchbox").fill("D398")
+  await expect(page.getByRole("button", { name: /D39[589]/ })).toHaveCount(1)
+  await page.evaluate(() => delete document.body.dataset.cleaned)
+  await page.getByRole("button", { name: /Déjà autorisée/ }).click()
+  await expect(page.getByRole("heading", { name: "CMF Watch Pro 2" })).toBeVisible()
+  await expect(page.locator("main img[src='/variants/D398-blue.webp']").first()).toBeVisible()
+  await expect(page.getByText("72%")).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event("next-level")))
+  await expect(page.getByText("71%")).toBeVisible()
+  await page.getByLabel("Déconnecter la montre").click()
+  await expect(page.locator("body")).toHaveAttribute("data-cleaned", "true")
+})
+
+test("on narrow screens the two EQ editors remain distinct and respect spatial mode", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 720 })
+  await page.goto("/")
+  await page.getByRole("button", { name: "Essayer la démo" }).click()
+  await page.getByRole("button", { name: "Réglages", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: "Égaliseur personnalisé" }).click()
+  await dialog.getByRole("slider").first().press("ArrowRight")
+  await dialog.getByRole("button", { name: "Appliquer" }).click()
+  await dialog.getByRole("switch", { name: "Égaliseur avancé" }).click()
+  await expect(dialog.getByLabel("Audio spatial")).toBeDisabled()
+  await dialog.getByRole("button", { name: "Bande 8" }).click()
+  await dialog.getByRole("slider").first().press("ArrowRight")
+  await dialog.getByRole("button", { name: "Appliquer" }).click()
+  await expect(dialog.getByRole("button", { name: "Appliquer" })).toBeDisabled()
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+})

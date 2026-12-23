@@ -229,6 +229,8 @@ export function renderGuide(path, styleTag) {
       ["High", "Medium", "Low", "Adaptive"],
       ["Élevé", "Moyen", "Faible", "Adaptatif"],
     )
+    if (p.readOnly)
+      return `<section class="card"><h2 class="title">${local("Experimental profile", "Profil expérimental")}</h2><p class="mt-4 text-soft">${local("Battery and firmware requests only. Web Serial support is unconfirmed on this product.", "Seules la batterie et la version du firmware sont demandées. La prise en charge du port série reste à confirmer sur ce produit.")}</p></section>`
     const options = [
       [
         local("Battery", "Batterie"),

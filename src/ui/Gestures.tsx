@@ -4,22 +4,24 @@ import type { Device } from "../device/useDevice"
 import { Options, Select } from "./Controls"
 
 export function Gestures({ device: d }: { device: Device }) {
-  const sides = Object.keys(d.profile.slots).length ? ["Gauche", "Droite"] : []
-  if (Object.keys(d.profile.caseSlots).length) sides.push("Boîtier")
-  const [side, set] = useState(sides[0])
-  const slots = side === "Boîtier" ? d.profile.caseSlots : d.profile.slots
-  const sideId = side === "Boîtier" ? 4 : side === "Droite" ? 3 : 2
-  const rows = d.state.gestures?.filter((g) => g.side === sideId && g.common === 1 && slots[g.type])
+  const groups = d.profile.controls
+  const [side, set] = useState(groups[0]?.label)
+  const group = groups.find((g) => g.label === side) ?? groups[0]
+  if (!group) return null
+  const { slots } = group
+  const rows = d.state.gestures?.filter(
+    (g) => g.side === group.side && g.common === group.button && slots[g.type],
+  )
   return (
     <>
-      <Options options={sides} current={side} select={set} />
+      <Options options={groups.map((g) => g.label)} current={group.label} select={set} />
       {rows?.length ? (
         rows.map((g) => (
           <label
             key={g.type}
             className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between"
           >
-            <span className="sm:max-w-[40%]">{gestures[g.type]}</span>
+            <span className="sm:max-w-[40%]">{group.button === 5 ? "Réglage" : gestures[g.type]}</span>
             <Select
               compact
               value={g.action}

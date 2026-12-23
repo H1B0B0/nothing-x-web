@@ -1,0 +1,142 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { existsSync } from "node:fs"
+import { audioOptions } from "../src/device/audioOptions.ts"
+import {
+  neutralBands,
+  encodeBands,
+  decodeBands,
+  readSimple,
+  demoSimple,
+  simplePacket,
+} from "../src/device/bands.ts"
+import { demo, decode, update, queries } from "../src/device/settings.ts"
+import { profile, devices, type Model } from "../src/device/models.ts"
+import { batteryLevel, identifyWatch, watchModels } from "../src/device/watchModels.ts"
+import { hardware, reportedProduct } from "../src/device/variants.ts"
+import { thumbnail } from "../src/device/images.ts"
+const frame = (command: number, ...payload: number[]) => ({
+  id: 1,
+  command,
+  data: Uint8Array.from(payload),
+})
+const models = Object.keys(devices) as Model[]
+
+test("the product and finish catalogue resolves to local files", () => {
+  for (const id of models) assert.ok(existsSync("public" + thumbnail(id)), id)
+  for (const m of watchModels) {
+    assert.equal(identifyWatch(m.name + "-AA01", "").model, m)
+    assert.equal(identifyWatch("", m.id).model, m)
+    assert.ok(existsSync("public" + m.image))
+    for (const [suffix, finish] of Object.entries(m.finishes)) {
+      const product = identifyWatch("", m.code + suffix)
+      assert.equal(product.color, finish)
+      assert.ok(existsSync("public" + product.image))
+    }
+  }
+  assert.equal(identifyWatch("CMF Watch Pro 2", "34F7285116").image, "/variants/D398-blue.webp")
+  assert.equal(identifyWatch("CMF Watch Pro 4", "").model, undefined)
+  assert.equal(identifyWatch("", "335BBD6202").color, undefined)
+  for (const [bytes, level] of [
+    [[0], 0],
+    [[100], 100],
+    [[101], undefined],
+    [[255], undefined],
+    [[2, 50], undefined],
+    [[], undefined],
+  ] as const)
+    assert.equal(batteryLevel(new DataView(Uint8Array.from(bytes).buffer)), level)
+})
+
+test("identity uses little-endian IDs and keeps ambiguous finishes separate from revision certainty", () => {
+  assert.deepEqual(decode(frame(0x401c, 0xfd, 0xeb, 0xc1), {}), { reportedModel: "C1EBFD" })
+  assert.deepEqual(decode(frame(0x400d, 0x41, 0x20, 0x20), {}), { features: 0x202041 })
+  assert.deepEqual(decode(frame(0x400c, 1, 1), {}), {})
+  assert.equal(hardware("B186", "97EF75"), "B186 / B198")
+  assert.equal(reportedProduct("B186", "B198", 8)?.sku, "97EF75")
+  assert.equal(reportedProduct("B173", "C1EBFD", 1)?.color, "Blanc")
+  assert.equal(reportedProduct("B171", "C1EBFD", 1), null)
+  assert.equal(reportedProduct("B173", "B201", 2)?.sku, "77FDD8")
+})
+
+test("all option choices decode and only writable options with a prior read can change", () => {
+  for (const model of models) {
+    const state = demo(model)
+    for (const o of audioOptions(model)) {
+      assert.ok(queries(model).includes(o.read))
+      assert.throws(() => update(model, {}, { [o.key]: 0 }))
+      assert.throws(() => update(model, state, { [o.key]: o.choices.length }))
+      assert.deepEqual(decode(frame(o.read, 254), {}, model), {})
+      for (const [index, c] of o.choices.entries()) {
+        const change = { [o.key]: index }
+        assert.deepEqual(
+          decode(frame(o.read & 0x7fff, ...c.data), {}, model),
+          change,
+          model + " " + o.key,
+        )
+        if (!o.write) {
+          assert.throws(() => update(model, state, change))
+          continue
+        }
+        assert.deepEqual(update(model, state, change).write, [
+          o.write,
+          o.key === "advanced" ? [index, 0] : c.data,
+        ])
+      }
+    }
+  }
+  assert.deepEqual(queries("B191"), [0xc007, 0xc042])
+  assert.throws(() => update("B191", demo("B191"), { eq: 1 }))
+  assert.throws(() => update("B173", { ...demo("B173"), mic: false }, { voice: 1 }))
+  assert.throws(() => update("B173", { ...demo("B173"), advanced: 1 }, { spatial: 1 }))
+  assert.throws(() => update("B189", { ...demo("B189"), codec: 1 }, { endurance: 1 }))
+  assert.throws(() => update("B192", { ...demo("B192"), studio: 1 }, { eq: 2 }))
+})
+
+test("EQ parsers reject bad floats, lengths and filter types, and preserve the device frequencies", () => {
+  const bands = neutralBands()
+  bands[1].gain = 4
+  const packet = encodeBands(bands)
+  assert.equal(new DataView(packet.buffer).getFloat32(2, true), -4)
+  assert.deepEqual(decodeBands(packet), bands)
+  assert.equal(decodeBands(packet.slice(1)), undefined)
+  packet[6] = 0
+  assert.equal(decodeBands(packet), undefined)
+  bands[3].quality = NaN
+  assert.throws(() => encodeBands(bands))
+  const { filters } = demoSimple()!
+  const gains = [-4, 2, 1]
+  const next = simplePacket(filters, gains)
+  assert.equal(next.byteLength, 44)
+  const legacy = new Uint8Array(53)
+  legacy.set(next)
+  assert.deepEqual(readSimple(legacy)?.gains, gains)
+  legacy[51] = 1
+  assert.equal(readSimple(legacy), undefined)
+  assert.deepEqual(readSimple(next)?.gains, gains)
+  for (const i of [0, 13, 26])
+    assert.deepEqual([...next.slice(10 + i, 18 + i)], filters.slice(5 + i, 13 + i))
+  new DataView(next.buffer).setFloat32(6, NaN, true)
+  assert.equal(readSimple(next), undefined)
+  assert.throws(() => simplePacket(filters, [7, 0, 0]))
+})
+
+test("gestures are bound to physical button and device, fit results require a pending test", () => {
+  for (const model of models) {
+    for (const { side, button, slots } of profile(model).controls) {
+      for (const [type, ops] of Object.entries(slots))
+        for (const action of ops) {
+          const gesture = { side, common: button, type: +type, action }
+          assert.deepEqual(update(model, demo(model), { gesture }).write, [
+            0xf003,
+            [1, side, button, +type, action],
+          ])
+          assert.throws(() => update(model, {}, { gesture }))
+        }
+    }
+  }
+  assert.deepEqual(decode(frame(0xe00d, 0, 1), {}, "B173"), {})
+  assert.deepEqual(decode(frame(0xe00d, 0, 1), { fit: "running" }, "B173"), { fit: [0, 1] })
+  assert.deepEqual(decode(frame(0xe00d, 0, 3), { fit: "running" }, "B173"), {})
+  assert.deepEqual(decode(frame(0xe00d, 0, 1), { fit: "running" }, "E494"), {})
+})

@@ -50,7 +50,11 @@ export function DeviceSwitcher({
             onClick={() => watches.select(item.source)}
             className={bubble}
           >
-            <Watch size={31} strokeWidth={1.6} />
+            {item.image ? (
+              <img src={item.image} alt="" className="size-10 object-contain sm:size-12" />
+            ) : (
+              <Watch size={31} strokeWidth={1.6} />
+            )}
           </button>
         ))}
       </div>

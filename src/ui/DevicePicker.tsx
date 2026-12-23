@@ -9,11 +9,13 @@ import {
 } from "lucide-react"
 import { identify } from "../device/fastPair"
 import { photo, thumbnail } from "../device/images"
-import { catalogue, devices, type Model } from "../device/models"
+import { catalogue, devices, revisions, profile, type Model } from "../device/models"
 import type { Device } from "../device/useDevice"
+import { watchModels } from "../device/watchModels"
+import type { Watches } from "../device/useWatches"
 import { Watch } from "./Watch"
 
-const categories = ["Écouteurs", "Casques", "Montres CMF"]
+const categories = ["Écouteurs", "Casques", "Montres CMF", "Enceintes"]
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "")
 
 export function DevicePicker({
@@ -23,7 +25,7 @@ export function DevicePicker({
 }: {
   device: Device
   modelLink: Model | null
-  addWatch: (signal: AbortSignal) => Promise<void>
+  addWatch: Watches["add"]
 }) {
   const { draft: model, status, finish: product } = device
   const [detail, setDetail] = useState(!!modelLink)
@@ -78,6 +80,11 @@ export function DevicePicker({
             {model}
           </p>
         </div>
+        {profile(model).experimental && (
+          <p className="text-sm text-soft">
+            Profil expérimental · Le port série et les fonctions restent à confirmer sur ce modèle.
+          </p>
+        )}
         <p className="text-sm leading-relaxed text-soft">
           {device.detected
             ? "Vérifiez que ce modèle correspond à votre appareil Bluetooth déjà autorisé."
@@ -102,21 +109,28 @@ export function DevicePicker({
     )
 
   const search = normalize(query)
-  const watch = search
-    ? ["montrescmf", "cmfwatch", "watchpro"].some((name) => name.includes(search))
-    : category === categories[2]
+  const matchingWatches = watchModels.filter((m) =>
+    search
+      ? [m.name, m.id, m.code, "Montres CMF"].some((s) => normalize(s).includes(search))
+      : category === categories[2],
+  )
+  const watch = matchingWatches.length > 0
   const results = catalogue.flatMap(({ name, models }) => {
     const [primary] = models
     if (!search)
-      return !watch && name.includes("Headphone") === (category === categories[1]) ? [primary] : []
+      return category === categories[name.includes("Headphone") ? 1 : name.includes("Speaker") ? 3 : 0]
+        ? [primary]
+        : []
     const label = normalize(name.startsWith("CMF") ? name : "Nothing " + name)
-    const match = models.find((id) => (label + normalize(id)).includes(search))
+    const match = models.find(
+      (id) => (label + normalize(id)).includes(search) || revisions[id]?.toLowerCase() === search,
+    )
     return match ? [match] : []
   })
 
   return (
     <>
-      {status !== "demo" && (
+      {status !== "demo" && !watch && (
         <button
           className="row w-full rounded-3xl bg-tile p-4 text-left"
           disabled={!navigator.serial}
@@ -145,12 +159,12 @@ export function DevicePicker({
           {error}
         </p>
       )}
-      {device.detected && !known && (
+      {!watch && device.detected && !known && (
         <p className="text-sm text-soft">
           Appareil autorisé. Lancez la détection ou recherchez son modèle ci-dessous.
         </p>
       )}
-      {device.detected && known && (
+      {!watch && device.detected && known && (
         <button
           disabled={scanning}
           onClick={() => setDetail(true)}
@@ -177,7 +191,7 @@ export function DevicePicker({
           />
         </label>
         {!search && (
-          <div className="flex justify-between gap-1">
+          <div className="grid grid-cols-2 gap-1 sm:flex sm:justify-between">
             {categories.map((name, i) => (
               <button
                 key={name}
@@ -191,7 +205,7 @@ export function DevicePicker({
             ))}
           </div>
         )}
-        {watch && <Watch add={addWatch} />}
+        {watch && <Watch models={matchingWatches} add={addWatch} />}
         {results.length ? (
           <div className="grid max-h-[min(42dvh,332px)] grid-cols-2 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-3">
             {results.map((id) => (
@@ -211,7 +225,9 @@ export function DevicePicker({
                 <span className="flex h-10 items-center text-balance text-sm font-medium leading-tight">
                   {devices[id]}
                 </span>
-                <span className="font-mono text-[11px] text-soft">{id}</span>
+                <span className="font-mono text-[11px] text-soft">
+                  {revisions[id]?.toLowerCase() === search ? revisions[id] : id}
+                </span>
               </button>
             ))}
           </div>

@@ -1,6 +1,54 @@
 // Device-specific introductions and one practical question per product.
 // Technical options and hardware revisions come from src/device/models.ts.
 export const copy = {
+  E495: {
+    en: [
+      "Identify CMF Speaker M (E495) and check which battery and firmware data the serial port exposes.",
+      "What can I do with CMF Speaker M?",
+      "Try the experimental connection in Chrome. Stereo pairing is managed in the official app.",
+    ],
+    fr: [
+      "Identifiez CMF Speaker M (E495) et consultez la batterie et le firmware si le port série les expose.",
+      "Comment utiliser CMF Speaker M ?",
+      "Essayez la connexion expérimentale dans Chrome. L’association stéréo se fait dans l’application officielle.",
+    ],
+  },
+  E494: {
+    en: [
+      "Identify CMF Speaker S (E494) and check which battery and firmware data the serial port exposes.",
+      "What can I do with CMF Speaker S?",
+      "Try the experimental connection in Chrome. Party mode requires the official app.",
+    ],
+    fr: [
+      "Identifiez CMF Speaker S (E494) et consultez la batterie et le firmware si le port série les expose.",
+      "Comment utiliser CMF Speaker S ?",
+      "Essayez la connexion expérimentale dans Chrome. Le mode fête reste disponible dans l’application officielle.",
+    ],
+  },
+  B193: {
+    en: [
+      "Identify CMF Buds Neo (B193) and check which battery and firmware data the serial port exposes.",
+      "What can I do with CMF Buds Neo?",
+      "Try the experimental connection in Chrome. A missing case value can mean that the case is asleep.",
+    ],
+    fr: [
+      "Identifiez CMF Buds Neo (B193) et consultez la batterie et le firmware si le port série les expose.",
+      "Comment utiliser CMF Buds Neo ?",
+      "Essayez la connexion expérimentale dans Chrome. Le boîtier peut ne rien communiquer en veille.",
+    ],
+  },
+  B191: {
+    en: [
+      "Identify Ear (note) (B191) and check which battery and firmware data the serial port exposes.",
+      "What can I do with Ear (note)?",
+      "Try the experimental connection in Chrome. The app does not open or upload voice notes.",
+    ],
+    fr: [
+      "Identifiez Ear (note) (B191) et consultez la batterie et le firmware si le port série les expose.",
+      "Comment utiliser Ear (note) ?",
+      "Essayez la connexion expérimentale dans Chrome. L’application ne lit ni ne transmet les notes vocales.",
+    ],
+  },
   B173: {
     en: [
       "Check both earbuds and the case, switch noise modes and set up Super Mic for calls.",

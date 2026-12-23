@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import type { Model } from "./models"
-import type { variant } from "./variants"
+import { reportedProduct, type variant } from "./variants"
 import type { State } from "./settings"
 import type { Session, Timings, Preview } from "./session"
 
@@ -32,7 +32,16 @@ export function useSessions() {
   function update(session: Session, state: State, pending: AudioDevice["pending"], timings: Timings) {
     setList((all) =>
       all.map((device) =>
-        device.session === session ? { ...device, state, pending, timings } : device,
+        device.session === session
+          ? {
+              ...device,
+              state,
+              pending,
+              timings,
+              product:
+                device.product ?? reportedProduct(device.model, state.reportedModel, state.colorId),
+            }
+          : device,
       ),
     )
   }

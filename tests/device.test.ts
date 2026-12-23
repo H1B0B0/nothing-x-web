@@ -63,7 +63,7 @@ test("case gestures use device 4 and require a recognized action", () => {
 
 test("Bass Boost reads and writes the model's actual scale independently of the EQ preset", () => {
   const full = ["B162", "B164", "B168", "B170", "B171", "B172", "B173", "B179", "B184", "B185"]
-  const short = ["B186", "B189", "B195", "B197"]
+  const short = ["B193", "B186", "B189", "B195", "B197"]
   for (const id of Object.keys(devices) as Model[]) {
     const steps = full.includes(id) ? [2, 4, 6, 8, 10] : short.includes(id) ? [5, 10] : []
     assert.equal(queries(id).includes(0xc04e), steps.length > 0)

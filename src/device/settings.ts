@@ -1,16 +1,31 @@
+import {
+  readSimple,
+  simplePacket,
+  demoSimple,
+  decodeBands,
+  encodeBands,
+  neutralBands,
+  type Band,
+} from "./bands.ts"
+import { audioOptions, readOption, writeOption, type OptionsState } from "./audioOptions.ts"
 import { profile, type Model } from "./models.ts"
 import type { Frame, Request } from "./protocol.ts"
 
 export type Gesture = { side: number; common: number; type: number; action: number }
 export type Battery = { percent: number; charging: boolean }
-export type State = {
+export type State = OptionsState & {
   battery?: Record<number, Battery>
   firmware?: string
+  reportedModel?: string
+  colorId?: number
+  features?: number
   anc?: number
   eq?: number
+  fit?: "running" | "timeout" | number[]
+  bands?: Band[]
+  gains?: number[]
+  filters?: number[]
   bass?: { enabled: boolean; level: number }
-  spatialAudio?: boolean
-  longPower?: boolean
   dual?: boolean
   latency?: boolean
   inEar?: boolean
@@ -22,24 +37,26 @@ export type State = {
 export function demo(model: Model): State {
   const p = profile(model)
   const cell = (percent: number) => ({ percent, charging: false })
+  if (p.readOnly) return { battery: Object.fromEntries(p.batteryIds.map((id) => [id, cell(80)])) }
   return {
     battery: Object.fromEntries(
       p.batteryIds.map((id) => [id, cell(id === 4 ? 65 : id === 2 ? 90 : 85)]),
     ),
     anc: p.anc ? 1 : undefined,
     eq: 0,
+    ...(p.customMode ? demoSimple() : {}),
+    bands: audioOptions(model).some((o) => o.key === "advanced") ? neutralBands() : undefined,
     bass: p.bassSteps ? { enabled: false, level: 0 } : undefined,
-    spatialAudio: model === "B170" ? false : undefined,
-    longPower: model === "B189" ? false : undefined,
+    ...Object.fromEntries(audioOptions(model).map((o) => [o.key, 0])),
     dual: p.dual ? false : undefined,
     latency: false,
     inEar: p.inEar ? true : undefined,
     mic: p.superMic ? true : undefined,
     walkie: p.superMic ? false : undefined,
-    gestures: [2, 3, 4].flatMap((side) =>
-      Object.entries(side === 4 ? p.caseSlots : p.slots).map(([type, list]) => ({
+    gestures: p.controls.flatMap(({ side, button, slots }) =>
+      Object.entries(slots).map(([type, list]) => ({
         side,
-        common: 1,
+        common: button,
         type: Number(type),
         action: list[0],
       })),
@@ -50,20 +67,24 @@ export function demo(model: Model): State {
 
 export function queries(model: Model) {
   const p = profile(model)
+  if (p.readOnly) return [0xc007, 0xc042]
   return [
     0xc007,
     0xc042,
     ...(p.anc ? [0xc01e] : []),
     p.eqRead,
-    ...(model === "B170" ? [0xc04f] : []),
-    ...(model === "B189" ? [0xc067] : []),
+
     ...(p.bassSteps ? [0xc04e] : []),
     0xc041,
     ...(p.inEar ? [0xc00e] : []),
     ...(p.dual ? [0xc027] : []),
-    ...(Object.keys(p.slots).length || Object.keys(p.caseSlots).length ? [0xc018] : []),
+    ...(p.controls.length ? [0xc018] : []),
     ...(p.superMic ? [0xc05e, 0xc060] : []),
     ...(model === "B181" ? [0xc017] : []),
+    ...audioOptions(model).map((o) => o.read),
+    0xc01c,
+    0xc00c,
+    0xc00d,
   ]
 }
 
@@ -77,11 +98,24 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       const battery: Record<number, Battery> = {}
       for (let i = 1; i < d.length; i += 2) {
         const percent = d[i + 1] & 127
-        if ([2, 3, 4, 6].includes(d[i]) && percent <= 100)
+        if ([2, 3, 4, 6, 7].includes(d[i]) && percent <= 100)
           battery[d[i]] = { percent, charging: !!(d[i + 1] & 128) }
       }
       return { battery }
     }
+    case 0xc01c: {
+      if (d.length !== 2 && d.length !== 3) return {}
+      const code = Array.from(d)
+        .reverse()
+        .map((v) => v.toString(16).padStart(2, "0"))
+        .join("")
+        .toUpperCase()
+      return { reportedModel: code }
+    }
+    case 0xc00c:
+      return d.length === 1 && d[0] !== 0 ? { colorId: d[0] } : {}
+    case 0xc00d:
+      return d.length <= 4 ? { features: d.reduceRight((sum, n) => sum * 256 + n, 0) } : {}
     case 0xc042:
       return { firmware: new TextDecoder().decode(d.slice(0, 64)).replace(/[^a-zA-Z0-9._-]/g, "") }
     case 0xe003:
@@ -98,6 +132,23 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
     case 0xc01f:
     case 0xc050:
       return { eq: d[0] }
+    case 0xe00d:
+      return model &&
+        profile(model).fitTest &&
+        current.fit === "running" &&
+        d.length === 2 &&
+        d.every((n) => n < 3)
+        ? { fit: [...d] }
+        : {}
+    case 0xe01c:
+      return model === "B192" ? readOption(model, 0xc068, d) : {}
+    case 0xc044:
+      return model && profile(model).customMode ? (readSimple(d) ?? {}) : {}
+    case 0xc04d: {
+      if (!model || !audioOptions(model).some((o) => o.key === "advanced")) return {}
+      const bands = decodeBands(d)
+      return bands ? { bands } : {}
+    }
     case 0xc04e: {
       const steps = model && profile(model).bassSteps
       if (!steps || d.length < 2 || !flag(d[0])) return {}
@@ -105,10 +156,6 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       if (!level && d[1] !== 0) return {}
       return { bass: { enabled: d[0] === 1, level } }
     }
-    case 0xc04f:
-      return model === "B170" ? { spatialAudio: d[0] !== 0 || d[1] === 1 } : {}
-    case 0xc067:
-      return model === "B189" && flag(d[0]) ? { longPower: d[0] === 1 } : {}
     case 0xc041:
       return [1, 2].includes(d[0]) ? { latency: d[0] === 1 } : {}
     case 0xc00e:
@@ -138,23 +185,34 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return { leds }
     }
     default:
-      return {}
+      return model ? readOption(model, command | 0x8000, d) : {}
   }
 }
 
 export function bassRestriction(model: Model, state: State) {
-  if (model === "B170" && state.spatialAudio !== false)
-    return state.spatialAudio
+  if (model === "B170" && state.spatial !== 0)
+    return state.spatial
       ? "Désactivez l’audio spatial pour activer le Boost Bass."
       : "État de l’audio spatial inconnu."
-  if (model === "B189" && state.longPower !== false)
-    return state.longPower
+  if (model === "B189" && state.endurance !== 0)
+    return state.endurance
       ? "Désactivez le mode longue autonomie pour activer le Boost Bass."
       : "État du mode longue autonomie inconnu."
 }
 
 export type Change = Partial<
-  Omit<State, "battery" | "firmware" | "gestures" | "longPower" | "spatialAudio">
+  Omit<
+    State,
+    | "battery"
+    | "firmware"
+    | "gestures"
+    | "studio"
+    | "fit"
+    | "reportedModel"
+    | "colorId"
+    | "features"
+    | "filters"
+  >
 > & { gesture?: Gesture }
 export function update(
   model: Model,
@@ -162,13 +220,47 @@ export function update(
   change: Change,
 ): { write: Request; read: number; patch: State } {
   const p = profile(model)
+  if (p.readOnly) throw Error("Profil en lecture seule")
+  if (
+    change.gains &&
+    state.filters &&
+    state.gains &&
+    p.customMode &&
+    state.eq === p.customMode &&
+    !state.studio &&
+    !state.advanced &&
+    !state.endurance &&
+    state.leakage !== 2
+  ) {
+    const packet = simplePacket(state.filters, change.gains)
+    return { write: [0xf041, [...packet]], read: 0xc044, patch: { gains: readSimple(packet)!.gains } }
+  }
+  if (
+    change.bands &&
+    state.advanced === 1 &&
+    state.bands &&
+    audioOptions(model).some((o) => o.key === "advanced")
+  ) {
+    const bytes = encodeBands(change.bands)
+    return { write: [0xf050, [...bytes]], read: 0xc04d, patch: { bands: decodeBands(bytes) } }
+  }
+  const option = writeOption(model, state, change)
+  if (option) return option
   const { dual, anc, eq, bass, latency, inEar, mic, walkie, gesture: g, leds } = change
   function setting(write: Request, read: number, patch: State) {
     return { write, read, patch }
   }
+  if ((state.studio && (anc !== undefined || eq !== undefined)) || (state.advanced && eq !== undefined))
+    throw Error("Mode audio incompatible")
   if (anc !== undefined && p.anc && state.anc !== undefined && [...p.levels, 5, 7].includes(anc))
     return setting([0xf00f, [1, anc, 0]], 0xc01e, { anc })
-  if (eq !== undefined && state.eq !== undefined && p.presets[eq])
+  if (
+    eq !== undefined &&
+    state.eq !== undefined &&
+    !state.endurance &&
+    state.leakage !== 2 &&
+    (p.presets[eq] || p.customMode === eq)
+  )
     return setting([p.eqWrite, [eq, 0]], p.eqRead, { eq })
   if (bass && state.bass && p.bassSteps) {
     const { enabled, level } = bass
@@ -198,9 +290,9 @@ export function update(
     return setting([0xf061, [+walkie]], 0xc060, { walkie })
   if (
     g &&
-    g.common === 1 &&
-    [2, 3, 4].includes(g.side) &&
-    (g.side === 4 ? p.caseSlots : p.slots)[g.type]?.includes(g.action)
+    p.controls.some(
+      (c) => c.side === g.side && c.button === g.common && c.slots[g.type]?.includes(g.action),
+    )
   ) {
     const match = (row: Gesture) => row.side === g.side && row.type === g.type && row.common === g.common
     if (state.gestures?.some(match))

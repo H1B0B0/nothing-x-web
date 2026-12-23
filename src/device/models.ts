@@ -21,6 +21,10 @@ export const devices = {
   B170: "Headphone (1)",
   B186: "Headphone (a)",
   B192: "Headphone (1) Pro",
+  B193: "CMF Buds Neo",
+  B191: "Ear (note)",
+  E494: "CMF Speaker S",
+  E495: "CMF Speaker M",
 }
 export type Model = keyof typeof devices
 // Revisions with the same commercial name share one card. Keep their exact
@@ -36,6 +40,7 @@ export const batteryLabels: Record<number, string> = {
   3: "Droite",
   4: "Boîtier",
   6: "Batterie",
+  7: "Batterie",
 }
 export const strengths: Record<number, string> = { 3: "Faible", 2: "Moyen", 1: "Élevé", 4: "Adaptatif" }
 export const actions: Record<number, string> = {
@@ -50,6 +55,13 @@ export const actions: Record<number, string> = {
   20: "Bruit (2 modes)",
   21: "Bruit (2 modes)",
   22: "Bruit (2 modes)",
+  24: "Déclencheur photo",
+  27: "Audio spatial",
+  28: "Boost Bass",
+  34: "Préréglage EQ",
+  35: "Ultra Bass",
+  36: "Renforcement des aigus",
+  37: "Enregistrement",
   29: "Micro on/off",
   33: "Essential Space",
   17: "Faible latence",
@@ -58,6 +70,7 @@ export const actions: Record<number, string> = {
 export const gestures: Record<number, string> = {
   1: "Pression simple",
   10: "Rotation",
+  11: "Pincement simultané",
   2: "Double pression",
   3: "Triple pression",
   7: "Appui long",
@@ -65,6 +78,18 @@ export const gestures: Record<number, string> = {
 }
 type Slots = Record<number, number[]>
 function slots(model: Model): Slots {
+  if (model === "B157" || model === "B174")
+    return { 2: [8, 9, 11], 3: [8, 9, 11], 7: [18, 19, 11], 9: [18, 19, 11, 1] }
+  if (model === "B189")
+    return { 2: [8, 9, 11, 1], 3: [8, 9, 11, 1], 7: [18, 19, 11, 1], 9: [18, 19, 11, 1] }
+  if (model === "B190")
+    return {
+      2: [9, 8, 11],
+      3: [9, 8, 11, 1],
+      7: [10, 18, 19, 37, 11, 29, 1],
+      9: [10, 18, 19, 37, 11, 1],
+      11: [37, 1],
+    }
   if (model === "B181") return { 3: [8, 9, 11, 1], 7: [10, 1] }
   if (["B155", "B173", "B171", "B162"].includes(model)) {
     const ear3 = model === "B173"
@@ -75,7 +100,7 @@ function slots(model: Model): Slots {
       9: [10, 18, 19, 11, 1],
     }
   }
-  if (["B163", "B172", "B195", "B168", "B179", "B184", "B185", "B197"].includes(model)) {
+  if (["B193", "B163", "B172", "B195", "B168", "B179", "B184", "B185", "B197"].includes(model)) {
     const pro = model === "B163"
     return {
       2: pro ? [2, 8, 9, 11] : [2, 8, 9, 11, 1],
@@ -87,7 +112,7 @@ function slots(model: Model): Slots {
   return {}
 }
 function caseSlots(model: Model): Slots {
-  if (model === "B173") return { 7: [33, 11, 1] }
+  if (model === "B173") return { 7: [11, 1] }
   if (["B172", "B195", "B189"].includes(model)) {
     const press = [2, 9, 8, 11, 17, 1]
     return {
@@ -100,6 +125,36 @@ function caseSlots(model: Model): Slots {
   }
   return {}
 }
+// Hardware controls are indexed by device, physical button and gesture.
+// Two different buttons can both report a long press on the same headset.
+export type ControlGroup = { side: number; button: number; label: string; slots: Slots }
+function controls(model: Model) {
+  const groups: ControlGroup[] = []
+  function add(side: number, button: number, label: string, slots: Slots) {
+    if (Object.keys(slots).length) groups.push({ side, button, label, slots })
+  }
+  add(2, 1, "Gauche", slots(model))
+  add(3, 1, "Droite", slots(model))
+  add(4, 1, "Boîtier", caseSlots(model))
+  if (model === "B164") add(6, 1, "Bouton", { 2: [8, 9, 11], 3: [8, 9, 11], 7: [10] })
+  if (["B170", "B175", "B186", "B192"].includes(model)) {
+    add(6, 1, "Molette", { 7: model === "B175" ? [10] : [10, 1] })
+    const core = [11, 10, 29, 1]
+    const press =
+      model === "B170"
+        ? [...core, 27, 34]
+        : model === "B175"
+          ? [...core, 27]
+          : model === "B186"
+            ? [...core, 24, 34]
+            : [...core, 24]
+    add(6, 10, "Bouton", { 1: press, 7: press.filter((a) => a !== 24) })
+  }
+  if (model === "B175") add(6, 5, "Curseur", { 1: [35, 36] })
+  if (model.startsWith("E")) add(7, 1, "Bouton", { 7: [28, 27] })
+  return groups
+}
+
 const standard = ["Équilibré", "Voix", "Aigus", "Basses"]
 const listening = ["Dirac", "Rock", "Électro", "Pop", "Voix", "Classique"]
 // Bluetooth intensity bytes for each active level, in ascending order.
@@ -117,24 +172,52 @@ const bassProfiles: Partial<Record<Model, number[]>> = {
   B179: bassSteps,
   B184: bassSteps,
   B185: bassSteps,
+  B193: shortBassSteps,
   B186: shortBassSteps,
   B189: shortBassSteps,
   B195: shortBassSteps,
   B197: shortBassSteps,
 }
 
+export const revisions: Partial<Record<Model, string>> = {
+  B162: "B183",
+  B172: "B187",
+  B186: "B198",
+  B173: "B201",
+}
 export function profile(model: Model) {
-  const modes = ["B172", "B195", "B168", "B179", "B197", "B184", "B185", "B175", "B189"].includes(model)
+  const readOnly = model === "B191"
+  const speaker = model.startsWith("E")
+  const modes = [
+    "B193",
+    "B172",
+    "B195",
+    "B168",
+    "B179",
+    "B197",
+    "B184",
+    "B185",
+    "B175",
+    "B189",
+  ].includes(model)
   const stereo = ["B164", "B175", "B170", "B186", "B192"].includes(model)
   return {
+    readOnly,
+    speaker,
+    controls: controls(model),
+    fitTest: ["B155", "B171", "B172", "B195", "B162", "B184", "B179", "B197", "B173", "B190"].includes(
+      model,
+    ),
+    experimental: ["B191", "B193", "E494", "E495"].includes(model),
     bassSteps: bassProfiles[model],
-    batteryIds: stereo ? [6] : [2, 3, 4],
-    dual: !["B181", "B157", "B163"].includes(model),
+    batteryIds: speaker ? [7] : stereo ? [6] : [2, 3, 4],
+    dual: !readOnly && !["B181", "B157", "B163"].includes(model),
     caseSlots: caseSlots(model),
     superMic: model === "B173",
     slots: slots(model),
-    inEar: !["B164", "B174", "B185", "B175", "B189", "B186"].includes(model),
-    anc: !["B174", "B189", "B157"].includes(model),
+    inEar:
+      !readOnly && !speaker && !["B193", "B164", "B174", "B185", "B175", "B189", "B186"].includes(model),
+    anc: !readOnly && !speaker && !["B174", "B189", "B157"].includes(model),
     levels:
       model === "B181"
         ? [3, 1]
@@ -143,7 +226,8 @@ export function profile(model: Model) {
           : model === "B168" || model === "B185"
             ? [1]
             : [3, 2, 1, 4],
-    presets: modes ? listening : standard,
+    presets: readOnly ? [] : modes ? listening : standard,
+    customMode: model === "B181" || readOnly || speaker ? undefined : modes ? 6 : 5,
     eqRead: modes ? 0xc050 : 0xc01f,
     eqWrite: modes ? 0xf01d : 0xf010,
   }

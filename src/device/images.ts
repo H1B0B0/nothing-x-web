@@ -19,12 +19,16 @@ const photos: Record<Exclude<Model, "B173" | "B163" | "B164">, string> = {
   B170: "headphone-1",
   B186: "headphone-a",
   B192: "headphone-1-pro",
+  B191: "B191-white",
+  B193: "B193-blue",
+  E494: "E494-orange",
+  E495: "E495-teal",
 }
 export function photo(model: Model) {
   if (model === "B173") return "/ear-3-white.webp"
   if (model === "B163") return "/variants/B163-white.webp"
   if (model === "B164") return "/variants/B164-orange.webp"
-  return "/devices/" + photos[model] + ".webp"
+  return (photos[model].startsWith(model) ? "/variants/" : "/devices/") + photos[model] + ".webp"
 }
 
 // Use the paired, transparent product shots for a uniform silhouette in the

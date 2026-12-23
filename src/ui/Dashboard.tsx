@@ -11,8 +11,28 @@ type Props = {
 
 export function Dashboard({ device, show }: Props) {
   const { state, profile } = device
+  if (profile.readOnly)
+    return (
+      <div className="grid gap-4 lg:grid-cols-[1.14fr_1fr]">
+        <DeviceCard device={device} open={() => show("model")} />
+        <section className="card self-start space-y-5">
+          <h2 className="title">Informations</h2>
+          <p className="text-sm text-soft">
+            Profil expérimental · Lecture seule. Les tirets indiquent les données non communiquées.
+          </p>
+          {device.status === "live" && (
+            <>
+              <p>Firmware · {state.firmware || "—"}</p>
+              <button className="pill" onClick={device.refresh}>
+                Actualiser
+              </button>
+            </>
+          )}
+        </section>
+      </div>
+    )
   const quickSetting = profile.inEar ? "inEar" : "dual"
-  const hasGestures = Object.keys(profile.slots).length + Object.keys(profile.caseSlots).length > 0
+  const hasGestures = profile.controls.length > 0
   return (
     <div className="grid gap-4 lg:grid-cols-[1.14fr_1fr] lg:gap-5">
       <DeviceCard device={device} open={() => show("model")} />

@@ -18,7 +18,7 @@ export function NoiseModes({ device: { state, change, pending } }: { device: Dev
       ).map(([label, Icon, n]) => (
         <button
           key={n}
-          disabled={!state.anc}
+          disabled={!state.anc || !!state.studio}
           aria-busy={pending.anc !== undefined && (n === 1 ? active : n === state.anc)}
           className="group flex flex-col items-center gap-2 bg-transparent text-xs sm:text-sm"
           aria-pressed={n === 1 ? active : n === state.anc}
@@ -46,7 +46,7 @@ export function Sound({ device: d }: { device: Device }) {
             Contrôle du bruit
           </h2>
           <NoiseModes device={d} />
-          {active && p.levels.length > 1 ? (
+          {active && !state.studio && p.levels.length > 1 ? (
             <div className="flex rounded-full bg-page p-1">
               {p.levels.map((n) => (
                 <button
@@ -91,18 +91,34 @@ export function Sound({ device: d }: { device: Device }) {
             Égaliseur
           </h2>
           {state.eq !== undefined && !p.presets[state.eq] && (
-            <span className="text-xs text-soft">Autre profil</span>
+            <span className="text-xs text-soft">
+              {p.customMode === state.eq ? "Personnalisé" : "Autre profil"}
+            </span>
           )}
         </div>
-        <Wave preset={state.eq} compact={!!p.bassSteps} />
+        {state.advanced || state.studio ? (
+          <p className="my-4 text-sm text-soft">
+            {state.studio
+              ? "Mode studio actif sur le casque."
+              : "Égaliseur avancé actif · Modifiez les bandes dans Réglages."}
+          </p>
+        ) : (
+          <Wave preset={state.eq} compact={!!p.bassSteps} />
+        )}
         <div className={p.presets.length === 4 ? "flex gap-1.5" : "grid grid-cols-3 gap-2"}>
           {(p.presets.length === 4 ? [0, 3, 2, 1] : [0, 3, 1, 5, 2, 4]).map((n) => (
             <button
               key={n}
-              disabled={state.eq === undefined}
+              disabled={
+                state.eq === undefined ||
+                !!state.advanced ||
+                !!state.studio ||
+                !!state.endurance ||
+                state.leakage === 2
+              }
               aria-busy={d.pending.eq === n}
               onClick={() => change({ eq: n })}
-              aria-pressed={state.eq === n}
+              aria-pressed={!state.advanced && !state.studio && state.eq === n}
               className="flex-1 rounded-full bg-tile transition-none! aria-busy:ring-2 aria-busy:ring-accent/60 py-2.5 text-xs font-medium hover:brightness-125 aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
             >
               {p.presets[n]}

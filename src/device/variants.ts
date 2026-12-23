@@ -1,6 +1,6 @@
 import type { Model } from "./models.ts"
 
-// Fast Pair product IDs from Radiance's Ear (web). See THIRD_PARTY.md.
+// Fast Pair product IDs from Ear (web) and the Nothing X 3.10.7 product tables. See THIRD_PARTY.md.
 // Several hardware revisions share the same control profile and finish.
 const colors = {
   white: "Blanc",
@@ -12,6 +12,7 @@ const colors = {
   yellow: "Jaune",
   pink: "Rose",
   green: "Vert",
+  teal: "Turquoise",
 }
 
 const products: Record<string, [Model, keyof typeof colors]> = {
@@ -91,6 +92,32 @@ const products: Record<string, [Model, keyof typeof colors]> = {
   DA1280: ["B189", "black"],
   CDFDEC: ["B192", "black"],
   "086485": ["B192", "silver"],
+  F5C1ED: ["B191", "white"],
+  "3824DB": ["B191", "black"],
+  "7EFA9B": ["B193", "blue"],
+  "8919B6": ["B193", "white"],
+  B9A055: ["B193", "black"],
+  "005E66": ["E494", "black"],
+  "0C3B55": ["E494", "orange"],
+  "373872": ["E494", "teal"],
+  "3B23CD": ["E494", "white"],
+  "5C7AEB": ["E495", "black"],
+  "7D7D95": ["E495", "orange"],
+  A2D628: ["E495", "white"],
+  AA095A: ["E495", "teal"],
+}
+
+// Distinguish revisions even if they share the same controls.
+export function hardware(model: Model, sku?: string) {
+  if (sku && products[sku]?.[0] === model) {
+    if (["C34F3B", "404D6D", "839E9A"].includes(sku)) return "B183"
+    if (["2F45F5", "E1BE45", "1253C0", "0F1A4F"].includes(sku)) return "B187"
+    // The global and Chinese catalogues assign this yellow finish to different revisions.
+    if (sku === "97EF75") return "B186 / B198"
+    if (["6F6C71", "810478", "79B3A9", "A292C6"].includes(sku)) return "B198"
+    if (["056133", "77FDD8"].includes(sku)) return "B201"
+  }
+  return model
 }
 
 export function variant(sku: string | null) {
@@ -109,4 +136,31 @@ export function finishes(models: Model[]) {
     finishes.set(key, { image, color, key })
   }
   return [...finishes.values()]
+}
+
+// Colour numbers are product-specific. Only use a colour if that finish is
+// present in the selected model's catalogue. Fast Pair remains authoritative.
+export function reportedProduct(model: Model, modelCode?: string, colorId?: number) {
+  const match = variant(modelCode ?? null)
+  if (match) return match.model === model ? match : null
+  if (!colorId || model === "B195" || model === "B197") return null
+  const indices: Record<number, string> = {
+    1: "black",
+    2: "white",
+    3: "blue",
+    6: "green",
+    7: "orange",
+    8: "yellow",
+    9: "grey",
+    16: "pink",
+    12: "teal",
+  }
+  const key = model === "B192" && colorId === 2 ? "silver" : indices[colorId]
+  const sku = Object.keys(products).find(
+    (id) =>
+      products[id][0] === model &&
+      products[id][1] === key &&
+      (!modelCode || hardware(model, id).split(" / ").includes(modelCode)),
+  )
+  return variant(sku ?? null)
 }

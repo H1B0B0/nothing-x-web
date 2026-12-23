@@ -156,3 +156,18 @@ test("rapid Bass Boost changes skip queued levels and a refused change restores 
   assert.equal(device.pending.bass, undefined)
   assert.equal(device.warnings.length, 1)
 })
+
+test("repeat taps queue one fit test and only a fit notification ends it", async (t) => {
+  const { device, session } = await fixture(t, 0xf014)
+  session.testFit()
+  session.testFit()
+  await setImmediate()
+  const reports = device.requests.filter((r) => r.command === 0xf014)
+  assert.equal(reports.length, 1)
+  device.reply(reports[0])
+  await setImmediate()
+  assert.equal(device.state.fit, "running")
+  device.reply({ id: 0, command: 0xe00d, data: new Uint8Array() }, [0, 1])
+  await setImmediate()
+  assert.deepEqual(device.state.fit, [0, 1])
+})

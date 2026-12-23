@@ -1,5 +1,5 @@
 import { Decoder, encode, type Request } from "./protocol.ts"
-import type { Model } from "./models.ts"
+import { profile, type Model } from "./models.ts"
 import { decode, queries, update, type State, type Change } from "./settings.ts"
 
 export type Preview = Pick<State, "anc" | "eq" | "bass">
@@ -10,13 +10,15 @@ export type Timings = {
   connection?: number
   sound?: { control: keyof Preview; sent: number; confirmed?: number }
 }
-type Job = ReturnType<typeof update> & Pick<Change, "gesture"> & { requested: number }
+type Job = { read: number; change: Change; requested: number }
 
 export class Session {
   private model: Model
   private port: SerialPort
   private reader?: ReadableStreamDefaultReader<Uint8Array>
   private reading?: Promise<void>
+  private fitTimer?: number
+  private fitQueued = false
   private reads = new Set<number>()
   private changes: Job[] = []
   private running?: Promise<void>
@@ -88,6 +90,15 @@ export class Session {
     this.pump()
   }
 
+  testFit() {
+    if (!this.ready || this.closed || !profile(this.model).fitTest || this.state.fit === "running")
+      return
+    this.fitQueued = true
+    this.state.fit = "running"
+    this.publish()
+    this.pump()
+  }
+
   change(change: Change) {
     if (this.closed) return
     const requested = performance.now()
@@ -100,7 +111,7 @@ export class Session {
       Object.assign(this.preview, job.patch)
       this.publish()
     }
-    this.changes.push({ ...job, gesture: change.gesture, requested })
+    this.changes.push({ read: job.read, change, requested })
     this.pump()
   }
 
@@ -115,12 +126,21 @@ export class Session {
       .catch(() => this.lost())
       .finally(() => {
         this.running = undefined
-        if (this.changes.length || this.reads.size) this.pump()
+        if (this.fitQueued || this.changes.length || this.reads.size) this.pump()
       })
   }
 
   private async drain() {
     while (!this.closed) {
+      if (this.fitQueued) {
+        this.fitQueued = false
+        this.fitTimer = window.setTimeout(() => {
+          this.state.fit = "timeout"
+          this.publish()
+        }, 16000)
+        await this.exchange([0xf014, [1]])
+        continue
+      }
       const job = this.changes.shift()
       if (job) {
         this.reads.delete(job.read)
@@ -130,11 +150,25 @@ export class Session {
       const next = this.reads.values().next()
       if (next.done) return
       this.reads.delete(next.value)
-      await this.exchange([next.value])
+      await this.exchange(this.readRequest(next.value))
     }
   }
 
-  private async apply({ write, read, patch, gesture, requested }: Job) {
+  private async apply({ change, read, requested }: Job) {
+    // A previous command may have enabled a mutually exclusive mode.
+    let setting: ReturnType<typeof update>
+    try {
+      setting = update(this.model, this.state, change)
+    } catch {
+      for (const key of ["anc", "eq", "bass"] as const) {
+        if (change[key] !== undefined) delete this.preview[key]
+      }
+      this.publish()
+      this.onWarning("Réglage ignoré. L’état de l’appareil a changé.")
+      return
+    }
+    const { write, patch } = setting
+    const { gesture } = change
     const key = Object.keys(patch)[0] as keyof State
     const replaced = () => this.closed || (!gesture && this.changes.some((job) => job.read === read))
     const sent = Math.round(performance.now() - requested)
@@ -145,7 +179,7 @@ export class Session {
     let confirmed = false
     for (const timeout of [135, 350]) {
       const before = this.revisions.get(key)
-      await this.exchange([read], timeout)
+      await this.exchange(this.readRequest(read), timeout)
       if (replaced()) return
       if (
         this.revisions.get(key) !== before &&
@@ -181,6 +215,9 @@ export class Session {
     if (!confirmed) this.onWarning("Réglage non confirmé. Retour à la dernière valeur reçue.")
   }
 
+  private readRequest(command: number): Request {
+    return command === 0xc04d ? [command, [255]] : [command]
+  }
   private async exchange(request: Request, timeout = 120) {
     const writer = this.port.writable!.getWriter()
     this.writer = writer
@@ -245,6 +282,16 @@ export class Session {
             for (const key of Object.keys(patch) as (keyof State)[]) {
               if (patch[key] !== undefined) this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1)
             }
+            if (patch.fit) clearTimeout(this.fitTimer)
+            if (patch.eq !== undefined) {
+              if (patch.eq === profile(this.model).customMode) this.reads.add(0xc044)
+              else {
+                delete this.state.filters
+                delete this.state.gains
+              }
+            }
+            if (patch.advanced === 1) this.reads.add(0xc04d)
+            if (patch.advanced === 0) delete this.state.bands
             this.state = { ...this.state, ...patch }
             if (patch.firmware || (patch.battery && Object.keys(patch.battery).length > 0)) {
               clearTimeout(this.timeout)
@@ -273,6 +320,7 @@ export class Session {
     if (this.closed) return
     this.closed = true
     this.port.removeEventListener("disconnect", this.handleDisconnect)
+    clearTimeout(this.fitTimer)
     clearInterval(this.timer)
     clearInterval(this.retry)
     void this.writer?.abort().catch(() => {})

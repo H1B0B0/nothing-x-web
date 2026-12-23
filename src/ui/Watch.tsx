@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react"
-import { BluetoothOff, RefreshCw, Watch as WatchIcon } from "lucide-react"
+import { BluetoothOff, BluetoothSearching, RefreshCw, Watch as WatchIcon } from "lucide-react"
 import type { Watches, WatchInfo } from "../device/useWatches"
+import { watchIdentity, type WatchModel } from "../device/watchModels"
 
-export function Watch({ add }: { add: Watches["add"] }) {
+export function Watch({ add, models }: { add: Watches["add"]; models: readonly WatchModel[] }) {
+  const [known, setKnown] = useState<BluetoothDevice[]>([])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const operation = useRef<AbortController | null>(null)
-  useEffect(() => () => operation.current?.abort(), [])
-  async function pair() {
+  useEffect(() => {
+    void navigator.bluetooth
+      ?.getDevices?.()
+      .then(setKnown)
+      .catch(() => {})
+    return () => operation.current?.abort()
+  }, [])
+  async function pair(model?: WatchModel, source?: BluetoothDevice) {
     if (!navigator.bluetooth) return setError("Web Bluetooth est indisponible dans ce navigateur.")
     setPending(true)
     setError("")
@@ -20,47 +28,97 @@ export function Watch({ add }: { add: Watches["add"] }) {
     }, 25000)
     controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true })
     try {
-      await add(controller.signal)
+      await add(controller.signal, model, source)
     } catch (error) {
       if (
         !controller.signal.aborted &&
         !(error instanceof DOMException && error.name === "NotFoundError")
       )
-        setError("Impossible de lire la montre. Vérifiez la connexion Bluetooth.")
+        setError(
+          error instanceof Error && error.message === "model"
+            ? "La référence ne correspond pas. Utilisez « Choisir une montre » pour détecter le modèle."
+            : "Connexion impossible. Réveillez la montre et vérifiez le Bluetooth.",
+        )
     } finally {
       clearTimeout(timer)
       if (!controller.signal.aborted) setPending(false)
     }
   }
   return (
-    <section className="rounded-3xl bg-tile p-5 text-sm">
-      <h3 className="flex items-center gap-2 font-medium">
-        <WatchIcon size={18} /> Montres CMF · expérimental
-      </h3>
-      <p className="my-3 text-soft">
-        Batterie et firmware via les services Bluetooth standard. Aucune donnée de santé.
-      </p>
-      <button className="pill w-full bg-ink text-page" disabled={pending} onClick={pair}>
+    <fieldset disabled={pending} className="min-w-0 space-y-3 text-sm">
+      {known
+        .filter((source) =>
+          models.some((model) => model.id === watchIdentity(source.name ?? "")?.model.id),
+        )
+        .map((source) => (
+          <button
+            key={source.id}
+            onClick={() => pair(undefined, source)}
+            className="row w-full rounded-2xl bg-tile px-4 py-3 text-left"
+          >
+            <span className="break-all">{source.name}</span>
+            <span className="shrink-0 text-xs text-soft">Déjà autorisée</span>
+          </button>
+        ))}
+      <div className="grid grid-cols-3 gap-2">
+        {models.map((m) => (
+          <button
+            key={m.id}
+            onClick={() => pair(m)}
+            aria-label={m.name + " " + m.id}
+            className="group flex flex-col items-center rounded-3xl bg-tile px-1 py-3 hover:brightness-110"
+          >
+            <img
+              src={m.image}
+              alt=""
+              className="mb-2 h-24 w-full object-contain drop-shadow-lg motion-safe:transition-transform group-hover:scale-105"
+            />
+            <span className="grid h-10 place-items-center text-balance text-xs font-medium sm:text-sm">
+              {m.name.replace("CMF ", "")}
+            </span>
+            <span className="font-mono text-[11px] text-soft">{m.id}</span>
+          </button>
+        ))}
+      </div>
+      <button
+        className="pill flex w-full items-center justify-center gap-2 bg-ink text-page"
+        onClick={() => pair()}
+      >
+        <BluetoothSearching size={18} />
         {pending ? "Connexion…" : "Choisir une montre"}
       </button>
+      <p className="text-center text-xs text-soft">Lecture Bluetooth locale · Aucune donnée de santé</p>
       {error && (
-        <p role="alert" className="mt-3">
+        <p role="alert" className="text-soft">
           {error}
         </p>
       )}
-    </section>
+    </fieldset>
   )
 }
 
 export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: Watches }) {
   const [busy, setBusy] = useState(false)
-  const level = watch.level
+  const { level, model } = watch
+  const rows = [
+    ["Nom Bluetooth", watch.name],
+    ["Référence", model?.id],
+    ["Écran", model?.display],
+    ["Firmware", watch.firmware || "—"],
+    ["Matériel", watch.hardware],
+    ["Logiciel", watch.software && watch.software !== watch.firmware ? watch.software : undefined],
+  ]
   return (
-    <section className="grid gap-4 md:grid-cols-[1.14fr_1fr]">
-      <div className="card product relative isolate flex min-h-96 flex-col items-center justify-between overflow-hidden text-[#121213]">
+    <section className="grid gap-4 md:grid-cols-[1.14fr_1fr] lg:gap-5">
+      <div className="card product relative isolate flex min-w-0 flex-col items-center justify-between overflow-hidden text-[#121213]">
         <div className="dots absolute inset-0 -z-10" />
         <div className="row w-full">
-          <h1 className="title break-words">{watch.name}</h1>
+          <div className="min-w-0">
+            <h1 className="title break-words">{model?.name ?? watch.name}</h1>
+            <p className="mt-2 flex items-center gap-2 text-sm text-black/65">
+              <span className="size-2 rounded-full bg-green-700" /> Connectée
+            </p>
+          </div>
           <button
             className="round shrink-0 bg-black text-white"
             aria-label="Déconnecter la montre"
@@ -69,65 +127,81 @@ export function WatchDashboard({ watch, watches }: { watch: WatchInfo; watches: 
             <BluetoothOff size={20} />
           </button>
         </div>
-        <div className="relative my-6 flex h-72 w-32 items-center justify-center rounded-[42px] bg-[#333335] shadow-xl">
-          <div className="absolute -right-11 h-8 w-5 rounded-lg bg-accent" />
-          <div className="relative grid size-52 shrink-0 place-items-center rounded-full border-[9px] border-neutral-700 bg-[#101010] text-white shadow-xl">
-            <svg viewBox="0 0 100 100" className="absolute size-full -rotate-90" aria-hidden="true">
-              <circle cx="50" cy="50" r="44" stroke="#333" strokeWidth="3" fill="none" />
-              {level !== undefined && (
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="44"
-                  pathLength="100"
-                  strokeDasharray={level + " 100"}
-                  strokeLinecap="round"
-                  stroke="currentColor"
-                  className="text-accent"
-                  strokeWidth="3"
-                  fill="none"
+        {watch.image ? (
+          <img
+            src={watch.image}
+            alt={model?.name}
+            className="my-7 h-60 w-full object-contain drop-shadow-[0_20px_16px_#0003] sm:h-80"
+          />
+        ) : (
+          <WatchIcon size={64} className="my-12" />
+        )}
+        <div className="row w-full border-t border-black/10 pt-5">
+          <div className="text-sm">
+            Batterie
+            <p className="text-xs text-black/60">
+              {watch.live ? "En direct" : level === undefined ? "Non communiquée" : "Dernière lecture"}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="flex gap-1" aria-hidden="true">
+              {Array.from({ length: 10 }, (_, i) => (
+                <span
+                  key={i}
+                  className={
+                    "h-5 w-1.5 rounded-full " +
+                    (level !== undefined && i * 10 < level
+                      ? level <= 15
+                        ? "bg-accent"
+                        : "bg-black"
+                      : "bg-black/15")
+                  }
                 />
-              )}
-            </svg>
-            <div className="text-center">
-              <p className="text-4xl font-medium tracking-tight">
-                {level === undefined ? "—" : level + "%"}
-              </p>
-              <p className="font-mono text-xs uppercase tracking-widest text-neutral-300">Batterie</p>
+              ))}
             </div>
+            <strong className="text-2xl font-medium tabular-nums">
+              {level === undefined ? "—" : level + "%"}
+            </strong>
           </div>
         </div>
-        <span className="flex items-center gap-2 text-sm">
-          <span className="size-2 rounded-full bg-green-700" /> Connectée
-        </span>
       </div>
-      <div className="card self-start space-y-6">
-        <div className="row">
-          <h2 className="title">Informations</h2>
-          <button
-            aria-label="Actualiser la montre"
-            className="round bg-tile"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true)
-              try {
-                await watches.refresh(watch.source)
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <RefreshCw className={busy ? "animate-spin" : ""} size={19} />
-          </button>
+      <div className="grid min-w-0 content-start gap-4 lg:gap-5">
+        <div className="card">
+          <div className="row mb-3">
+            <h2 className="title">Informations</h2>
+            <button
+              aria-label="Actualiser la montre"
+              className="round bg-tile"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await watches.refresh(watch.source)
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              <RefreshCw className={busy ? "animate-spin" : ""} size={19} />
+            </button>
+          </div>
+          <dl className="divide-y divide-soft/15">
+            {rows.map(([key, value]) =>
+              value ? (
+                <div className="row py-3 text-sm" key={key}>
+                  <dt className="shrink-0 text-soft">{key}</dt>
+                  <dd className="break-all text-right">{value}</dd>
+                </div>
+              ) : null,
+            )}
+          </dl>
+          <p className="mt-3 text-xs leading-relaxed text-soft">
+            {watch.vendor
+              ? "Service CMF détecté. Les cadrans, alarmes et réglages nécessitent l’appairage dans Nothing X."
+              : "Lecture des services Bluetooth standard uniquement."}
+            {model && !watch.color && " Coloris illustratif."}
+          </p>
         </div>
-        <div className="row">
-          <span className="text-soft">Firmware</span>
-          <span className="break-all font-mono">{watch.firmware || "—"}</span>
-        </div>
-        <p className="text-sm leading-relaxed text-soft">
-          Lecture seule. La montre partage uniquement les informations qu’elle expose via les services
-          Bluetooth standard.
-        </p>
       </div>
     </section>
   )

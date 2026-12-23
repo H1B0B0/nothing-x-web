@@ -31,6 +31,11 @@ export function Gauge({ id, cell }: { id: number; cell?: Battery }) {
               <rect x="17" y="19" width="22" height="18" rx="6" />
               <path d="M18 25h20m-11 4h2" />
             </>
+          ) : id === 7 ? (
+            <>
+              <rect x="20" y="15" width="16" height="26" rx="3" />
+              <circle cx="28" cy="31" r="5" />
+            </>
           ) : id === 6 ? (
             <path d="M18 33v-6a10 10 0 0 1 20 0v6m-20 0h4v-6h-4m20 6h-4v-6h4" />
           ) : (

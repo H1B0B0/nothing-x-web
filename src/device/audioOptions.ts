@@ -1,0 +1,161 @@
+import type { Model } from "./models.ts"
+import type { Request } from "./protocol.ts"
+
+// Match the options advertised by Nothing X to the wire values shared with Ear (web).
+// A profile is a candidate. Only a valid read from the device unlocks its control.
+type Choice = { label: string; data: number[] }
+const toggle: Choice[] = [
+  { label: "Désactivé", data: [0] },
+  { label: "Activé", data: [1] },
+]
+const spatial = {
+  off: { label: "Désactivé", data: [0, 0] },
+  fixed: { label: "Fixe", data: [1, 0] },
+  tracked: { label: "Suivi de tête", data: [1, 1] },
+  concert: { label: "Concert", data: [2, 0] },
+  theatre: { label: "Cinéma", data: [3, 0] },
+}
+const codec = [
+  { label: "AAC", data: [0] },
+  { label: "LHDC", data: [1] },
+  { label: "LDAC", data: [2] },
+]
+function option(
+  key: OptionKey,
+  label: string,
+  read: number,
+  write: number,
+  choices: Choice[] = toggle,
+  restart = false,
+) {
+  return { key, label, read, write, choices, restart }
+}
+export type OptionKey =
+  | "spatial"
+  | "codec"
+  | "voice"
+  | "transparency"
+  | "ancProfile"
+  | "soundProfile"
+  | "leakage"
+  | "endurance"
+  | "advanced"
+  | "studio"
+export type OptionsState = Partial<Record<OptionKey, number>>
+export type AudioOption = ReturnType<typeof option>
+export function audioOptions(model: Model) {
+  const options: AudioOption[] = []
+  if (
+    [
+      "B193",
+      "B164",
+      "B172",
+      "B195",
+      "B179",
+      "B197",
+      "B184",
+      "B173",
+      "B170",
+      "B175",
+      "B186",
+      "B190",
+      "B189",
+    ].includes(model)
+  ) {
+    const modes =
+      model === "B170"
+        ? [spatial.off, spatial.fixed, spatial.tracked]
+        : model === "B175" || model === "B186"
+          ? [spatial.off, spatial.concert, spatial.theatre]
+          : [spatial.off, spatial.fixed]
+    options.push(option("spatial", "Audio spatial", 0xc04f, 0xf052, modes))
+  }
+  if (["B157", "B155", "B171", "B174", "B170", "B186", "B173", "B190"].includes(model))
+    options.push(option("advanced", "Égaliseur avancé", 0xc04c, 0xf04f))
+  if (model === "B173") {
+    options.push(option("transparency", "Transparence en appel", 0xc05f, 0xf060))
+    options.push(
+      option("voice", "Son du Super Mic", 0xc064, 0xf065, [
+        { label: "Naturel", data: [0] },
+        { label: "Voix isolée", data: [1] },
+      ]),
+    )
+  }
+  if (model === "B155") options.push(option("ancProfile", "Réduction personnalisée", 0xc020, 0xf011))
+  if (["B155", "B171"].includes(model))
+    options.push(option("soundProfile", "Profil auditif Mimi", 0xc022, 0xf015))
+  if (["B170", "B175", "B184", "B173", "B192"].includes(model))
+    options.push(option("soundProfile", "Profil auditif Audiodo", 0xc05a, 0xf05c))
+  if (model === "B189") {
+    options.push(
+      option("leakage", "Limiter les fuites sonores", 0xc071, 0xf075, [
+        { label: "Désactivé", data: [0] },
+        { label: "Appels", data: [1] },
+        { label: "Audio et appels", data: [2] },
+      ]),
+    )
+    options.push(option("endurance", "Longue autonomie", 0xc067, 0xf068, toggle, true))
+  }
+  if (model === "B192") options.push(option("studio", "Mode studio", 0xc068, 0))
+  if (
+    ["B155", "B171", "B162", "B172", "B170", "B175", "B184", "B173", "B186", "B189", "B192"].includes(
+      model,
+    )
+  )
+    options.push(
+      option(
+        "codec",
+        "Codec préféré",
+        0xc029,
+        0xf01c,
+        model === "B171" ? codec : model === "B155" ? codec.slice(0, 2) : [codec[0], codec[2]],
+        true,
+      ),
+    )
+  return options
+}
+
+export function readOption(model: Model, command: number, data: Uint8Array): OptionsState {
+  const match = audioOptions(model).find((o) => o.read === command)
+  if (!match || !data.length) return {}
+  // A single-byte spatial status denotes a fixed mode on models with no head tracking.
+  const value = match.choices.findIndex((c) => c.data.every((byte, i) => (data[i] ?? 0) === byte))
+  return value < 0 ? {} : { [match.key]: value }
+}
+
+type Current = OptionsState & { bass?: { enabled: boolean }; mic?: boolean }
+export function blocked(model: Model, state: Current, key: OptionKey, choice: number) {
+  if (key === "voice" && !state.mic) return "Activez d’abord le Super Mic."
+  if (key === "codec" && model === "B189" && state.endurance !== 0)
+    return "Vérifiez le mode longue autonomie."
+  if (!choice) return
+  if (key === "spatial") {
+    if (model === "B170" && state.bass?.enabled !== false)
+      return "Vérifiez que le Boost Bass est désactivé."
+    if (model === "B189" && state.endurance !== 0)
+      return "Vérifiez que le mode longue autonomie est désactivé."
+    if (["B173", "B170", "B190"].includes(model) && state.advanced !== 0)
+      return "Vérifiez que l’égaliseur avancé est désactivé."
+  }
+  if (key === "advanced" && ["B173", "B170", "B190"].includes(model) && state.spatial !== 0)
+    return "Vérifiez que l’audio spatial est désactivé."
+  if (key === "endurance" && (state.bass?.enabled !== false || state.spatial !== 0 || state.codec !== 0))
+    return "Désactivez le Boost Bass et l’audio spatial, puis choisissez AAC."
+}
+
+export function writeOption(model: Model, state: Current, change: OptionsState) {
+  const option = audioOptions(model).find((o) => change[o.key] !== undefined)
+  if (!option) return
+  const { key, write, read, choices } = option
+  const next = change[key]!
+  if (
+    !write ||
+    state[key] === undefined ||
+    !Number.isInteger(next) ||
+    !choices[next] ||
+    blocked(model, state, key, next)
+  )
+    throw Error("Réglage audio indisponible")
+  const data = key === "advanced" ? [next, 0] : choices[next].data
+  return { write: [write, data] as Request, read, patch: { [key]: next } }
+}

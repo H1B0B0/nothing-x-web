@@ -1,5 +1,8 @@
+import { FitTest } from "./FitTest"
+import { AudioOptions } from "./AudioOptions"
 import { useState } from "react"
 import { RefreshCw } from "lucide-react"
+import { hardware } from "../device/variants"
 import { devices } from "../device/models"
 import type { Device } from "../device/useDevice"
 import { Options, Switch } from "./Controls"
@@ -91,7 +94,7 @@ export function Settings({
         <>
           <div className="row">
             <div>
-              {devices[d.model]} · {d.model}
+              {devices[d.model]} · {hardware(d.model, d.product?.sku)}
               <p className="mt-1 text-sm text-soft">
                 {d.status === "demo"
                   ? "Mode démo · valeurs simulées"
@@ -111,19 +114,34 @@ export function Settings({
               toggle={(inEar) => d.change({ inEar })}
             />
           )}
-          <Switch
-            label="Faible latence"
-            value={d.state.latency}
-            toggle={(latency) => d.change({ latency })}
-          />
+          {!d.profile.readOnly && (
+            <Switch
+              label="Faible latence"
+              value={d.state.latency}
+              toggle={(latency) => d.change({ latency })}
+            />
+          )}
           {d.profile.dual && (
             <Switch
               label="Double connexion"
               value={d.state.dual}
-              toggle={(dual) => d.change({ dual })}
+              toggle={(dual) => {
+                if (
+                  d.status === "live" &&
+                  ["B155", "B164", "B168", "B172"].includes(d.model) &&
+                  !window.confirm(
+                    "Changer la double connexion peut redémarrer les écouteurs. Continuer ?",
+                  )
+                )
+                  return
+                d.change({ dual })
+              }}
             />
           )}
           {d.profile.superMic && <MicOptions device={d} floatMenu={floatMenu} />}
+          <AudioOptions key={d.active?.id ?? d.model} device={d} />
+          {d.state.features !== undefined && <ReportedFeatures bits={d.state.features} />}
+          {d.status === "live" && d.profile.fitTest && <FitTest device={d} />}
           {d.state.leds && <Leds device={d} />}
           {d.status === "live" && <BluetoothTimings {...d.timings} />}
         </>
@@ -197,5 +215,38 @@ function MicOptions({ device: d, floatMenu }: { device: Device; floatMenu: () =>
         </div>
       )}
     </>
+  )
+}
+
+function ReportedFeatures({ bits }: { bits: number }) {
+  const flags: Record<number, string> = {
+    1: "Détection de port",
+    2: "Mode jeu",
+    64: "Google Fast Pair",
+    1024: "Décrochage automatique",
+    2048: "Reconnexion",
+    4096: "Partage de musique",
+    8192: "Réduction du bruit",
+    32768: "Mode confort",
+    131072: "Réduction du bruit du micro",
+    1048576: "Volume",
+    2097152: "Changement de piste",
+  }
+  const enabled = Object.entries(flags).filter(([mask]) => bits & Number(mask))
+  if (!enabled.length) return null
+  return (
+    <details className="space-y-3">
+      <summary className="cursor-pointer">Fonctions signalées par l’appareil</summary>
+      <p className="text-sm text-soft">
+        Ces fonctions sont annoncées en Bluetooth. Certaines nécessitent l’application Nothing X.
+      </p>
+      <ul className="flex flex-wrap gap-2">
+        {enabled.map(([id, label]) => (
+          <li className="rounded-full bg-tile px-3 py-2 text-xs" key={id}>
+            {label}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
