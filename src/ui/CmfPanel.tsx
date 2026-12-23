@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from "react"
 import DialEditor from "./DialEditor"
 import { watchModels, type WatchModel } from "../device/watchModels"
 import { parseOwnerKey, type Bytes } from "../device/cmf/frames"
-import { sports, alarmOptions, reminder, quietHours } from "../device/cmf/records"
+import { sports, alarmOptions, reminder, reminderV2, quietHours } from "../device/cmf/records"
 import { Session, type Battery, type Option, type Setting } from "../device/cmf/session"
 import { Personal } from "./CmfPersonal"
 import { CmfWeather } from "./CmfWeather"
@@ -116,6 +116,22 @@ function Editor({
         ))}
       </div>
     )
+  if (id === "D399" && (setting === "water" || setting === "standing")) {
+    const r = reminderV2(data)
+    return (
+      <div className="space-y-2 rounded-2xl bg-tile p-4 tabular-nums">
+        <p className="font-medium">
+          {settings[setting]} · {r.enabled ? "Activé" : "Désactivé"}
+        </p>
+        <p>{r.minutes ? "Toutes les " + r.minutes + " min" : "Intervalle non défini"}</p>
+        <p>
+          Plage active · {r.start} – {r.end}
+        </p>
+        <p>Pause · {r.quiet ? r.quietStart + " – " + r.quietEnd : "Désactivée"}</p>
+        <p className={note}>Lecture seule · Pour modifier ce rappel, utilisez la montre ou Nothing X.</p>
+      </div>
+    )
+  }
   const options = setting === "alarm" ? alarmOptions(data, id) : undefined
   const list = options?.rows ?? []
   const interval = setting === "water" || setting === "standing" ? reminder(data) : undefined
@@ -281,10 +297,23 @@ function Settings({ run, id }: { run: Run; id: WatchModel["id"] }) {
   )
 }
 
-function Faces({ run }: { run: Run }) {
+function Faces({ run, id }: { run: Run; id: WatchModel["id"] }) {
   const [faces, setFaces] = useState<Awaited<ReturnType<Session["faces"]>>>()
   return (
     <section className={group}>
+      {id === "D399" && (
+        <button
+          className={action}
+          onClick={() =>
+            run(async (s) => {
+              const { width, height } = await s.screenResolution()
+              return `Résolution indiquée par la montre · ${width} × ${height} px`
+            })
+          }
+        >
+          Lire la résolution de l’écran
+        </button>
+      )}
       <button
         className={action}
         onClick={() =>
@@ -718,7 +747,7 @@ export default function CmfPanel({
               )}
               {section === "Écran" && id !== "D395" && (
                 <>
-                  <Faces run={run} />
+                  <Faces run={run} id={id} />
                   {id === "D398" && <Photo run={run} />}
                   <Planner section="screens" run={run} readOnly={id === "D399"} />
                 </>
@@ -737,7 +766,7 @@ export default function CmfPanel({
               )}
               {/* A history sync can consume records. Keep results until the session closes. */}
               <div hidden={section !== "Santé"}>
-                <Measurements run={run} id={id} />
+                <Measurements run={run} id={id} visible={section === "Santé"} />
               </div>
               {section === "Santé" && id !== "D395" && (
                 <>

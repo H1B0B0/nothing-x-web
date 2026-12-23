@@ -5,15 +5,26 @@ const invalid = "Relevé de montre non reconnu."
 const dataView = (b: Bytes) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 const validTime = (time: number) => time >= 1672531200 && time < 4102444800
 
-// D398 A078, linked workout snapshot. Only the 19-byte layout is
-// established. Byte zero is the pulse, or zero before sensor lock.
-export function workoutPulse(b: Bytes) {
+// A078 on D398 is big-endian, unlike the stored 0056 counters.
+// A missing pulse before sensor lock does not invalidate movement data.
+export function workoutSnapshot(b: Bytes) {
   if (b.length !== 19) throw Error(invalid)
-  const bpm = b[0]
-  if (bpm === 0) return
-  if (bpm < 30 || bpm > 230) throw Error(invalid)
-  return bpm
+  const view = dataView(b)
+  const bpm = b[0] || undefined
+  const kcal = view.getUint16(1)
+  const steps = view.getUint32(3)
+  const metres = view.getUint32(7)
+  if (bpm !== undefined && (bpm < 30 || bpm > 230)) throw Error(invalid)
+  // Ignore out-of-range or sentinel counters independently. The final
+  // eight bytes have no confirmed interpretation.
+  return {
+    bpm,
+    kcal: kcal <= 10000 ? kcal : undefined,
+    steps: steps <= 250000 ? steps : undefined,
+    metres: metres <= 500000 ? metres : undefined,
+  }
 }
+export type WorkoutSnapshot = ReturnType<typeof workoutSnapshot>
 
 // Options offered by the Watch 3 Pro controller in Nothing X 3.10.7.
 export const pulseMinutes = [1, 3, 5, 10] as const

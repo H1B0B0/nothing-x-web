@@ -31,7 +31,7 @@ function WatchFiles({ model }: { model?: WatchModel }) {
       <RowTitle icon={Pulse}>Activité · Fichiers locaux</RowTitle>
       {open && (
         <Suspense fallback={<p>Ouverture…</p>}>
-          <Activity d398={!model || model.id === "D398"} />
+          <Activity model={model} />
         </Suspense>
       )}
     </details>

@@ -22,7 +22,7 @@ const result = await build({
           return `
       import {createRoot} from "react-dom/client"
       import Editor from "./src/ui/${activity ? "Activity" : "DialEditor"}.tsx"
-      createRoot(document.getElementById("editor")).render(<Editor ${activity ? "d398" : ""} />)
+      createRoot(document.getElementById("editor")).render(<Editor />)
     `
       },
     },
@@ -52,6 +52,6 @@ header i{background:#f6352a;border-radius:100%;width:9px;height:9px;display:inli
 <section class="card"><h1 class="title">${activity ? "Activité · Fichiers locaux" : "Créer un cadran photo"}</h1>
 <div id="editor">Ouvre ce fichier dans un navigateur avec JavaScript activé.</div></section>
 <footer>${activity ? "Fermer le fichier efface le bilan." : "Éditeur indépendant."} Aucune connexion requise.
-<details><summary>Licences et sources</summary><p>Nothing X Web · AGPL-3.0 · Voir les sources dans l’archive Nothing-X-Web-interop-v4.zip, scripts/research/dial-export.mjs et src/ui/${activity ? "Activity" : "DialEditor"}.tsx.</p><pre>${(license + "\n" + notices).replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</pre></details></footer></main>
+<details><summary>Licences et sources</summary><p>Nothing X Web · AGPL-3.0 · Voir les <a href="https://github.com/H1B0B0/nothing-x-web" rel="noreferrer">sources sur GitHub</a>, scripts/research/dial-export.mjs et src/ui/${activity ? "Activity" : "DialEditor"}.tsx.</p><pre>${(license + "\n" + notices).replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</pre></details></footer></main>
 <script>${js.replaceAll("</script", "<\\/script")}</script></body></html>`,
 )

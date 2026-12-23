@@ -1,6 +1,13 @@
 import { buttons } from "./quickActions.ts"
 import { commands, validateSection, changed, type Section, type Edit } from "./planner.ts"
-import { heartInterval, pulseMinutes, pulseUpdate, vitality, workoutPulse } from "./measurements.ts"
+import {
+  heartInterval,
+  pulseMinutes,
+  pulseUpdate,
+  vitality,
+  workoutSnapshot,
+  type WorkoutSnapshot,
+} from "./measurements.ts"
 import { weather, type Forecast } from "./weather.ts"
 import type { Bytes } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
@@ -25,6 +32,7 @@ import {
   clock,
   goals,
   reminder,
+  reminderV2,
   testNotification,
 } from "./records.ts"
 
@@ -86,6 +94,13 @@ export class Session {
   }
   async read(setting: Setting) {
     this.check()
+    if (this.model === "D399" && (setting === "water" || setting === "standing")) {
+      const cmd = setting === "standing" ? 0x90e0 : 0x90e1
+      const result = await this.channel.request(vendor, cmd, cmd + 0x1000, bytes(0))
+      if (!result) throw Error(invalid)
+      reminderV2(result)
+      return result
+    }
     const data =
       setting === "calls"
         ? await this.channel.request(vendor, 0x9066, 0xa066, bytes(0))
@@ -110,6 +125,8 @@ export class Session {
     index = 0,
     fields?: FormData,
   ) {
+    if (this.model === "D399" && (setting === "water" || setting === "standing"))
+      throw Error("Sur cette montre, les rappels sont en lecture seule.")
     const current = await this.read(setting)
     if (!equal(previous, current))
       throw Error("La montre a changé. Relisez le réglage avant de le modifier.")
@@ -230,6 +247,17 @@ export class Session {
     if (result.length && !equal(result, bytes(0))) throw Error(invalid)
     return "Accusé de réception reçu. Vérifiez la météo sur la montre."
   }
+  async screenResolution() {
+    this.check()
+    if (this.model !== "D399") throw Error(invalid)
+    const data = await this.channel.request(vendor, 0x907f, 0xa07f, bytes(0))
+    if (data?.length !== 12) throw Error(invalid)
+    // D399 1.0.1.77. Only the first pair is presented as the screen size.
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+    const dimensions = Array.from({ length: 6 }, (_, i) => view.getUint16(i * 2, true))
+    if (![466, 466, 466, 466, 360, 360].every((n, i) => dimensions[i] === n)) throw Error(invalid)
+    return { width: dimensions[0], height: dimensions[1] }
+  }
   async faces() {
     this.check()
     if (this.model === "D395") throw Error(invalid)
@@ -269,7 +297,7 @@ export class Session {
     return this.send(0x5d, this.model === "D395" ? bytes() : bytes(1))
   }
   get supportsFinder() {
-    return this.model === "D395" || this.model === "D398"
+    return this.model === "D395" || this.model === "D398" || this.model === "D399"
   }
   listenFinder(action: (start: boolean) => void) {
     this.check()
@@ -367,12 +395,34 @@ export class Session {
     if (!data) throw Error(invalid)
     return vitality(data)
   }
-  async workoutPulse() {
+  async workoutSnapshot() {
     this.check()
-    if (this.model !== "D398") throw Error(invalid)
+    if (this.model !== "D398" || this.channel.onWorkout) throw Error(invalid)
     const data = await this.channel.request(vendor, 0x9078, 0xa078, bytes(0))
     if (!data) throw Error("Aucune réponse. Vérifiez qu’une séance liée est en cours.")
-    return workoutPulse(data)
+    return workoutSnapshot(data)
+  }
+  listenWorkout(receive: (sample?: WorkoutSnapshot) => void) {
+    this.check()
+    if (this.model !== "D398" || this.channel.onWorkout) throw Error(invalid)
+    const listener: NonNullable<Channel["onWorkout"]> = ({ command, body }) => {
+      if (command === 0xa076) {
+        // Pause, end, or a new linked activity invalidates the last result.
+        if (body.length >= 3) receive()
+        return
+      }
+      let sample
+      try {
+        sample = workoutSnapshot(body)
+      } catch {
+        // A malformed report cannot keep the previous pulse on screen.
+      }
+      receive(sample)
+    }
+    this.channel.onWorkout = listener
+    return () => {
+      if (this.channel.onWorkout === listener) this.channel.onWorkout = undefined
+    }
   }
   async history(update: (count: number) => void, includeRoutes = false) {
     this.check()

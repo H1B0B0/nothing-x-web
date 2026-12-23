@@ -28,6 +28,7 @@ export class Channel {
   private server: BluetoothRemoteGATTServer
   private onEnd: (message: string) => void
   onEvent?: (packet: Packet) => void
+  onWorkout?: (packet: Packet) => void
   onFinder?: (start: boolean) => void
   constructor(server: BluetoothRemoteGATTServer, onEnd: (message: string) => void) {
     this.server = server
@@ -43,6 +44,7 @@ export class Channel {
     if (++this.backlog > 128 || value.byteLength > 4096) return this.close(closed)
     const expected = this.pending?.armed ? this.pending : undefined
     const finder = this.onFinder
+    const workout = this.onWorkout
     const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice()
     this.reading = this.reading
       .then(async () => {
@@ -61,7 +63,10 @@ export class Channel {
             !(command === 0xa06b && body.length === 32)
           )
             pending.finish(body)
-          else if (family === 0x5b && command === 1) {
+          else if (family === vendor && (command === 0xa078 || command === 0xa076)) {
+            // Drop old notifications queued before the user opted in.
+            if (workout && this.onWorkout === workout) workout(packet)
+          } else if (family === 0x5b && command === 1) {
             // Finder events can arrive during music playback or a history transfer.
             // Discard events queued before consent or for a previous listener.
             if (finder && finder === this.onFinder && body.length === 1 && body[0] <= 1)
@@ -203,6 +208,7 @@ export class Channel {
     this.key = undefined
     this.decoder = new Receiver()
     this.onEvent = undefined
+    this.onWorkout = undefined
     this.onFinder = undefined
     this.unsubscribe()
     if (message) this.onEnd(message)

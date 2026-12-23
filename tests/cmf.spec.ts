@@ -5,7 +5,10 @@ import { crc32 } from "node:zlib"
 // Synthetic owner and watch, separate Node implementation of the wire format.
 const example = Buffer.alloc(16, 0x21)
 const iv = Buffer.from("5051525354555657606162636465665a", "hex")
-type WatchEvents = { finder?: (...bodies: number[][]) => Promise<void> }
+type WatchEvents = {
+  workout?: (cmd: number, body: number[]) => Promise<void>
+  finder?: (...bodies: number[][]) => Promise<void>
+}
 async function connect(
   page: Page,
   mode: "ready" | "silent" | "denied" | "stale" | "wrong" = "ready",
@@ -69,6 +72,11 @@ async function connect(
       return [...h, ...response]
     }
     if (events) {
+      events.workout = (cmd, body) =>
+        page.evaluate(
+          (bytes) => (window as unknown as { cmfReceive(data: number[]): void }).cmfReceive(bytes),
+          reply(cmd, body, 0xffff),
+        )
       events.finder = (...bodies) =>
         page.evaluate(
           (bytes) => (window as unknown as { cmfReceive(data: number[]): void }).cmfReceive(bytes),
@@ -87,6 +95,15 @@ async function connect(
       expect(cmd).toBe(id === "D399" ? 2 : 1)
       return mode === "silent" ? [] : reply(1, [86, 0])
     }
+    if (cmd === 0x90e0 || cmd === 0x90e1) {
+      expect(id).toBe("D399")
+      expect(family).toBe(0xffff)
+      expect([...payload]).toEqual([0])
+      const value = Buffer.alloc(20)
+      value.set([1, cmd === 0x90e0 ? 1 : 0, 45, 0])
+      ;[12, 14, 9, 21].forEach((hour, i) => value.writeUInt32LE(hour * 3600, 4 + i * 4))
+      return cmd === 0x90e0 ? reply(0xa0e0, [1, ...value]) : reply(0xa0e1, [...value])
+    }
     if (cmd === 0x9078) {
       expect(id).toBe("D398")
       expect([...payload]).toEqual([0])
@@ -101,6 +118,12 @@ async function connect(
       return reply(0xa079, [...value])
     }
     if (family === 0x9b && cmd === 2) return reply(1, [payload[0], 1])
+    if (cmd === 0x907f) {
+      expect(id).toBe("D399")
+      expect(family).toBe(0xffff)
+      expect([...payload]).toEqual([0])
+      return reply(0xa07f, [210, 1, 210, 1, 210, 1, 210, 1, 104, 1, 104, 1])
+    }
     if (cmd === 0x9096) {
       expect(id).toBe("D399")
       if (payload.length === 1) {
@@ -321,9 +344,7 @@ for (const model of ["D398", "D395", "D399"]) {
   test("private session is opt-in, readback and history are scoped to " + model, async ({ page }) => {
     const commands = await connect(page, "ready", model)
     await expect(page.getByText(/Batterie CMF · 86/)).toBeVisible()
-    await expect(page.getByText("Retrouver cet appareil", { exact: true })).toHaveCount(
-      model === "D399" ? 0 : 1,
-    )
+    await expect(page.getByText("Retrouver cet appareil", { exact: true })).toHaveCount(1)
     await expect(page.getByText("Notification de test")).toHaveCount(1)
     expect(commands).toEqual([
       0xffff8049,
@@ -450,32 +471,35 @@ async function armFinder(page: Page) {
   await expect(page.getByText(/Sur la montre, lancez la recherche/)).toBeVisible()
 }
 
-test("D395 finder ignores malformed events, repeated starts and requests without consent", async ({
-  page,
-}) => {
-  const events: WatchEvents = {}
-  const log = await connect(page, "ready", "D395", events)
-  await expect(page.getByText("Retrouver cet appareil", { exact: true })).toBeVisible()
-  const send = events.finder!
-  const ringing = page.getByText("Sonnerie en cours")
-  await send([1])
-  await armFinder(page)
-  await send([], [2], [1, 0], [1, 1])
-  await expect(ringing).toHaveCount(0)
-  await send([1], [1])
-  await expect(ringing).toBeVisible()
-  await send([0], [1])
-  await expect(page.getByText(/Sur la montre, lancez la recherche/)).toBeVisible()
-  const stop = page.getByRole("button", { name: "Arrêter et désactiver la sonnerie" })
-  await stop.click()
-  await armFinder(page)
-  await send([1])
-  await expect(ringing).toBeVisible()
-  await stop.click()
-  await send([0], [1])
-  await expect(ringing).toHaveCount(0)
-  expect(log.slice(4)).toEqual([])
-})
+for (const model of ["D395", "D399"]) {
+  test(
+    model + " finder ignores malformed events, repeated starts and requests without consent",
+    async ({ page }) => {
+      const events: WatchEvents = {}
+      const log = await connect(page, "ready", model, events)
+      await expect(page.getByText("Retrouver cet appareil", { exact: true })).toBeVisible()
+      const send = events.finder!
+      const ringing = page.getByText("Sonnerie en cours")
+      await send([1])
+      await armFinder(page)
+      await send([], [2], [1, 0], [1, 1])
+      await expect(ringing).toHaveCount(0)
+      await send([1], [1])
+      await expect(ringing).toBeVisible()
+      await send([0], [1])
+      await expect(page.getByText(/Sur la montre, lancez la recherche/)).toBeVisible()
+      const stop = page.getByRole("button", { name: "Arrêter et désactiver la sonnerie" })
+      await stop.click()
+      await armFinder(page)
+      await send([1])
+      await expect(ringing).toBeVisible()
+      await stop.click()
+      await send([0], [1])
+      await expect(ringing).toHaveCount(0)
+      expect(log.slice(4)).toEqual([])
+    },
+  )
+}
 
 test("hiding the page disarms the finder and closes its audio output", async ({ page }) => {
   await page.addInitScript(() => {
@@ -866,4 +890,92 @@ test("D399 distinguishes both wrist gestures on the same command", async ({ page
     await summary.click()
   }
   expect(log.filter((n) => n === 0xffff9092)).toHaveLength(8)
+})
+
+for (const id of ["D398", "D399"]) {
+  test(id + " screen size read is manual and specific to Watch 3 Pro", async ({ page }) => {
+    const log = await connect(page, "ready", id)
+    await section(page, "Écran")
+    const read = page.getByRole("button", { name: "Lire la résolution de l’écran" })
+    expect(log.slice(4)).toEqual([])
+    if (id === "D398") return expect(read).toHaveCount(0)
+    await read.click()
+    await expect(page.getByText("Résolution indiquée par la montre · 466 × 466 px")).toBeVisible()
+    expect(log.slice(4)).toEqual([0xffff907f])
+  })
+}
+
+test("D399 reads both reminder windows using V2 and never offers a legacy write", async ({ page }) => {
+  const log = await connect(page, "ready", "D399")
+  for (const name of ["standing", "water"]) {
+    await page.getByLabel("Réglage à lire").selectOption(name)
+    await page.getByText("Lire sur la montre").click()
+    await expect(page.getByText("Toutes les 45 min")).toBeVisible()
+    await expect(page.getByText("Plage active · 09:00 – 21:00")).toBeVisible()
+    await expect(
+      page.getByText(name === "standing" ? "Pause · 12:00 – 14:00" : "Pause · Désactivée"),
+    ).toBeVisible()
+    await expect(page.getByRole("button", { name: "Enregistrer", exact: true })).toHaveCount(0)
+  }
+  expect(log.slice(4)).toEqual([0xffff90e0, 0xffff90e1])
+})
+
+test("D398 listens for active workout reports only while open, with zero outbound requests", async ({
+  page,
+}) => {
+  const events: WatchEvents = {}
+  await page.setViewportSize({ width: 320, height: 740 })
+  const log = await connect(page, "ready", "D398", events)
+  await section(page, "Santé")
+  await page.clock.install()
+  const toggle = page.getByText("Pouls en séance · Expérimental")
+  await toggle.click()
+  const send = events.workout!
+  const body = [...Buffer.from("450000000000110000000a0000000000000000", "hex")]
+  const read = page.getByText("69 bpm")
+  await send(0xa078, body)
+  await expect(read).toHaveCount(0)
+  await page.getByText("Suivre la séance", { exact: true }).click()
+  await expect(page.getByText("En attente de la montre…", { exact: true })).toBeVisible()
+  await send(0xa078, body)
+  await expect(read).toBeVisible()
+  await expect(page.getByText("17", { exact: true })).toBeVisible()
+  await expect(page.getByText("10", { exact: true })).toBeVisible()
+  await page.clock.fastForward(11000)
+  await expect(read).toHaveCount(0)
+  await expect(page.getByText("Aucune mesure récente.", { exact: true })).toBeVisible()
+  await send(0xa078, [0, ...body.slice(1)])
+  await expect(read).toHaveCount(0)
+  await expect(page.getByText("Pas encore de mesure du pouls.")).toBeVisible()
+  await send(0xa078, body)
+  await expect(read).toBeVisible()
+  await send(0xa076, [0, 1, 3])
+  await expect(read).toHaveCount(0)
+  await send(0xa078, body)
+  await expect(read).toBeVisible()
+  await send(0xa078, [99])
+  await expect(read).toHaveCount(0)
+  await send(0xa078, body)
+  await expect(read).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(1)
+  await page.getByText("Arrêter l’écoute").click()
+  await send(0xa078, body)
+  await expect(read).toHaveCount(0)
+  await page.getByText("Suivre la séance", { exact: true }).click()
+  await send(0xa078, body)
+  await expect(read).toBeVisible()
+  await toggle.click()
+  await expect(read).toHaveCount(0)
+  await toggle.click()
+  await send(0xa078, body)
+  await expect(read).toHaveCount(0)
+  await page.getByText("Suivre la séance", { exact: true }).click()
+  await send(0xa078, body)
+  await expect(read).toBeVisible()
+  await section(page, "Montre")
+  await section(page, "Santé")
+  await expect(read).toHaveCount(0)
+  expect(log.slice(4)).toEqual([])
 })

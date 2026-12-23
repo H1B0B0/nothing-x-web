@@ -106,6 +106,9 @@ export function useDevice(onAudioSelected: () => void, watchActive: boolean) {
 
   const detect = useEffectEvent((port: SerialPort | null, reconnected: boolean) => {
     if (status !== "disconnected" || session.current) return
+    // A pageshow scan can finish after the first packet and before React
+    // commits the session. Only an explicit picker may refocus an open port.
+    if (port && links.find(port)) return
     setAvailable(port)
     if (reconnected && paused.current === "failed") paused.current = null
     const last = savedModel("lastConnectedModel")

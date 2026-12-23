@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { records, heartRate } from "../src/device/watchData.ts"
+import { History } from "../src/device/cmf/history.ts"
 import { summarize } from "../src/device/workout.ts"
 
 test("SIG heart rate handles 8/16-bit values, contact loss and truncated RR intervals", () => {
@@ -57,12 +58,56 @@ test("sleep sessions reconcile durations and reject overlaps", () => {
     start: t,
     end: t + 720,
     totals: [360, 360, 0, 0],
+    phases: [
+      { start: t, seconds: 360, stage: 1 },
+      { start: t + 360, seconds: 360, stage: 2 },
+    ],
   })
   d.setUint32(26, t + 359, true)
   assert.throws(() => records("sleep", d))
   d.setUint32(26, t + 360, true)
   d.setUint16(8, 30, true)
   assert.throws(() => records("sleep", d))
+})
+
+function sleepPacket(count: number, time = 1700000000) {
+  const body = new Uint8Array(18 + count * 8)
+  const view = new DataView(body.buffer)
+  view.setUint32(0, time, true)
+  view.setUint32(4, time + count * 2, true)
+  view.setUint16(8, count, true)
+  for (let i = 0; i < count; i++) {
+    view.setUint32(18 + i * 8, time + i * 2, true)
+    view.setUint16(22 + i * 8, 1, true)
+    view.setUint16(24 + i * 8, 1, true)
+  }
+  return { family: 0x58, command: 1, body }
+}
+test("sleep timelines preserve gaps across all three profiles", () => {
+  for (const id of ["D395", "D398", "D399"] as const) {
+    const history = new History()
+    history.add(sleepPacket(2), id)
+    assert.equal(history.rows[0].sleepSeconds, 2)
+    assert.deepEqual(history.rows[0].sleep?.[0].phases, [
+      { start: 1700000000, seconds: 1, stage: 1 },
+      { start: 1700000002, seconds: 1, stage: 1 },
+    ])
+  }
+})
+test("oversized timelines retain validated summaries and cap phases across a transfer", () => {
+  const packet = sleepPacket(4097)
+  const data = new DataView(packet.body.buffer)
+  const result = records("sleep", data)
+  assert.equal(result.kind, "sleep")
+  assert.equal(result.phases, undefined)
+  assert.equal(result.totals[0], 4097)
+  data.setUint16(data.byteLength - 2, 5, true)
+  assert.throws(() => records("sleep", data))
+  const history = new History()
+  for (let i = 0; i < 13; i++) history.add(sleepPacket(4096, 1700000000 + i * 86400), "D398")
+  assert.equal(history.rows[0].sleepSeconds, 4096)
+  assert.equal(history.rows[0].sleep?.[0].phases, undefined)
+  assert.equal(history.rows[1].sleep?.[0].phases?.length, 4096)
 })
 test("resting pulse is a different size than automatic HR, oxygen and stress", () => {
   const d = new DataView(new ArrayBuffer(8))

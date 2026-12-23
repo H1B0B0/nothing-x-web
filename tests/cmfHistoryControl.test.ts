@@ -23,36 +23,65 @@ for (const id of ["D395", "D398", "D399"] as const) {
     const subscribe = () => s.listenFinder(() => {})
     assert.throws(subscribe)
     await s.battery()
-    if (id === "D399") assert.throws(subscribe)
-    else {
-      const release = subscribe()
-      assert.throws(subscribe)
-      release()
-      const releaseNext = subscribe()
-      release()
-      assert.throws(subscribe)
-      releaseNext()
-    }
+    const release = subscribe()
+    assert.throws(subscribe)
+    release()
+    const releaseNext = subscribe()
+    release()
+    assert.throws(subscribe)
+    releaseNext()
     s.close()
     assert.throws(subscribe)
     assert.equal(calls().length, 0)
   })
 }
+test("D399 screen query requires the complete six-word resolution reply", async (t) => {
+  const { s, replies, calls } = watch(t)
+  await assert.rejects(s.screenResolution())
+  await s.battery()
+  assert.deepEqual(calls(), [])
+  const layout = [210, 1, 210, 1, 210, 1, 210, 1, 104, 1, 104, 1]
+  replies.push(layout)
+  assert.deepEqual(await s.screenResolution(), { width: 466, height: 466 })
+  const invalid = [
+    undefined,
+    [],
+    layout.slice(0, -1),
+    [...layout, 0],
+    ...layout.map((_, i) => layout.with(i, 0)),
+  ]
+  for (const data of invalid) {
+    replies.push(data)
+    await assert.rejects(s.screenResolution())
+  }
+  s.close()
+  await assert.rejects(s.screenResolution())
+  assert.equal(calls().length, invalid.length + 1)
+  for (const args of calls()) assert.deepEqual(args, [0xffff, 0x907f, 0xa07f, Uint8Array.of(0)])
+})
+for (const id of ["D395", "D398"] as const) {
+  test(id + " never requests the D399 screen resolution", async (t) => {
+    const { s, calls } = watch(t, id)
+    await s.battery()
+    await assert.rejects(s.screenResolution())
+    assert.deepEqual(calls(), [])
+  })
+}
 test("a D398 linked workout pulse is a single explicit snapshot, never a workout control", async (t) => {
   const { s, replies, calls } = watch(t, "D398")
-  await assert.rejects(s.workoutPulse())
+  await assert.rejects(s.workoutSnapshot())
   await s.battery()
   assert.deepEqual(calls(), [])
   const rest = Array(18).fill(0)
   replies.push([134, ...rest], [0, ...rest])
-  assert.equal(await s.workoutPulse(), 134)
-  assert.equal(await s.workoutPulse(), undefined)
+  assert.equal((await s.workoutSnapshot()).bpm, 134)
+  assert.equal((await s.workoutSnapshot()).bpm, undefined)
   for (const data of [undefined, [], [80], [80, ...rest, 0], [29, ...rest], [231, ...rest]]) {
     replies.push(data)
-    await assert.rejects(s.workoutPulse())
+    await assert.rejects(s.workoutSnapshot())
   }
   s.close()
-  await assert.rejects(s.workoutPulse())
+  await assert.rejects(s.workoutSnapshot())
   assert.equal(calls().length, 8)
   for (const call of calls()) assert.deepEqual(call, [0xffff, 0x9078, 0xa078, Uint8Array.of(0)])
 })
@@ -60,7 +89,7 @@ for (const id of ["D395", "D399"] as const)
   test(id + " never requests the D398 linked workout pulse", async (t) => {
     const { s, calls } = watch(t, id)
     await s.battery()
-    await assert.rejects(s.workoutPulse())
+    await assert.rejects(s.workoutSnapshot())
     assert.deepEqual(calls(), [])
   })
 test("D399 pulse choices match the four official options and always reserve the last four bytes", () => {

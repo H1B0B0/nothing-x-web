@@ -127,6 +127,30 @@ export function reminder(bytes: Bytes) {
   if (layouts.length !== 1) throw Error(invalid)
   return { enabled: !!bytes[0], minutes: v.getUint16(1, layouts[0]), le: layouts[0] }
 }
+// D399 V2 reports two independent time windows. Some firmware
+// includes a success byte. Do not feed these records into the V1 editor.
+export function reminderV2(data: Bytes) {
+  const b = data.length === 21 && data[0] === 1 ? data.subarray(1) : data
+  if (b.length !== 20 || b[0] > 1 || b[1] > 1) throw Error(invalid)
+  const view = viewOf(b)
+  const minutes = view.getUint16(2, true)
+  if (minutes > 1440 || (b[0] && !minutes)) throw Error(invalid)
+  function time(at: number) {
+    const seconds = view.getUint32(at, true)
+    if (seconds >= 86400 || seconds % 60 !== 0) throw Error(invalid)
+    return new Date(seconds * 1000).toISOString().slice(11, 16)
+  }
+  return {
+    enabled: b[0] === 1,
+    minutes,
+    quiet: b[1] === 1,
+    quietStart: time(4),
+    quietEnd: time(8),
+    start: time(12),
+    end: time(16),
+  }
+}
+
 export function quietHours(bytes: Bytes) {
   const { le } = reminder(bytes)
   const seconds = [3, 7].map((offset) => viewOf(bytes).getUint32(offset, le))

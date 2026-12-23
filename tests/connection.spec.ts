@@ -184,6 +184,15 @@ test("choosing an open port again focuses the existing device without duplicatin
 
 test("returning audio stays behind the selected watch, including across reload", async ({ page }) => {
   await page.addInitScript(() => {
+    // Reproduce a second port scan between accepting the first packet and rendering
+    // the restored device. A normal pageshow can land on either side of that render.
+    const save = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      save.call(this, key, value)
+      if (key === "lastConnectedModel" && document.body?.dataset.opens) {
+        window.dispatchEvent(new Event("pageshow"))
+      }
+    }
     const watch = Object.assign(new EventTarget(), {
       name: "CMF Watch Pro 2",
       id: "watch",

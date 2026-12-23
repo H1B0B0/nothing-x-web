@@ -18,9 +18,12 @@ export function workouts(family: number, b: Bytes) {
     const start = int(0),
       end = int(modern ? 4 : 26),
       duration = modern ? int(8) : short(4)
+    // D395 32-byte summaries do not establish the units or offsets
+    // of bytes 7..25. Keep the time window for matching 00E0 and GPS.
+    const shortLegacy = !modern && size === 32
     const sport = v.getUint8(modern ? 12 : 6),
-      bpm = v.getUint8(modern ? 13 : 7),
-      kcal = short(modern ? 14 : 8)
+      bpm = shortLegacy ? undefined : v.getUint8(modern ? 13 : 7),
+      kcal = shortLegacy ? undefined : short(modern ? 14 : 8)
     if (
       start < 1672531200 ||
       end > 4102444800 ||
@@ -29,14 +32,14 @@ export function workouts(family: number, b: Bytes) {
       end <= start ||
       end - start > 86400 ||
       !sport ||
-      bpm > 250 ||
-      kcal > 30000
+      (bpm ?? 0) > 250 ||
+      (kcal ?? 0) > 30000
     )
       throw Error(invalid)
     const base = counted ? 43 : modern ? 56 : 10
     const onFoot = [1, 2, 3, 4, 25, 26, 27, 38, 39].includes(sport)
-    const steps = size >= base + 8 && onFoot ? int(base) : undefined
-    const metres = size >= base + 8 ? int(base + 4) : undefined
+    const steps = !shortLegacy && size >= base + 8 && onFoot ? int(base) : undefined
+    const metres = !shortLegacy && size >= base + 8 ? int(base + 4) : undefined
     if ((steps ?? 0) > 300000 || (metres ?? 0) > 1500000) throw Error(invalid)
     if (counted && v.getUint8(16) > 2) throw Error(invalid)
     const offset = counted ? 18 : 32

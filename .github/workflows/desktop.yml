@@ -28,8 +28,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Replay Android model profiles and verify the feature matrix
         run: npm run test:compat
+      - name: Replay public CMF examples for all three watch models
+        run: npm run test:cmf
       - run: npm run build
       - name: Check audio controls, floating window and PWA installation in Chrome
         env:
           CHROMIUM_PATH: ${{ matrix.chrome }}
-        run: npm run test:e2e -- tests/call.spec.ts tests/install.spec.ts tests/bass.spec.ts tests/update.spec.ts tests/pullRefresh.spec.ts tests/connection.spec.ts tests/watchReconnect.spec.ts tests/watchDiscovery.spec.ts tests/watchPulse.spec.ts tests/mobile.spec.ts tests/eqProfile.spec.ts tests/guides.spec.ts tests/finder.spec.ts tests/activity.spec.ts --reporter=line
+        run: npm run test:e2e -- tests/call.spec.ts tests/install.spec.ts tests/bass.spec.ts tests/update.spec.ts tests/pullRefresh.spec.ts tests/connection.spec.ts tests/watchReconnect.spec.ts tests/watchDiscovery.spec.ts tests/watchPulse.spec.ts tests/mobile.spec.ts tests/eqProfile.spec.ts tests/guides.spec.ts tests/finder.spec.ts tests/activity.spec.ts tests/cmf.spec.ts --reporter=line

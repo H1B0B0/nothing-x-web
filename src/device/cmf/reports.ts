@@ -67,7 +67,7 @@ const isoDate = (s: number) => new Date(s * 1000).toISOString()
 
 export function daysCsv(rows: Days) {
   const header =
-    "date_local,steps,distance_m,active_kcal,total_kcal,standing_hours,sleep_s,deep_s,light_s,rem_s,awake_s,heart_rate_mean_bpm,resting_mean_bpm,oxygen_mean_percent,stress_mean"
+    "date_local,steps,distance_m,active_kcal,total_kcal,standing_count,sleep_s,deep_s,light_s,rem_s,awake_s,heart_rate_mean_bpm,resting_mean_bpm,oxygen_mean_percent,stress_mean"
   const lines = rows.map((row) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date)) throw Error("Date non reconnue.")
     const sleep = [0, 1, 2, 3].map((i) => row.sleep?.reduce((sum, r) => sum + r.totals[i], 0))

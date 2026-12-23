@@ -21,6 +21,13 @@ export const recordNames = {
   stress: "Stress",
 }
 export type RecordKind = keyof typeof recordNames
+export type SleepSession = {
+  start: number
+  end: number
+  totals: number[]
+  phases?: { start: number; seconds: number; stage: number }[]
+}
+
 export function records(kind: RecordKind, data: DataView) {
   const u32 = (i: number) => data.getUint32(i, true)
   const u16 = (i: number) => data.getUint16(i, true)
@@ -33,16 +40,19 @@ export function records(kind: RecordKind, data: DataView) {
     const end = u32(4)
     if (end <= start || end - start > 86400) throw Error()
     const totals = [0, 0, 0, 0]
+    // Keep validating the entire session when only its summary will fit.
+    const phases: SleepSession["phases"] = size <= 18 + 4096 * 8 ? [] : undefined
     let last = start
     for (let i = 18; i < size; i += 8) {
       const stage = u16(i + 6),
         seconds = u16(i + 4)
       if (stage < 1 || stage > 4 || !seconds || u32(i) < last || u32(i) + seconds > end) throw Error()
       last = u32(i) + seconds
+      phases?.push({ start: u32(i), seconds, stage })
       totals[stage - 1] += seconds
     }
     if (totals.some((sum, i) => sum !== u16(8 + i * 2))) throw Error()
-    return { kind, start, totals, end } as const
+    return { kind, start, totals, end, phases } as const
   }
   const stride = kind === "activity" ? 32 : kind === "rest" ? 5 : 8
   if (size % stride) throw Error()

@@ -1,7 +1,10 @@
 import { useState } from "react"
+import { WorkoutPulse } from "./CmfWorkoutPulse"
 import { HeartPulse } from "lucide-react"
 import type { WatchModel } from "../device/watchModels"
 import { Trends } from "./CmfTrends"
+import { SleepTimeline } from "./SleepTimeline"
+import { Select } from "./Controls"
 import type { Run } from "./CmfPanel"
 import type { Session } from "../device/cmf/session"
 import { gpx } from "../device/cmf/workouts"
@@ -21,53 +24,22 @@ const pace = (seconds: number) =>
   Math.floor(seconds / 60) + " min " + String(seconds % 60).padStart(2, "0") + " s/km"
 type Pulse = NonNullable<Result["latestPulse"]>
 
-function PulseReading({ sample, workout = false }: { sample: Pulse; workout?: boolean }) {
+function PulseReading({ sample }: { sample: Pulse }) {
   const date = new Date(sample.time * 1000)
   return (
     <div className="flex items-center gap-3 rounded-2xl bg-tile p-4 tabular-nums">
       <HeartPulse size={26} className="shrink-0 text-accent" aria-hidden="true" />
       <div>
-        <p className={note}>{workout ? "Pouls en séance" : "Dernier pouls de l’historique"}</p>
+        <p className={note}>Dernier pouls de l’historique</p>
         <p className="text-2xl font-medium">{sample.bpm} bpm</p>
         <p className={note}>
-          {workout ? "Reçu le " : "Mesuré le "}
+          Mesuré le{" "}
           <time dateTime={date.toISOString()}>
             {date.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "medium" })}
           </time>
         </p>
       </div>
     </div>
-  )
-}
-
-function WorkoutPulse({ run }: { run: Run }) {
-  const [sample, setSample] = useState<Pulse | null>()
-  return (
-    <details className="space-y-2">
-      <summary className="cursor-pointer py-2">Pouls en séance · Expérimental</summary>
-      <p className={note}>
-        À utiliser pendant une séance déjà liée au téléphone. Chaque appui demande une seule lecture à la
-        montre, sans démarrer d’exercice.
-      </p>
-      <button
-        className={action}
-        onClick={() =>
-          run(async (session) => {
-            setSample(undefined)
-            const bpm = await session.workoutPulse()
-            // A078 has no timestamp. Show when the reply arrived.
-            setSample(bpm ? { bpm, time: Date.now() / 1000 } : null)
-            return bpm ? "Pouls reçu de la montre." : "Pouls indisponible."
-          })
-        }
-      >
-        Lire le pouls de la séance
-      </button>
-      <div aria-live="polite">
-        {sample && <PulseReading sample={sample} workout />}
-        {sample === null && <p className={note}>Pas encore de mesure. Réessayez dans un instant.</p>}
-      </div>
-    </details>
   )
 }
 
@@ -107,40 +79,30 @@ function ActiveScore({ run }: { run: Run }) {
   )
 }
 function Sleep({ day }: { day: Result["rows"][number] }) {
-  if (!day.sleep?.length || !day.sleepSeconds) return null
+  const [open, toggle] = useState(false)
+  const [index, select] = useState(0)
+  if (!day.sleep?.length) return null
+  const sessions = day.sleep.slice().sort((a, b) => a.start - b.start)
+  const session = sessions[index] ?? sessions[0]
   return (
-    <details>
-      <summary className="cursor-pointer">Sommeil · {Math.round(day.sleepSeconds / 60)} min</summary>
-      {day.sleep
-        .slice()
-        .sort((a, b) => a.start - b.start)
-        .map((r) => {
-          const total = r.totals.reduce((a, b) => a + b, 0)
-          return (
-            <div key={r.start} className="space-y-1 py-2 text-xs">
-              <p>
-                {clock(r.start)} – {clock(r.end)}
-              </p>
-              <div aria-hidden className="my-2 flex h-2 overflow-hidden rounded-full">
-                {r.totals.map((v, i) => (
-                  <span
-                    key={i}
-                    style={{ width: (100 * v) / total + "%" }}
-                    className={["bg-indigo-500", "bg-blue-300", "bg-rose-300", "bg-amber-300"][i]}
-                  />
-                ))}
-              </div>
-              {r.totals.map((v, i) => (
-                <p key={i} className="row">
-                  <span>{["Profond", "Léger", "Paradoxal", "Éveil"][i]}</span>
-                  <span>
-                    {Math.floor(v / 60)} min {v % 60} s
-                  </span>
-                </p>
-              ))}
-            </div>
-          )
-        })}
+    <details className="space-y-2" onToggle={(e) => toggle(e.currentTarget.open)}>
+      <summary className="cursor-pointer">
+        Sommeil · {Math.round((day.sleepSeconds ?? 0) / 60)} min
+      </summary>
+      {open && sessions.length > 1 && (
+        <Select
+          aria-label="Période de sommeil"
+          value={index}
+          onChange={(e) => select(Number(e.target.value))}
+        >
+          {sessions.map(({ start, end }, i) => (
+            <option value={i} key={start}>
+              {clock(start)} – {clock(end)}
+            </option>
+          ))}
+        </Select>
+      )}
+      {open && <SleepTimeline session={session} key={session.start} />}
     </details>
   )
 }
@@ -257,7 +219,15 @@ function Monitoring({ run }: { run: Run }) {
     </>
   )
 }
-export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
+export function Measurements({
+  run,
+  id,
+  visible,
+}: {
+  run: Run
+  id: WatchModel["id"]
+  visible: boolean
+}) {
   const [routes, setRoutes] = useState(false)
   const [result, setResult] = useState<Result>()
   const [count, setCount] = useState(0)
@@ -270,7 +240,7 @@ export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
         résultats disparaissent à la fermeture de la session.
       </p>
       {id !== "D395" && <ActiveScore run={run} />}
-      {id === "D398" && <WorkoutPulse run={run} />}
+      {visible && id === "D398" && <WorkoutPulse run={run} />}
       {id === "D399" && <Monitoring run={run} />}
       <label className="flex items-start gap-2">
         <input
@@ -338,9 +308,11 @@ export function Measurements({ run, id }: { run: Run; id: WatchModel["id"] }) {
                 {w.duration % 60} s
               </summary>
               <p>{new Date(w.start * 1000).toLocaleString("fr-FR")}</p>
-              <p>
-                {w.kcal} kcal{w.bpm > 0 && " · " + w.bpm + " bpm"}
-              </p>
+              {w.kcal !== undefined && (
+                <p>
+                  {w.kcal} kcal{(w.bpm ?? 0) > 0 && " · " + w.bpm + " bpm"}
+                </p>
+              )}
               {w.pulse && (
                 <p>
                   Pouls · {w.pulse.min}–{w.pulse.max} bpm · {w.pulse.count} relevés

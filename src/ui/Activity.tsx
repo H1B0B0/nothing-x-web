@@ -1,10 +1,13 @@
 import { useState, useRef } from "react"
 import { FileUp } from "lucide-react"
 import { parseTcx, parseWorkout } from "../device/workout"
-import { records, recordNames, type RecordKind } from "../device/watchData"
+import { recordNames, type RecordKind } from "../device/watchData"
+import { watchModels, type WatchModel } from "../device/watchModels"
+import { localRecords } from "../device/cmf/localActivity"
 import { Select } from "./Controls"
+import { SleepTimeline } from "./SleepTimeline"
 
-type Result = ReturnType<typeof records | typeof parseWorkout | typeof parseTcx>
+type Result = ReturnType<typeof localRecords | typeof parseWorkout | typeof parseTcx>
 const tcxTitle = "Pouls · Séance TCX"
 const format = (n: number, digits = 0) => n.toLocaleString("fr-FR", { maximumFractionDigits: digits })
 const duration = (seconds: number) =>
@@ -15,6 +18,8 @@ const date = (ts: number) =>
   new Date(ts * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })
 function Report({ result: r }: { result: Result }) {
   const [miles, setMiles] = useState(false)
+  const [day, chooseDay] = useState(0)
+  const snapshot = "days" in r ? (r.days[day] ?? r.days[0]) : undefined
   const dist = (m: number) => format(m / (miles ? 1609.344 : 1000), 2) + (miles ? " mi" : " km")
   const rows: [string, string][] = []
   if ("route" in r) {
@@ -34,14 +39,19 @@ function Report({ result: r }: { result: Result }) {
       ["Maximum", r.max + " bpm"],
     )
   } else if (r.kind === "activity") {
-    rows.push(
-      ["Pas", format(r.steps)],
-      ["Distance", dist(r.metres)],
-      ["Énergie", format(r.kcal, 1) + " kcal"],
-    )
+    if (!snapshot) return null
+    rows.push(["Pas", format(snapshot.steps)])
+    if (snapshot.metres !== undefined) rows.push(["Distance", dist(snapshot.metres)])
+    if (snapshot.kcal !== undefined) rows.push(["Énergie active", format(snapshot.kcal, 1) + " kcal"])
+    if (snapshot.total !== undefined) rows.push(["Énergie totale", format(snapshot.total, 1) + " kcal"])
+    if (snapshot.standing !== undefined) rows.push(["Compteur debout", format(snapshot.standing)])
   } else if (r.kind === "sleep") {
-    rows.push(["Sommeil total", duration(r.totals[0] + r.totals[1] + r.totals[2])])
-    r.totals.forEach((v, i) => rows.push([["Profond", "Léger", "Paradoxal", "Éveil"][i], duration(v)]))
+    return (
+      <section className="space-y-2 rounded-2xl bg-page p-4">
+        <h3 className="font-medium">Sommeil</h3>
+        <SleepTimeline session={r} key={r.start} />
+      </section>
+    )
   } else {
     const unit = r.kind === "oxygen" ? " %" : r.kind === "stress" ? "" : " bpm"
     rows.push(
@@ -57,7 +67,7 @@ function Report({ result: r }: { result: Result }) {
         <h3 className="font-medium">
           {"route" in r ? "Parcours GPX" : r.kind === "tcx" ? tcxTitle : recordNames[r.kind]}
         </h3>
-        {"metres" in r && (
+        {("route" in r || snapshot?.metres !== undefined) && (
           <button className="rounded-full bg-tile px-3 py-2 text-xs" onClick={() => setMiles(!miles)}>
             {miles ? "Afficher en km" : "Afficher en miles"}
           </button>
@@ -85,14 +95,32 @@ function Report({ result: r }: { result: Result }) {
             {new Date(r.end).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "medium" })}
           </time>
         </div>
+      ) : r.kind === "activity" && snapshot ? (
+        <>
+          {r.days.length > 1 && (
+            <label className="block space-y-1">
+              <span className="text-xs text-soft">Jour du bilan</span>
+              <Select value={day} onChange={(e) => chooseDay(Number(e.target.value))}>
+                {r.days.map(({ start }, i) => (
+                  <option value={i} key={start}>
+                    {new Date(start * 1000).toLocaleDateString("fr-FR", { dateStyle: "medium" })}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          <p className="text-xs text-soft">Dernier relevé du jour · {date(snapshot.start)}</p>
+        </>
       ) : (
-        <p className="text-xs text-soft">
-          {date(r.start)} · {date(r.end)}
-        </p>
+        r.kind !== "activity" && (
+          <p className="text-xs text-soft">
+            {date(r.start)} · {date(r.end)}
+          </p>
+        )
       )}
       <dl className="divide-y divide-soft/15">
         {rows.map(([k, v]) => (
-          <div key={k} className="row py-2">
+          <div key={k} className="row flex-wrap gap-1 py-2">
             <dt className="text-soft">{k}</dt>
             <dd className="font-mono">{v}</dd>
           </div>
@@ -102,8 +130,10 @@ function Report({ result: r }: { result: Result }) {
   )
 }
 
-export default function Activity({ d398 = false }: { d398?: boolean }) {
+export default function Activity({ model }: { model?: WatchModel }) {
   const [kind, select] = useState<RecordKind | "gpx" | "tcx">("gpx")
+  const [profile, choose] = useState<WatchModel["id"]>("D398")
+  const id = model?.id ?? profile
   const xml = kind === "gpx" || kind === "tcx"
   const [result, set] = useState<Result>()
   const [error, warn] = useState(false)
@@ -117,7 +147,7 @@ export default function Activity({ d398 = false }: { d398?: boolean }) {
       if (file.size > (xml ? 4194304 : 512000)) throw Error()
       if (kind === "gpx") set(parseWorkout(await file.text()))
       else if (kind === "tcx") set(parseTcx(await file.text()))
-      else set(records(kind, new DataView(await file.arrayBuffer())))
+      else set(localRecords(id, kind, new DataView(await file.arrayBuffer())))
     } catch {
       warn(true)
     } finally {
@@ -138,20 +168,40 @@ export default function Activity({ d398 = false }: { d398?: boolean }) {
         >
           <option value="gpx">Parcours GPX</option>
           <option value="tcx">{tcxTitle}</option>
-          {d398 &&
-            Object.entries(recordNames).map(([id, name]) => (
-              <option key={id} value={id}>
-                D398 · {name}
+          <optgroup label="Données CMF décodées">
+            {Object.entries(recordNames).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
               </option>
             ))}
+          </optgroup>
         </Select>
       </label>
+      {!xml && !model && (
+        <label className="block space-y-2">
+          <span>Montre d’origine</span>
+          <Select
+            value={profile}
+            onChange={(e) => {
+              choose(e.target.value as WatchModel["id"])
+              set(undefined)
+              warn(false)
+            }}
+          >
+            {watchModels.map((watch) => (
+              <option key={watch.id} value={watch.id}>
+                {watch.name.replace(/^CMF /, "")} · {watch.id}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
       <p className="text-xs leading-relaxed text-soft">
         {kind === "gpx"
           ? "Ouvrez une trace GPX de 4 Mo maximum, par exemple une sortie exportée de Strava."
           : kind === "tcx"
             ? "Ouvrez une séance TCX de 4 Mo maximum avec des relevés de pouls horodatés. Le GPS est facultatif."
-            : "Watch Pro 2 uniquement · Enregistrements binaires déjà décodés, sans en-tête, 500 Ko maximum. Sélectionnez le bon type de mesure, car plusieurs formats se ressemblent."}{" "}
+            : `${model?.name ?? id} · Fichier binaire déjà décodé, sans en-tête, 500 Ko maximum. Vérifiez le type de mesure avant l’ouverture.`}{" "}
         Lecture locale sans synchronisation. Utilisez « Effacer le bilan » pour retirer les résultats.
       </p>
       {result && <Report result={result} key={kind} />}

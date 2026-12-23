@@ -4,12 +4,12 @@ const groups = [
   [
     "Local watch files",
     "dial exerciseReport",
-    "All models support local PNG and GPX files. Only D398 has an experimental photo transfer. Summary and route retrieval need compatible records in an owner session.",
+    "All three watches have local PNG, GPX, TCX and decoded record tools. Only D398 has an experimental photo transfer. Summary and route retrieval need compatible records in an owner session.",
   ],
   [
     "Watch measurements",
     "heartRate bloodOxygen sleep stress todayActivities",
-    "A standard pulse stream or snapshot depends on the available GATT properties. CMF history can show a dated reading. The Watch Pro 2 workout query needs a linked session. Offline TCX import needs timed samples. Physical sync is unverified.",
+    "A standard pulse stream or snapshot depends on the available GATT properties. CMF history can show a dated reading. Watch Pro 2 workout messages need a linked session. Sleep timelines depend on validated stage intervals. Offline TCX import needs timed samples. Physical sync is unverified.",
   ],
   [
     "Watch services",
@@ -29,7 +29,7 @@ const groups = [
   [
     "Watch settings",
     "alarms commonSports dnd dndScheduled findDevice goal hour24 length reminder temperature wakeOn weight widgets worldClock workoutDetection quickGestures aiCrownShortcut videoDial",
-    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule, gesture switch and conditional crown assignments. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. Watch Pro and Watch Pro 2 can request a foreground browser alert in an enabled owner session. Device settings require physical verification.",
+    "Watch settings vary by protocol. The session edits existing alarms and sports order after readback. D399 has a separate DND schedule, gesture switch and conditional crown assignments. D398 edits compatible widget layouts. Tasks and world clocks require a matching record. All three models can request an opt-in foreground chime in an owner session. D399 has experimental screen and V2 reminder reads. Device settings require physical verification.",
   ],
   [
     "Private health features",

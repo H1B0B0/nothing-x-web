@@ -88,9 +88,11 @@ On CMF Speaker S and M, **Mode nuit** requires a valid timer reply. Enabling it 
 
 **Over Bluetooth.** Choose **Lire le pouls** on the connected watch. If the device exposes the standard Heart Rate service, the PWA can receive a stream or display a single read, depending on the available properties. If subscription fails and a single read is available, the app can show a one-time reading. A permission denial ends the attempt. The value clears when you stop, switch watches, hide the page or go ten seconds without a valid sample. The app never saves or uploads these measurements. Some Watch Pro 2 firmware exposes only private CMF health data. See [Watch diagnostics](#watch-diagnostics) to check yours.
 
-**In an existing CMF session.** Choose **Santé CMF → Lire mon historique** and review the transfer warning. The GPS checkbox applies to the next transfer. Clearing it discards coordinates while keeping the other results on screen. The latest time-stamped reading from the returned history appears separately from daily averages, resting pulse and workout data. On Watch Pro 2 only, **Pouls en séance · Expérimental** requests one reading during an already linked workout. The time shown is when the browser received the reply. The query cannot start a workout. Both paths have been tested with simulated devices.
+**In an existing CMF session.** Choose **Santé CMF → Lire mon historique** and review the transfer warning. The GPS checkbox applies to the next transfer. Clearing it discards coordinates while keeping the other results on screen. The latest time-stamped reading from the returned history appears separately from daily averages, resting pulse and workout data. Open a sleep session to see individual stages. Gaps stay empty when the watch did not report a stage.
 
-**From a file.** Open **Montres CMF → Activité · Fichiers locaux** without a connection or key. Choose **Pouls · Séance TCX** for a single exported workout with timed heart rate samples, including indoor sessions without GPS. A GPX track displays a route without remote map tiles, skipping distances and times between separate segments. The Watch Pro 2 reader also accepts [decoded records](docs/research/README.md#local-activity-and-live-pulse). Closing the panel discards the results.
+**During a Watch Pro 2 workout.** Start the workout on the watch. In **Santé → Pouls en séance · Expérimental**, choose **Suivre la séance** to listen for reports, or **Lire le pouls de la séance** to request a single snapshot. Compatible reports contain heart rate, steps, distance and calories. The time shown is the browser's receipt time. The PWA never starts a workout, enables phone GPS or polls in the background. The watch may require a linked workout before it sends data. Switching sections stops listening. Values clear after ten seconds without data.
+
+**From a file.** Open **Montres CMF → Activité · Fichiers locaux** without a connection or key. Choose **Pouls · Séance TCX** for a single exported workout with timed heart rate samples, including indoor sessions without GPS. A GPX track displays a route without remote map tiles, skipping distances and times between separate segments. For [decoded CMF records](docs/research/README.md#local-activity-and-live-pulse), select the original watch and record type. All three profiles retain the latest daily counter and only show measurements with known units. Closing the panel discards the results.
 
 ### Experimental watch controls
 
@@ -105,9 +107,9 @@ After a valid battery reply, use **Montre** for settings and quick actions, **É
 | Watch Pro and Watch Pro 2 | Change alarm weekdays, duplicate or remove compatible alarms, send a local message and use simple Do Not Disturb. |
 | Watch Pro 2 and Watch 3 Pro | Edit existing quick replies, manage task reminders and world clocks, set sleep duration, review existing cycle preferences and list compatible faces. |
 | Watch Pro 2 | Reorder home screens, replace same-size widgets and toggle loop scrolling. |
-| Watch 3 Pro | Set quiet hours, pulse interval and advanced sleep monitoring. Configure the crown, wrist rotation and shake in supported contexts. Read compatible widget layouts. |
+| Watch 3 Pro | Set quiet hours, pulse interval and advanced sleep monitoring. Configure the crown, wrist rotation and shake in supported contexts. Read compatible widget layouts, screen resolution and the active and quiet periods for movement and hydration reminders. |
 
-- On Watch Pro and Watch Pro 2, opt in under **Montre → Retrouver cet appareil**. The watch can then request a [four-second chime](docs/research/watch-finder.md) while the PWA is visible. The sound follows your active audio output, which may be your headphones.
+- On any of the three CMF watches, opt in under **Montre → Retrouver cet appareil**. The watch can then request a [four-second chime](docs/research/watch-finder.md) while the PWA is visible. The sound follows your active audio output, which may be your headphones.
 - **Montre → Notification de test** sends a fixed message. Confirm that you can see it before enabling audio battery alerts for the current watch session. These cover crossing 20% and reaching full charge. The browser has no access to notifications from other apps.
 - On Watch Pro 2 and Watch 3 Pro, **Outils → Importer un calendrier** previews selected .ics appointments as one-time watch reminders. You can load the file before opening the owner session. **Rappels** exports upcoming one-time reminders. This does not synchronize the watch calendar.
 - **Santé** shows trends over 7 or 30 days when history is available. You can export local CSV summaries without GPS. Keep the files private. See [health limits](docs/research/history-v8.md) and [watch controls](docs/research/watch-v8.md).
@@ -187,12 +189,16 @@ npm run test:compat
 npm run test:e2e
 ```
 
-Tests use simulated devices. For a new model, include the model code and which controls you verified on hardware. See [device profiles](src/device/models.ts), [Fast Pair IDs](src/device/variants.ts), [Bluetooth commands](src/device/settings.ts) and [the connection lifecycle](src/device/useDevice.ts).
+Use `npm run test:cmf` for the [community protocol checks](docs/research/watch-interop.md). The suite uses local examples and simulated devices. It needs no physical watch, credentials, account or Bluetooth radio. GitHub Actions also exercises the watch interface with a simulated Bluetooth connection in Chrome on Windows and macOS.
+
+For a new model, include the model code and which controls you verified on hardware. See [device profiles](src/device/models.ts), [Fast Pair IDs](src/device/variants.ts), [Bluetooth commands](src/device/settings.ts) and [the connection lifecycle](src/device/useDevice.ts).
 
 ## Credits and licence
 
 A huge thank you to the team behind [Ear (web)](https://github.com/radiance-project/ear-web). Their work on the original interface and Bluetooth connection flow gave us a starting point. Their reverse engineering of the protocol, device identifiers, model-specific commands and gestures made it possible to bring these controls to the web.
 
 Special thanks to [@Lisra-git](https://github.com/Lisra-git), who made the [first Ear (web) commit](https://github.com/radiance-project/ear-web/commit/e512d8b079b937c9178109a45cf824ffd5eb7bf9), RapidZapper for the original idea and backend work, [Bendix (@mrbrickstar)](https://github.com/mrbrickstar) for the original frontend, and everyone who contributed to [Ear (web)](https://github.com/radiance-project/ear-web/graphs/contributors). Please check out [their app](https://earweb.bttl.xyz/) and give the project a star if you find it useful.
+
+Thanks to the maintainers and contributors of [Gadgetbridge](https://gadgetbridge.org/gadgets/wearables/nothing/), [CMF Watch Client](https://nothing.community/d/65469), [CMF Companion](https://github.com/StoneHub/CMF-Companion), [CMF Watch Utils](https://cmf.arnv.dev/) and [Joshua Passos’s protocol notes](https://github.com/joshuapassos/CMF-Watch-Pro-2-BLE-Protocol) for publishing watch formats, test cases and hardware observations.
 
 Code is licensed under [AGPL v3](LICENSE). Product imagery, trademarks, icons and fonts retain their respective rights. See [third-party sources and licences](THIRD_PARTY.md).

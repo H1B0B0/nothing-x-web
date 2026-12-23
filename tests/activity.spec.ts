@@ -39,6 +39,94 @@ test("local GPX and D398 reports work offline and clear on close", async ({ page
   await section.click()
   await expect(page.getByText("36,7 kcal")).toHaveCount(0)
 })
+test("decoded watch files use the selected model offline and keep each day's latest counters", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto("/#model")
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  await page.reload()
+  await context.setOffline(true)
+  await page.getByText("Montres CMF", { exact: true }).click()
+  await page.getByText("Activité · Fichiers locaux").click()
+  const dialog = page.getByRole("dialog")
+  const file = dialog.getByLabel("Fichier d’activité")
+  const model = dialog.getByLabel("Montre d’origine")
+  await expect(model).toHaveCount(0)
+  await dialog.getByLabel("Format du fichier").selectOption("activity")
+  await expect(model).toHaveValue("D398")
+  const open = (buffer: Buffer) =>
+    file.setInputFiles({ name: "steps.bin", mimeType: "application/octet-stream", buffer })
+  const data = Buffer.alloc(96)
+  for (const [offset, time, steps] of [
+    [0, 1750000000, 502],
+    [32, 1750086400, 779],
+    [64, 1749999940, 324],
+  ]) {
+    data.writeUInt32LE(time, offset)
+    data.writeUInt32LE(steps, offset + 4)
+    data.writeUInt32LE(380, offset + 8)
+    data.writeUInt32LE(70, offset + 12)
+  }
+  await model.selectOption("D395")
+  await open(data)
+  await expect(dialog.getByText("779", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("Afficher en miles")).toHaveCount(0)
+  await dialog.getByLabel("Jour du bilan").selectOption("1")
+  await expect(dialog.getByText("502", { exact: true })).toBeVisible()
+  await model.selectOption("D399")
+  await expect(dialog.getByText("502", { exact: true })).toHaveCount(0)
+  data.writeUInt16LE(324, 32 + 14)
+  data.writeUInt16LE(452, 32 + 17)
+  await open(data)
+  await expect(dialog.getByText("70 kcal", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("452 kcal", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("0,38 km", { exact: true })).toBeVisible()
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThan(2)
+  await dialog.getByText("Effacer le bilan", { exact: true }).click()
+  await expect(dialog.getByText("452 kcal", { exact: true })).toHaveCount(0)
+  await expect(dialog.getByLabel("Jour du bilan")).toHaveCount(0)
+})
+test("the mobile sleep timeline shows real gaps and pages through recorded phases", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto("/#model")
+  await page.getByText("Montres CMF", { exact: true }).click()
+  await page.getByText("Activité · Fichiers locaux").click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Format du fichier").selectOption("sleep")
+  const data = Buffer.alloc(18 + 6 * 8)
+  const start = 1700000000
+  data.writeUInt32LE(start)
+  data.writeUInt32LE(start + 720, 4)
+  ;[180, 60, 60, 60].forEach((value, i) => data.writeUInt16LE(value, 8 + 2 * i))
+  ;[1, 2, 3, 4, 1, 1].forEach((stage, i) => {
+    data.writeUInt32LE(start + i * 120, 18 + 8 * i)
+    data.writeUInt16LE(60, 22 + 8 * i)
+    data.writeUInt16LE(stage, 24 + 8 * i)
+  })
+  await dialog.getByLabel("Fichier d’activité").setInputFiles({
+    name: "night.bin",
+    mimeType: "application/octet-stream",
+    buffer: data,
+  })
+  const graph = dialog.getByRole("img", { name: /Phases du sommeil/ })
+  await expect(graph).toHaveAttribute("viewBox", "0 0 720 80")
+  await expect(graph.locator("g").first().locator("path").last()).toHaveAttribute(
+    "d",
+    "M0 70h60M480 70h60M600 70h60",
+  )
+  await expect(dialog.getByText("Sans mesure").locator("..")).toContainText("6 min")
+  await expect(dialog.getByText("5 min", { exact: true })).toBeVisible()
+  await dialog.getByText("Détail des phases (6)").click()
+  await expect(dialog.locator("figure li")).toHaveCount(5)
+  await dialog.getByRole("button", { name: "Phases suivantes" }).click()
+  await expect(dialog.locator("figure li")).toHaveCount(1)
+  await expect(dialog.locator("figure li")).toContainText("Profond")
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThan(2)
+  await dialog.getByText("Effacer le bilan", { exact: true }).click()
+  await expect(graph).toHaveCount(0)
+})
 test("offline TCX shows timed pulse without GPS and rejects unsafe or malformed XML", async ({
   page,
   context,

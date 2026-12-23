@@ -1,5 +1,5 @@
 import { workouts, Tracks } from "./workouts.ts"
-import { records, type RecordKind } from "../watchData.ts"
+import { records, type RecordKind, type SleepSession } from "../watchData.ts"
 import { activity, coachCount } from "./measurements.ts"
 import type { Packet } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
@@ -22,9 +22,30 @@ type Day = {
   total?: number
   activityTime?: number
   sleepSeconds?: number
-  sleep?: { start: number; end: number; totals: number[] }[]
+  sleep?: SleepSession[]
   metrics: Partial<Record<Metric, { sum: number; count: number; min: number; max: number }>>
 }
+
+// D398 00DA may use a byte or a little-endian word after the timestamp.
+// Multiples of 40 fit both widths. Require one consistent layout for the
+// entire packet before allowing any of its samples into a daily average.
+function restingWidth(body: Uint8Array) {
+  const view = new DataView(body.buffer, body.byteOffset, body.length)
+  const now = Date.now() / 1000
+  function matches(width: 5 | 8) {
+    if (!body.length || body.length % width) return false
+    for (let i = 0; i < body.length; i += width) {
+      const time = view.getUint32(i, true)
+      const bpm = width === 5 ? body[i + 4] : view.getUint32(i + 4, true)
+      if (time < 1672531200 || time > now || bpm < 30 || bpm > 200) return false
+    }
+    return true
+  }
+  const compact = matches(5)
+  if (compact === matches(8)) return 0
+  return compact ? 5 : 8
+}
+
 export class History {
   private tracks?: Tracks
   private pulse = new Map<number, number>()
@@ -39,6 +60,7 @@ export class History {
     return (this.tracks ?? new Tracks()).match([...this.sessions.values()], this.pulse)
   }
   private days = new Map<string, Day>()
+  private phaseCount = 0
   private seen = new Set<string>()
   skipped = 0
   get count() {
@@ -83,7 +105,9 @@ export class History {
     const workoutHr = family === 0xe0
     const kind = workoutHr ? "hr" : kinds.get(family)
     if (command !== 1 || !kind) return
-    const size = kind === "sleep" ? body.length : kind === "activity" ? 32 : kind === "rest" ? 5 : 8
+    const restSize = kind === "rest" && id === "D398" ? restingWidth(body) : 5
+    const size =
+      kind === "sleep" ? body.length : kind === "activity" ? 32 : kind === "rest" ? restSize : 8
     if (!size || body.length % size || (id === "D399" && kind === "activity" && body.length > 192)) {
       this.skipped++
       return
@@ -91,7 +115,9 @@ export class History {
     for (let i = 0; i < body.length; i += size) {
       let rec
       try {
-        const view = new DataView(body.buffer, body.byteOffset + i, size)
+        // After full u32 validation the upper three bytes are known to be
+        // zero. Use the same five-byte resting sample reader for both forms.
+        const view = new DataView(body.buffer, body.byteOffset + i, kind === "rest" ? 5 : size)
         if (kind === "activity") rec = { kind: "activity" as const, ...activity(id, view) }
         else {
           const sample = records(kind, view)
@@ -102,24 +128,24 @@ export class History {
         this.skipped++
         continue
       }
-      if (workoutHr && rec.kind === "hr") {
-        if (this.pulse.size >= 50000 && !this.pulse.has(rec.start)) throw Error("Historique trop long.")
-        this.pulse.set(rec.start, rec.average)
-        continue
-      }
-      const key = kind + rec.start
-      if (this.seen.has(key)) continue
-      // Only 0053 carries ordinary manual/automatic readings. Workout
-      // samples were handled above, and resting pulse has its own record.
       if (rec.kind === "hr") {
         const bpm = rec.values[0]
         if (bpm < 30 || bpm > 240 || rec.start * 1000 > Date.now()) {
           this.skipped++
           continue
         }
-        if (!this.latestPulse || rec.start > this.latestPulse.time)
-          this.latestPulse = { time: rec.start, bpm }
+        if (workoutHr) {
+          if (this.pulse.size >= 50000 && !this.pulse.has(rec.start))
+            throw Error("Historique trop long.")
+          this.pulse.set(rec.start, bpm)
+          continue
+        }
       }
+      const key = kind + rec.start
+      if (this.seen.has(key)) continue
+      // Only ordinary 0053 samples can update the latest pulse.
+      if (rec.kind === "hr" && (!this.latestPulse || rec.start > this.latestPulse.time))
+        this.latestPulse = { time: rec.start, bpm: rec.values[0] }
       const time = new Date(1000 * (rec.kind === "activity" ? rec.start : rec.end))
       const date = new Date(+time - time.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
       if (this.seen.size >= 50000 || (!this.days.has(date) && this.days.size >= 365))
@@ -142,7 +168,12 @@ export class History {
           this.skipped++
           continue
         }
-        sessions.push({ start: rec.start, end: rec.end, totals: rec.totals })
+        const session: SleepSession = { start: rec.start, end: rec.end, totals: rec.totals }
+        if (rec.phases && this.phaseCount + rec.phases.length <= 50000) {
+          session.phases = rec.phases
+          this.phaseCount += rec.phases.length
+        }
+        sessions.push(session)
         day.sleepSeconds = (day.sleepSeconds ?? 0) + rec.totals[0] + rec.totals[1] + rec.totals[2]
       } else {
         const metric = (day.metrics[rec.kind] ??= {
