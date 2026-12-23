@@ -220,13 +220,16 @@ export function WatchDashboard({
   watch,
   watches,
   audio,
+  automatic,
 }: {
+  automatic: boolean
   watch: WatchInfo
   watches: Watches
   audio: AudioDevice[]
 }) {
   const [busy, setBusy] = useState(false)
   const [advanced, setAdvanced] = useState(false)
+  const [autoOpen, setAutoOpen] = useState(false)
   const commands = useRef<HTMLDetailsElement>(null)
   const [dashboard, setDashboard] = useState<HTMLDivElement | null>(null)
   const [healthRequest, setHealthRequest] = useState(0)
@@ -238,12 +241,20 @@ export function WatchDashboard({
     void hasPairing(watch.source.id)
       .catch(() => null)
       .then((value) => {
-        if (!stale) setPaired(value)
+        if (stale) return
+        setPaired(value)
+        watch.sessionPolicy.paired = value === true
+        // Only a previously stored association for this exact device can auto-open.
+        // Saving a first pairing already opens its session.
+        if (value && automatic && !watch.sessionPolicy.paused && commands.current) {
+          setAutoOpen(true)
+          commands.current.open = true
+        }
       })
     return () => {
       stale = true
     }
-  }, [canPair, watch.source.id])
+  }, [canPair, watch.source.id, automatic, watch.sessionPolicy])
   function openControls(health: boolean) {
     if (!commands.current) return
     commands.current.open = true
@@ -271,8 +282,8 @@ export function WatchDashboard({
           <div className="min-w-0 max-sm:text-center">
             <h1 className="title break-words max-sm:text-[23px]">{model?.name ?? watch.name}</h1>
             <p className="mt-2 flex items-center gap-2 text-sm text-black/65 max-sm:mt-1 max-sm:justify-center max-sm:text-soft">
-              <span className="size-2 rounded-full bg-green-700 max-sm:bg-emerald-500" /> Bluetooth
-              connecté
+              <span className="size-2 rounded-full bg-green-700 max-sm:bg-emerald-500" />
+              {sessionOpen ? "Session CMF ouverte" : "Bluetooth connecté"}
             </p>
           </div>
           <button
@@ -379,7 +390,11 @@ export function WatchDashboard({
             className="card scroll-mt-4 py-4 sm:py-4"
             onToggle={(e) => {
               setAdvanced(e.currentTarget.open)
-              if (!e.currentTarget.open) setHealthRequest(0)
+              if (!e.currentTarget.open) {
+                watch.sessionPolicy.paused = true
+                setHealthRequest(0)
+                setAutoOpen(false)
+              }
             }}
           >
             <RowTitle icon={SlidersHorizontal}>Réglages CMF</RowTitle>
@@ -389,7 +404,13 @@ export function WatchDashboard({
                   deviceId={watch.source.id}
                   image={watch.image}
                   paired={paired}
-                  setPaired={setPaired}
+                  autoOpen={autoOpen}
+                  automatic={automatic}
+                  policy={watch.sessionPolicy}
+                  setPaired={(value) => {
+                    watch.sessionPolicy.paired = value
+                    setPaired(value)
+                  }}
                   healthRequest={healthRequest}
                   reportLevel={setSessionLevel}
                   bluetoothLevel={watch.level}

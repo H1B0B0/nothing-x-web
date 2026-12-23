@@ -34,7 +34,8 @@ async function connect(page: Page) {
         },
       },
     })
-    const watch = make("watch-A")
+    const watch = Object.assign(new EventTarget(), make("watch-A"))
+    window.addEventListener("drop-watch", () => watch.dispatchEvent(new Event("gattserverdisconnected")))
     const other = make("watch-B")
     Object.defineProperty(navigator, "bluetooth", {
       value: {
@@ -102,3 +103,18 @@ for (const mode of ["removed", "ambiguous", "disabled"]) {
     },
   )
 }
+
+test("an unexpected loss never reconnects a Bluetooth grant without a saved CMF association", async ({
+  page,
+}) => {
+  await connect(page)
+  await expect(page.getByRole("button", { name: "Associer ma montre" })).toBeVisible()
+  await page.clock.install()
+  await page.evaluate(() => window.dispatchEvent(new Event("drop-watch")))
+  await expect(page.getByRole("button", { name: "Ajouter un appareil" })).toBeVisible()
+  await page.clock.fastForward(30_000)
+  expect(await page.evaluate(() => [sessionStorage.connections, sessionStorage.chooser])).toEqual([
+    "1",
+    "1",
+  ])
+})

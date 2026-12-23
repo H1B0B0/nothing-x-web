@@ -122,7 +122,13 @@ export function App() {
         </button>
       )}
       {watch && status !== "connecting" ? (
-        <WatchDashboard key={watch.source.id} watch={watch} watches={watches} audio={device.audio} />
+        <WatchDashboard
+          key={watch.source.id}
+          watch={watch}
+          watches={watches}
+          audio={device.audio}
+          automatic={device.automatic}
+        />
       ) : !device.hasControls ? (
         <Disconnected installed={app.installed} device={device} add={() => show("model")} />
       ) : (

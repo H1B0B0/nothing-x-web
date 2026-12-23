@@ -13,7 +13,7 @@ import type { Bytes } from "./frames.ts"
 import type { WatchModel } from "../watchModels.ts"
 import { pairD398 } from "./pairing.ts"
 import { hasPairing, preparePairStore, savePairing } from "./pairStore.ts"
-import { Channel, vendor } from "./channel.ts"
+import { type OnEnd, Channel, vendor } from "./channel.ts"
 import {
   contacts,
   editContact,
@@ -72,7 +72,7 @@ export class Session {
   constructor(
     server: BluetoothRemoteGATTServer,
     model: WatchModel["id"],
-    onEnd: (message: string) => void,
+    onEnd: OnEnd,
     onLateBattery?: (battery: Battery) => void,
     bluetoothLevel?: number,
   ) {
@@ -86,9 +86,9 @@ export class Session {
     )
       this.bluetoothLevel = bluetoothLevel
     this.server = server
-    this.channel = new Channel(server, (msg) => {
+    this.channel = new Channel(server, (msg, reason) => {
       this.close()
-      onEnd(msg)
+      onEnd(msg, reason)
     })
     if (model === "D398") {
       this.channel.onSetup = ({ family, command, body }) => {
@@ -165,9 +165,14 @@ export class Session {
     }
     return this.acceptBattery(power)
   }
-  private async firmwareQuery() {
-    const data = await this.channel.request(vendor, 0x8006, 6, bytes(), 1200)
+  private async firmwareQuery(payload: Bytes = bytes()) {
+    const data = await this.channel.request(vendor, 0x8006, 6, payload, 1200)
     if (data?.length === 4) this.firmwareSeen = true
+    return data?.length === 4
+  }
+  async checkLink() {
+    if (!this.authenticated || this.model !== "D398") return false
+    return this.firmwareQuery(bytes(0xa5))
   }
   async readStartup(probe = false): Promise<Battery | undefined> {
     this.waiting = false
@@ -212,15 +217,15 @@ export class Session {
     this.check()
     if (this.model === "D399" && (setting === "water" || setting === "standing")) {
       const cmd = setting === "standing" ? 0x90e0 : 0x90e1
-      const result = await this.channel.request(vendor, cmd, cmd + 0x1000, bytes(0))
+      const result = await this.channel.read(vendor, cmd, cmd + 0x1000, bytes(0))
       if (!result) throw Error(invalid)
       reminderV2(result)
       return result
     }
     const data =
       setting === "calls"
-        ? await this.channel.request(vendor, 0x9066, 0xa066, bytes(0))
-        : await this.channel.request(ids[setting], 2, 1)
+        ? await this.channel.read(vendor, 0x9066, 0xa066, bytes(0))
+        : await this.channel.read(ids[setting], 2, 1)
     if (!data) throw Error(invalid)
     if (setting === "sports") sports(data)
     else if (setting === "alarm") alarms(data)
@@ -289,8 +294,8 @@ export class Session {
     if (type === "replies" && this.model === "D395") throw Error(invalid)
     const data =
       type === "contacts"
-        ? await this.channel.request(0xd5, 2, 1)
-        : await this.channel.request(vendor, 0x9073, 0xa073, bytes(0))
+        ? await this.channel.read(0xd5, 2, 1)
+        : await this.channel.read(vendor, 0x9073, 0xa073, bytes(0))
     if (!data) throw Error(invalid)
     if (type === "contacts") contacts(data)
     else quickReplies(data)
@@ -315,7 +320,7 @@ export class Session {
     if ((section === "quick" || section === "quiet" || assignment) && this.model !== "D399")
       throw Error(invalid)
     const cmd = commands[section]
-    const b = await this.channel.request(
+    const b = await this.channel.read(
       vendor,
       cmd,
       cmd + 0x1000,
@@ -362,7 +367,7 @@ export class Session {
   async screenResolution() {
     this.check()
     if (this.model !== "D399") throw Error(invalid)
-    const data = await this.channel.request(vendor, 0x907f, 0xa07f, bytes(0))
+    const data = await this.channel.read(vendor, 0x907f, 0xa07f, bytes(0))
     if (data?.length !== 12) throw Error(invalid)
     // D399 1.0.1.77. Only the first pair is presented as the screen size.
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
@@ -373,7 +378,7 @@ export class Session {
   async faces() {
     this.check()
     if (this.model === "D395") throw Error(invalid)
-    const result = await this.channel.request(vendor, 0x9055, 0xa055, bytes(0))
+    const result = await this.channel.read(vendor, 0x9055, 0xa055, bytes(0))
     if (!result) throw Error(invalid)
     return installed(result)
   }
@@ -412,7 +417,8 @@ export class Session {
     return this.model === "D395" || this.model === "D398" || this.model === "D399"
   }
   listenFinder(action: (start: boolean) => void) {
-    this.check()
+    // This opt-in listener does not write to the watch or need its battery.
+    if (!(this.model === "D398" && this.authenticated && this.waiting)) this.check()
     if (!this.supportsFinder || this.channel.onFinder) throw Error(invalid)
     this.channel.onFinder = action
     return () => {
@@ -453,7 +459,7 @@ export class Session {
     this.check()
     const id = sensors[sensor]
     if (!Number.isInteger(id)) throw Error(invalid)
-    const data = await this.channel.request(0x9b, 2, 1, bytes(id))
+    const data = await this.channel.read(0x9b, 2, 1, bytes(id))
     if (data?.length !== 2 || data[0] !== id || data[1] > 1) throw Error(invalid)
     return data[1] === 1
   }
@@ -468,7 +474,7 @@ export class Session {
   async advancedSleep() {
     this.check()
     if (this.model !== "D399") throw Error(invalid)
-    const data = await this.channel.request(vendor, 0x9096, 0xa096, bytes(0))
+    const data = await this.channel.read(vendor, 0x9096, 0xa096, bytes(0))
     if (data?.length !== 2 || data[0] !== 1 || data[1] > 1) throw Error(invalid)
     return data[1] === 1
   }
@@ -486,7 +492,7 @@ export class Session {
   async pulseSetting() {
     this.check()
     if (this.model !== "D399") throw Error(invalid)
-    const data = await this.channel.request(vendor, 0x908c, 0xa08c, bytes(0, 1))
+    const data = await this.channel.read(vendor, 0x908c, 0xa08c, bytes(0, 1))
     if (!data) throw Error(invalid)
     const minutes = heartInterval(data)
     const editable = data.length === 10 && pulseMinutes.some((value) => value === minutes)
@@ -511,14 +517,14 @@ export class Session {
   async vitality() {
     this.check()
     if (this.model === "D395") throw Error(invalid)
-    const data = await this.channel.request(vendor, 0x9079, 0xa079, bytes(0))
+    const data = await this.channel.read(vendor, 0x9079, 0xa079, bytes(0))
     if (!data) throw Error(invalid)
     return vitality(data)
   }
   async workoutSnapshot() {
     this.check()
     if (this.model !== "D398" || this.channel.onWorkout) throw Error(invalid)
-    const data = await this.channel.request(vendor, 0x9078, 0xa078, bytes(0))
+    const data = await this.channel.read(vendor, 0x9078, 0xa078, bytes(0))
     if (!data) throw Error("Aucune réponse. Vérifiez qu’une séance liée est en cours.")
     return workoutSnapshot(data)
   }

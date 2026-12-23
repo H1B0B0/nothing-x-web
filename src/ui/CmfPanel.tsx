@@ -18,7 +18,7 @@ import {
 import { RowTitle, WatchNav, type WatchSection } from "./CmfNavigation"
 import { Planner } from "./CmfPlanner"
 import { Measurements, sportNames } from "./CmfMeasurements"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import DialEditor from "./DialEditor"
 import { watchModels, type WatchModel } from "../device/watchModels"
 import { forgetPairing, loadPairing } from "../device/cmf/pairStore"
@@ -449,6 +449,9 @@ export default function CmfPanel({
   deviceId,
   image,
   paired,
+  autoOpen,
+  automatic,
+  policy,
   setPaired,
   healthRequest,
   dashboard,
@@ -462,6 +465,9 @@ export default function CmfPanel({
   deviceId: string
   image?: string
   paired: boolean | null | undefined
+  autoOpen: boolean
+  automatic: boolean
+  policy: { paused: boolean }
   setPaired: (value: boolean) => void
   healthRequest: number
   dashboard: HTMLDivElement | null
@@ -478,8 +484,11 @@ export default function CmfPanel({
   const [test, setTest] = useState<"idle" | "sent" | "visible">("idle")
   const [music, setMusic] = useState(false)
   const [opened, setOpened] = useState(false)
-  const [active, setActive] = useState(false)
-  const [pairing, setPairing] = useState(false)
+  const [access, setAccess] = useState<"saved" | "pair" | "manual">()
+  const active = access !== undefined
+  const pairing = access === "pair"
+  const [resume, setResume] = useState<false | "visible" | "history">(false)
+  const [visible, setVisible] = useState(() => !document.hidden)
   const [battery, setBattery] = useState<Battery>()
   useEffect(() => {
     reportLevel(battery && !("standard" in battery) ? battery.level : undefined)
@@ -508,53 +517,95 @@ export default function CmfPanel({
     setTest("idle")
     setMusic(false)
     setSection(healthRequest ? "Santé" : "Montre")
-    setPairing(false)
-    setActive(false)
+    setAccess(undefined)
     setOpened(false)
     setBattery(undefined)
     setBusy(false)
     setStatus(message)
   }
-  useEffect(() => {
-    function hide() {
-      if (document.hidden) stop("Session fermée en arrière-plan.")
+  // Hiding always drops health data and listeners. Only a saved session that was
+  // active when hidden may be restored. An explicit stop or error stays closed.
+  const visibility = useEffectEvent(() => {
+    setVisible(!document.hidden)
+    if (document.hidden && current.current) {
+      setResume(access === "saved" && automatic && "visible")
+      stop("Session fermée en arrière-plan.")
     }
-    document.addEventListener("visibilitychange", hide)
+  })
+  useEffect(() => {
+    const changed = () => visibility()
+    document.addEventListener("visibilitychange", changed)
     return () => {
-      document.removeEventListener("visibilitychange", hide)
+      document.removeEventListener("visibilitychange", changed)
       current.current?.close()
       current.current = null
     }
   }, [])
   useEffect(() => {
-    if (!active) return
+    if (access !== "manual") return
     const expiry = setTimeout(() => stop("Session expirée."), 15 * 60 * 1000)
     return () => clearTimeout(expiry)
-  }, [active])
+  }, [access])
+  // An idle check never interrupts a user action or causes a health fetch.
+  const pendingCheck = useRef<Promise<void> | null>(null)
+  const [unanswered, setUnanswered] = useState(false)
+  useEffect(() => {
+    const session = current.current
+    if (!opened || !session || busy || music || access !== "saved") return
+    const timer = window.setInterval(() => {
+      if (document.hidden || current.current !== session || pendingCheck.current) return
+      pendingCheck.current = session
+        .checkLink()
+        .then((responded) => {
+          if (current.current === session) setUnanswered(!responded)
+        })
+        .catch(() => {})
+        .finally(() => {
+          pendingCheck.current = null
+        })
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, [opened, busy, music, access])
   const run: Run = async (job) => {
     const session = current.current
     if (!session || busy || document.hidden) return
     setBusy(true)
     setStatus("Échange avec la montre…")
     try {
+      if (pendingCheck.current) await pendingCheck.current
+      if (document.hidden || current.current !== session) return
       const message = await job(session)
-      if (current.current === session) setStatus(message)
+      if (current.current === session) {
+        setUnanswered(false)
+        setStatus(message)
+      }
     } catch (error) {
       if (current.current !== session) return
       const msg = error instanceof Error ? error.message : "Échange interrompu."
-      if (!battery && !(error instanceof ClockCheckError)) stop(msg)
+      if (!opened && !(error instanceof ClockCheckError)) stop(msg)
       else setStatus(msg)
     } finally {
       if (current.current === session) setBusy(false)
     }
   }
-  function start(mode: "pair" | "saved" | "manual") {
+  function start(mode: "pair" | "saved" | "manual", recovering = false) {
     if (busy || document.hidden || current.current) return
     const session = new Session(
       server,
       id,
-      (message) => {
-        if (current.current === session) stop(message)
+      (message, reason) => {
+        if (current.current !== session) return
+        stop(message)
+        // A failed stream needs a fresh channel. Reopen once, without
+        // repeating the transfer or replaying any user operation.
+        if (
+          reason === "history" &&
+          mode !== "manual" &&
+          automatic &&
+          server.connected &&
+          !document.hidden
+        )
+          setResume("history")
       },
       (level) => {
         if (current.current !== session) return
@@ -564,8 +615,8 @@ export default function CmfPanel({
       bluetoothLevel,
     )
     current.current = session
-    setPairing(mode === "pair")
-    setActive(true)
+    policy.paused = false
+    setAccess(mode)
     run(async (s) => {
       let data: Battery | undefined
       if (mode === "pair") {
@@ -577,7 +628,7 @@ export default function CmfPanel({
           () => {
             setPaired(true)
             if (current.current === s) {
-              setPairing(false)
+              setAccess("saved")
               setStatus("Montre associée. Lecture de la batterie…")
             }
           },
@@ -606,16 +657,28 @@ export default function CmfPanel({
         }
       }
       if (current.current === s) {
-        setPairing(false)
         setOpened(true)
         setBattery(data)
       }
+      if (recovering) return "Session rétablie. La synchronisation interrompue n’a pas été relancée."
       if (!data && bluetoothLevel !== undefined && id === "D398")
         return "Batterie disponible par Bluetooth. La montre n’a pas encore confirmé ses réglages CMF."
       if (!data) return pendingMessage(s)
       return mode === "pair" ? "Montre associée à ce navigateur." : ""
     })
   }
+  const startSaved = useEffectEvent(() => {
+    if (automatic && paired && id === "D398" && server.connected && !document.hidden)
+      start("saved", resume === "history")
+  })
+  useEffect(() => {
+    if (autoOpen) setResume("visible")
+  }, [autoOpen])
+  useEffect(() => {
+    if (!resume || !visible || busy) return
+    setResume(false)
+    startSaved()
+  }, [resume, visible, busy])
   async function forget() {
     if (
       active ||
@@ -638,7 +701,7 @@ export default function CmfPanel({
   }
   const manual = (
     <div className="space-y-3">
-      <p className={note}>La clé saisie reste en mémoire pendant la connexion.</p>
+      <p className={note}>La clé saisie reste en mémoire pendant cette session de 15 minutes maximum.</p>
       <input
         type="password"
         autoComplete="off"
@@ -661,13 +724,12 @@ export default function CmfPanel({
             <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.12em] text-soft">
               <span
                 className={
-                  pairing
-                    ? "size-1.5 rounded-full bg-accent motion-safe:animate-pulse"
-                    : "size-1.5 rounded-full bg-accent"
+                  opened
+                    ? "size-1.5 rounded-full bg-emerald-500"
+                    : "size-1.5 rounded-full bg-accent motion-safe:animate-pulse"
                 }
               />
-              {id} ·{" "}
-              {battery ? "Connectée" : pairing ? "Jumelage" : opened ? "Session ouverte" : "Ouverture"}
+              {id} · {pairing ? "Jumelage" : opened ? "Session ouverte" : "Ouverture"}
             </div>
             {battery &&
               ("standard" in battery ? (
@@ -691,13 +753,14 @@ export default function CmfPanel({
           </div>
           <button
             className="flex min-h-11 items-center gap-2 rounded-full bg-tile px-3 text-xs font-medium hover:brightness-110"
-            onClick={() =>
+            onClick={() => {
+              policy.paused = true
               stop(
                 pairing
                   ? "Demande interrompue. Refusez toute demande encore affichée sur la montre."
                   : undefined,
               )
-            }
+            }}
           >
             <Power size={15} aria-hidden="true" />
             {pairing ? "Annuler le jumelage" : busy ? "Interrompre et fermer" : "Fermer la session"}
@@ -709,9 +772,14 @@ export default function CmfPanel({
             {section === "Santé" ? "Accéder à mes mesures" : "Connexion à la montre"}
           </h3>
           <p className={note}>
-            La session dure 15 minutes. Masquer la page ou fermer ce panneau met fin à la session.
+            {id === "D398" && automatic
+              ? "Une montre associée ici se reconnecte à l’ouverture. Fermer ce panneau arrête la session."
+              : "Masquer la page ou fermer ce panneau met fin à la session."}
           </p>
         </div>
+      )}
+      {opened && unanswered && !busy && (
+        <p className={note}>La montre n’a pas répondu au dernier contrôle de liaison.</p>
       )}
       {status && (
         <div
@@ -722,8 +790,8 @@ export default function CmfPanel({
           <span className={pairing ? "text-sm font-medium" : ""}>{status}</span>
         </div>
       )}
-      {battery && current.current?.supportsFinder && (
-        <CmfFinder session={current.current} show={section === "Montre" && !music} />
+      {opened && current.current?.supportsFinder && (battery || id === "D398") && (
+        <CmfFinder session={current.current} show={(!battery || section === "Montre") && !music} />
       )}
       {music && current.current && <CmfPlayer session={current.current} exit={() => setMusic(false)} />}
       <fieldset hidden={music} disabled={busy} className="group min-w-0 space-y-4 disabled:opacity-60">
@@ -903,7 +971,7 @@ export default function CmfPanel({
         )}
         {battery && (
           <p className="text-center font-mono text-[10px] uppercase tracking-widest text-soft">
-            Session locale · 15 min max.
+            {access === "saved" ? "Session locale · Au premier plan" : "Session locale · 15 min max."}
           </p>
         )}
         {opened && !battery && !busy && (

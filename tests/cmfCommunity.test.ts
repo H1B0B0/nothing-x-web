@@ -104,8 +104,8 @@ test("the v2 reminder decoder never enables an old write and workout listeners n
   assert.deepEqual(
     stub.mock.calls.map((c) => c.arguments).filter((args) => args[0] !== 0x5c),
     [
-      [0xffff, 0x90e1, 0xa0e1, Uint8Array.of(0)],
-      [0xffff, 0x90e0, 0xa0e0, Uint8Array.of(0)],
+      [0xffff, 0x90e1, 0xa0e1, Uint8Array.of(0), "read"],
+      [0xffff, 0x90e0, 0xa0e0, Uint8Array.of(0), "read"],
     ],
   )
 })

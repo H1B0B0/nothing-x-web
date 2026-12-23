@@ -57,7 +57,7 @@ test("D399 screen query requires the complete six-word resolution reply", async 
   s.close()
   await assert.rejects(s.screenResolution())
   assert.equal(calls().length, invalid.length + 1)
-  for (const args of calls()) assert.deepEqual(args, [0xffff, 0x907f, 0xa07f, Uint8Array.of(0)])
+  for (const args of calls()) assert.deepEqual(args, [0xffff, 0x907f, 0xa07f, Uint8Array.of(0), "read"])
 })
 for (const id of ["D395", "D398"] as const) {
   test(id + " never requests the D399 screen resolution", async (t) => {
@@ -83,7 +83,7 @@ test("a D398 linked workout pulse is a single explicit snapshot, never a workout
   s.close()
   await assert.rejects(s.workoutSnapshot())
   assert.equal(calls().length, 8)
-  for (const call of calls()) assert.deepEqual(call, [0xffff, 0x9078, 0xa078, Uint8Array.of(0)])
+  for (const call of calls()) assert.deepEqual(call, [0xffff, 0x9078, 0xa078, Uint8Array.of(0), "read"])
 })
 for (const id of ["D395", "D399"] as const)
   test(id + " never requests the D398 linked workout pulse", async (t) => {
@@ -105,7 +105,7 @@ test("pulse interval uses a fresh snapshot, one update and an independent readba
   await s.battery()
   replies.push(pulse5, pulse10, pulse10)
   assert.deepEqual(await s.updateHeartInterval(5, 10), { minutes: 10, editable: true })
-  const get = [0xffff, 0x908c, 0xa08c, Uint8Array.of(0, 1)]
+  const get = [0xffff, 0x908c, 0xa08c, Uint8Array.of(0, 1), "read"]
   assert.deepEqual(calls(), [get, [0xffff, 0x908c, 0xa08c, Uint8Array.from(pulse10)], get])
 })
 test("blank, stale and short pulse reports cannot trigger a write", async (t) => {
@@ -118,14 +118,14 @@ test("blank, stale and short pulse reports cannot trigger a write", async (t) =>
   await assert.rejects(s.updateHeartInterval(5, 5))
   await assert.rejects(s.updateHeartInterval(5, 7))
   assert.equal(calls().length, 5)
-  for (const row of calls()) assert.deepEqual(row, [0xffff, 0x908c, 0xa08c, Uint8Array.of(0, 1)])
+  for (const row of calls()) assert.deepEqual(row, [0xffff, 0x908c, 0xa08c, Uint8Array.of(0, 1), "read"])
 })
 test("D399 sleep switch sends a boolean only after checking the original state", async (t) => {
   const { s, replies, calls } = watch(t)
   await s.battery()
   replies.push([1, 1], [1, 0], [1, 0])
   assert.equal(await s.updateAdvancedSleep(true, false), false)
-  const get = [0xffff, 0x9096, 0xa096, Uint8Array.of(0)]
+  const get = [0xffff, 0x9096, 0xa096, Uint8Array.of(0), "read"]
   assert.deepEqual(calls(), [get, [0xffff, 0x9096, 0xa096, Uint8Array.of(1, 0)], get])
   replies.push([1, 0])
   await assert.rejects(s.updateAdvancedSleep(true, false))
@@ -189,9 +189,9 @@ for (const model of ["D395", "D398", "D399"] as const) {
       replies.push([1, 1], [0], [1, 0])
       await s.changeMonitoring("pulse", true, false)
       assert.deepEqual(calls().slice(-3), [
-        [0x9b, 2, 1, Uint8Array.of(1)],
+        [0x9b, 2, 1, Uint8Array.of(1), "read"],
         [0x9b, 1, 3, Uint8Array.of(1, 0)],
-        [0x9b, 2, 1, Uint8Array.of(1)],
+        [0x9b, 2, 1, Uint8Array.of(1), "read"],
       ])
     },
   )

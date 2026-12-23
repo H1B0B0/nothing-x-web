@@ -212,7 +212,7 @@ test("pulse interval only queries a ready D399 and never sends an update", async
       [0x5c, 1, 1],
       [0x5c, 1, 1],
       [0x5c, 2, 1],
-      [0xffff, 0x908c, 0xa08c, Uint8Array.of(0, 1)],
+      [0xffff, 0x908c, 0xa08c, Uint8Array.of(0, 1), "read"],
     ],
   )
 })
@@ -239,7 +239,7 @@ test("only a ready D399 requests advanced sleep monitoring with a single zero", 
   }
   const reads = query.mock.calls.map((c) => c.arguments).filter((args) => args[0] !== 0x5c)
   assert.equal(reads.length, 7)
-  for (const args of reads) assert.deepEqual(args, [0xffff, 0x9096, 0xa096, Uint8Array.of(0)])
+  for (const args of reads) assert.deepEqual(args, [0xffff, 0x9096, 0xa096, Uint8Array.of(0), "read"])
 })
 test("automatic monitoring reads match each sensor, reject stale replies and use no setter", async (t) => {
   let reply = Uint8Array.of(1, 1)
@@ -264,7 +264,7 @@ test("automatic monitoring reads match each sensor, reject stale replies and use
         await assert.rejects(session.monitoring(sensor))
       }
       for (const call of query.mock.calls.slice(-7))
-        assert.deepEqual(call.arguments, [0x9b, 2, 1, Uint8Array.of(code)])
+        assert.deepEqual(call.arguments, [0x9b, 2, 1, Uint8Array.of(code), "read"])
     }
   }
 })

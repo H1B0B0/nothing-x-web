@@ -115,6 +115,12 @@ async function chooseWatch(
       return result
     }
     if (command === 0x804d) return reply(0x0004, Buffer.of(1))
+    if (family === 0xffff && command === 0x8006) {
+      expect([...payload]).toEqual([0xa5])
+      return []
+    }
+    if (family === 0x5c && command === 2) return []
+    if (family === 0xffff && command === 0x8005) return []
     if (family === 0x5c && command === 1) {
       if (!silent) return reply(1, Buffer.of(86, 0))
       silent = false
@@ -187,17 +193,28 @@ async function chooseWatch(
           }
         },
       }
-      const watch = {
+      const watch = Object.assign(new EventTarget(), {
         id: "synthetic-d398",
         name: "CMF Watch Pro 2",
-        gatt: { connect: async () => server },
-      }
+        gatt: {
+          connect: async () => {
+            sessionStorage.connects = String(Number(sessionStorage.connects || 0) + 1)
+            server.connected = true
+            return server
+          },
+        },
+      })
+      window.addEventListener("mock-loss", () => {
+        server.connected = false
+        watch.dispatchEvent(new Event("gattserverdisconnected"))
+      })
       Object.defineProperty(navigator, "bluetooth", {
         value: {
-          getDevices: async () => [],
+          getDevices: async () => (sessionStorage.restoreWatch ? [watch] : []),
           requestDevice: async (options: RequestDeviceOptions) => {
             if (!options.optionalServices?.includes(pairingService))
               throw Error("Missing pairing service permission")
+            sessionStorage.pickers = String(Number(sessionStorage.pickers || 0) + 1)
             return watch
           },
         },
@@ -267,6 +284,118 @@ test("D398 pairs only after wrist confirmation and can reopen locally without an
   expect(await savedPairing(page)).toBe("absent")
   expect(watch.commands).toEqual([0xffff8047, ...session, ...session])
   await watch.checkPrivacy()
+})
+
+async function visibility(page: Page, hidden: boolean) {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value })
+    document.dispatchEvent(new Event("visibilitychange"))
+  }, hidden)
+}
+
+test("D398 resumes a saved session on reload and foreground, never after manual stop", async ({
+  page,
+}) => {
+  const watch = await chooseWatch(page)
+  const battery = page.getByText(/Batterie CMF · 86 %/)
+  await watch.respond(true)
+  await expect(battery).toBeVisible()
+  await page.evaluate(() => {
+    sessionStorage.restoreWatch = "yes"
+  })
+  await page.reload()
+  await expect(battery).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText("Session CMF ouverte", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Ouvrir ma session" })).toHaveCount(0)
+  expect(watch.commands).toEqual([0xffff8047, ...session, ...session])
+  await page.getByRole("button", { name: "Écouter le pouls CMF" }).click()
+  await expect(page.getByText(/Écoute active pendant/)).toBeVisible()
+  await visibility(page, true)
+  await expect(watch.body).toHaveAttribute("data-commands", "off")
+  await expect(battery).toHaveCount(0)
+  await page.clock.install()
+  await visibility(page, false)
+  await expect(battery).toBeVisible()
+  await expect(page.getByText(/Écoute active pendant/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Activer la sonnerie depuis la montre" })).toBeVisible()
+  expect(watch.commands).toEqual([0xffff8047, ...session, ...session, ...session])
+  await page.clock.fastForward(16 * 60000)
+  await expect.poll(() => watch.commands.at(-1)).toBe(0xffff8006)
+  await page.clock.fastForward(2000)
+  await expect(page.getByText(/dernier contrôle de liaison/)).toBeVisible()
+  await expect(battery).toBeVisible()
+  await page.getByRole("button", { name: "Fermer la session", exact: true }).click()
+  await visibility(page, true)
+  await visibility(page, false)
+  await expect(page.getByRole("button", { name: "Ouvrir ma session" })).toBeVisible()
+  await expect(watch.body).toHaveAttribute("data-commands", "off")
+  expect(watch.commands).toEqual([0xffff8047, ...session, ...session, ...session, 0xffff8006])
+  await watch.checkPrivacy()
+})
+
+test("D398 reconnects the original paired watch only after the PWA returns to the foreground", async ({
+  page,
+}) => {
+  const watch = await chooseWatch(page)
+  const battery = page.getByText(/Batterie CMF · 86 %/)
+  await watch.respond(true)
+  await expect(battery).toBeVisible()
+  await page.clock.install()
+  const lose = () =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event("mock-loss"))
+    })
+  await visibility(page, true)
+  await expect(watch.body).toHaveAttribute("data-commands", "off")
+  await lose()
+  await page.clock.fastForward(8000)
+  await expect(battery).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.connects)).toBe("1")
+  await visibility(page, false)
+  await page.clock.fastForward(750)
+  await expect(battery).toBeVisible()
+  expect(await page.evaluate(() => [sessionStorage.pickers, sessionStorage.connects])).toEqual([
+    "1",
+    "2",
+  ])
+  expect(watch.commands).toEqual([0xffff8047, ...session, ...session])
+  await page.getByRole("button", { name: "Fermer la session", exact: true }).click()
+  await lose()
+  await page.clock.fastForward(8000)
+  await expect(battery).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.connects)).toBe("2")
+})
+
+test("D398 restores the saved channel only once after an interrupted stream without replaying history", async ({
+  page,
+}) => {
+  const watch = await chooseWatch(page)
+  await watch.respond(true)
+  const sync = page.getByRole("button", { name: "Synchroniser mes mesures" })
+  await expect(sync).toBeVisible()
+  page.once("dialog", (dialog) => dialog.accept())
+  await sync.click()
+  await expect(page.getByText(/Session rétablie/)).toBeVisible({ timeout: 12000 })
+  await expect(sync).toBeEnabled()
+  expect(watch.commands).toEqual([0xffff8047, ...session, 0x005c0002, 0xffff8005, ...session])
+  await watch.checkPrivacy()
+})
+
+test("D398 honors disabled automatic reconnection even when selected again", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("reconnect", "off")
+  })
+  const watch = await chooseWatch(page)
+  await watch.respond(true)
+  await expect(page.getByText(/Batterie CMF · 86 %/)).toBeVisible()
+  await page.getByLabel("Déconnecter la montre").click()
+  await page.getByRole("button", { name: "Ajouter un appareil", exact: true }).click()
+  await page.getByText("Montres CMF", { exact: true }).click()
+  await page.getByRole("button", { name: /D398/ }).click()
+  await expect(page.getByText("Montre associée ici")).toBeVisible()
+  await page.getByText("Accéder à ma montre").click()
+  await expect(page.getByRole("button", { name: "Ouvrir ma session" })).toBeVisible()
+  expect(watch.commands).toEqual([0xffff8047, ...session])
 })
 
 test("D398 keeps the pairing after a silent first battery query without setting the clock", async ({

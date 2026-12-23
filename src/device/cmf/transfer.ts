@@ -98,7 +98,10 @@ export class Transfer {
         hint: hint && (!data.latestPulse || data.latestPulse.time < hint.time) ? hint : undefined,
       }
     } catch (error) {
-      channel.close("Transfert interrompu. Session fermée pour éviter de mélanger les mesures.")
+      channel.close(
+        "Transfert interrompu. Session fermée pour éviter de mélanger les mesures.",
+        "history",
+      )
       throw error
     } finally {
       clearTimeout(timer)

@@ -17,6 +17,7 @@ async function connect(
   mode:
     | "ready"
     | "standard"
+    | "no-pulse"
     | "silent"
     | "retry"
     | "gated"
@@ -157,6 +158,7 @@ async function connect(
       return cmd === 0x90e0 ? reply(0xa0e0, [1, ...value]) : reply(0xa0e1, [...value])
     }
     if (cmd === 0x9078) {
+      if (mode === "no-pulse" && log.filter((id) => id === 0xffff9078).length === 1) return []
       expect(id).toBe("D398")
       expect([...payload]).toEqual([0])
       return reply(0xa078, [pulseRequests++ ? 0 : 115, ...Array(18).fill(0)])
@@ -169,6 +171,7 @@ async function connect(
       value.writeUInt32LE(121000, 5)
       return reply(0xa079, [...value])
     }
+    if (family === 0x9b && cmd === 2 && mode === "no-pulse" && payload[0] === 1) return []
     if (family === 0x9b && cmd === 2) return reply(1, [payload[0], monitoring.get(payload[0]) ?? 1])
     if (family === 0x9b && cmd === 1) {
       expect([...payload]).toEqual([1, 0])
@@ -644,6 +647,10 @@ test.describe("D398 startup after successful authentication", () => {
     const sync = page.getByRole("button", { name: "Synchroniser mes mesures" })
     await expect(sync).toBeVisible({ timeout: 11000 })
     await expect(page.getByText("Lire sur la montre")).toHaveCount(0)
+    await armFinder(page)
+    await events.finder!([1])
+    await expect(page.getByText("Sonnerie en cours")).toBeVisible()
+    await page.getByRole("button", { name: "Arrêter et désactiver la sonnerie" }).click()
     await sync.click()
     await expect(page.getByText("81 bpm")).toBeVisible()
     await expect(page.getByText(/1045 pas/)).toBeVisible()
@@ -782,6 +789,39 @@ for (const model of ["D395", "D399"]) {
     },
   )
 }
+
+test("D398 distinguishes local listening from watch requests, including a late first request", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const events: WatchEvents = {}
+  const log = await connect(page, "ready", "D398", events)
+  await armFinder(page)
+  const send = events.finder!
+  const waiting = page.getByText(/Aucune demande de sonnerie reçue/)
+  const received = page.getByText(/Demande reçue\. Sur la montre/)
+  const ringing = page.getByText("Sonnerie en cours")
+  await send([0], [1, 0], [2])
+  await expect(page.getByText(/En attente d’une demande/)).toBeVisible()
+  await page.clock.fastForward(16000)
+  await expect(waiting).toBeVisible()
+  await expect(ringing).toHaveCount(0)
+  await send([1])
+  await expect(ringing).toBeVisible()
+  await send([0], [1])
+  await expect(received).toBeVisible()
+  await page.clock.fastForward(16000)
+  await expect(received).toBeVisible()
+  await send([1])
+  await expect(ringing).toBeVisible()
+  await page.getByRole("button", { name: "Arrêter et désactiver la sonnerie" }).click()
+  await armFinder(page)
+  await expect(received).toHaveCount(0)
+  await page.getByRole("button", { name: "Arrêter et désactiver la sonnerie" }).click()
+  await page.clock.fastForward(16000)
+  await expect(waiting).toHaveCount(0)
+  expect(log.slice(4)).toEqual([])
+})
 
 test("hiding the page disarms the finder and closes its audio output", async ({ page }) => {
   await page.addInitScript(() => {
@@ -1200,6 +1240,42 @@ test("D399 reads both reminder windows using V2 and never offers a legacy write"
     await expect(page.getByRole("button", { name: "Enregistrer", exact: true })).toHaveCount(0)
   }
   expect(log.slice(4)).toEqual([0xffff90e0, 0xffff90e1])
+})
+
+test("D398 isolates a silent pulse request and discards its late reply without closing the session", async ({
+  page,
+}) => {
+  const events: WatchEvents = {}
+  const log = await connect(page, "no-pulse", "D398", events)
+  await section(page, "Santé")
+  await page.getByText("Pouls en séance · Expérimental").click()
+  const read = page.getByText("Lire le pouls de la séance")
+  await read.click()
+  await expect(page.getByText(/Aucun pouls reçu.*session reste ouverte/)).toBeVisible({ timeout: 9000 })
+  await expect(page.locator("body")).toHaveAttribute("data-listen", "1")
+  await read.click()
+  await expect(page.getByText(/Réponse précédente encore attendue/)).toBeVisible()
+  await page.getByText("Lire le score d’activité").click()
+  await expect(page.getByText("121 points")).toBeVisible()
+  await events.workout!(0xa078, [69, ...Array(18).fill(0)])
+  await expect(page.getByText("69 bpm")).toHaveCount(0)
+  await read.click()
+  await expect(page.getByText("115 bpm")).toBeVisible()
+  expect(log.slice(4)).toEqual([0xffff9078, 0xffff9079, 0xffff9078])
+})
+
+test("D398 missing heart monitoring reply leaves oxygen and stress available", async ({ page }) => {
+  const log = await connect(page, "no-pulse")
+  await section(page, "Santé")
+  await page.getByRole("button", { name: "Lire · Suivi cardiaque" }).click()
+  await expect(page.getByText(/Lecture sans réponse/)).toBeVisible({ timeout: 9000 })
+  await page.getByRole("button", { name: "Lire · Suivi SpO₂" }).click()
+  await expect(page.getByText("Suivi SpO₂ · activé")).toBeVisible()
+  await page.getByRole("button", { name: "Lire · Suivi du stress" }).click()
+  await expect(page.getByText("Suivi du stress · activé")).toBeVisible()
+  await page.getByRole("button", { name: "Lire · Suivi cardiaque" }).click()
+  await expect(page.getByText(/Réponse précédente encore attendue/)).toBeVisible()
+  expect(log.slice(4)).toEqual([0x9b0002, 0x9b0002, 0x9b0002])
 })
 
 test("D398 listens for active workout reports only while open, with zero outbound requests", async ({

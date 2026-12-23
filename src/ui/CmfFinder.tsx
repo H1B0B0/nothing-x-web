@@ -2,7 +2,18 @@ import { BellRing, Smartphone } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Session } from "../device/cmf/session"
 
-type State = "off" | "arming" | "ready" | "ringing" | "unavailable"
+const help = {
+  off: "Autorisez la montre à faire sonner cet appareil pendant 4 s, uniquement dans cette fenêtre visible. Le son peut sortir dans vos écouteurs.",
+  arming: "Activation…",
+  ready:
+    "En attente d’une demande. Sur la montre, lancez la recherche du téléphone. Gardez cette fenêtre visible.",
+  waiting:
+    "Aucune demande de sonnerie reçue. Gardez cette fenêtre visible et réessayez sur la montre. Si elle demande toujours une connexion à l’application, utilisez Nothing X.",
+  received:
+    "Demande reçue. Sur la montre, lancez la recherche du téléphone pour le faire sonner à nouveau.",
+  unavailable: "Son indisponible. Vérifiez la sortie audio et réessayez.",
+}
+type State = keyof typeof help | "ringing"
 
 // Schedule the end on the audio clock as well as a wall-clock timeout.
 function play(audio: AudioContext) {
@@ -38,7 +49,7 @@ function arm(session: Session, update: (state: State) => void) {
     clearTimeout(timer)
     silence?.()
     silence = undefined
-    if (!closed) update("ready")
+    if (!closed) update("received")
   }
   function close() {
     if (closed) return
@@ -55,11 +66,15 @@ function arm(session: Session, update: (state: State) => void) {
   }
   function receive(start: boolean) {
     if (closed || document.hidden || start === pressed) return
-    pressed = start
-    if (!start) return stop()
+    if (!start) {
+      pressed = false
+      return stop()
+    }
     if (performance.now() < next) return
     if (audio.state !== "running") return fail()
     try {
+      clearTimeout(timer)
+      pressed = true
       next = performance.now() + 10000
       silence = play(audio)
       timer = window.setTimeout(stop, 4000)
@@ -79,6 +94,7 @@ function arm(session: Session, update: (state: State) => void) {
       }
       unsubscribe = session.listenFinder(receive)
       update("ready")
+      timer = window.setTimeout(() => update("waiting"), 15000)
     })
     .catch(fail)
   return close
@@ -135,13 +151,7 @@ export function CmfFinder({ session, show }: { session: Session; show: boolean }
       </div>
       {!ringing && (
         <p className="text-xs leading-relaxed text-soft" aria-live="polite">
-          {state === "unavailable"
-            ? "Son indisponible. Vérifiez la sortie audio et réessayez."
-            : state === "arming"
-              ? "Activation…"
-              : state === "ready"
-                ? "Sur la montre, lancez la recherche du téléphone. Gardez cette fenêtre visible."
-                : "Autorisez la montre à faire sonner cet appareil pendant 4 s, uniquement dans cette fenêtre visible. Le son peut sortir dans vos écouteurs."}
+          {help[state]}
         </p>
       )}
     </div>

@@ -10,6 +10,24 @@ type Pending = {
   finish: (data?: Bytes) => void
   fail: () => void
 }
+export type OnEnd = (message: string, reason?: "history") => void
+// Android may reject overlapping CCCD changes, or let an old unsubscribe
+// complete after the next subscription. Serialize these operations per link.
+const subscriptions = new WeakMap<BluetoothRemoteGATTServer, Promise<void>>()
+function subscribeInOrder(server: BluetoothRemoteGATTServer, action: () => Promise<void>) {
+  const operation = (subscriptions.get(server) ?? Promise.resolve()).then(action)
+  subscriptions.set(
+    server,
+    operation.catch(() => {}),
+  )
+  return operation
+}
+
+function replyCode(family: number, reply: number, body: Bytes) {
+  // Monitoring flags share an opcode. Each reply includes its sensor ID.
+  const sensor = family === 0x9b && reply === 1 ? body[0] : 0
+  return (family * 65536 + reply) * 256 + sensor
+}
 const closed = "Session CMF interrompue."
 // A single request at a time. CMF replies do not carry a request ID.
 // Only matched replies from this GATT connection can advance setup.
@@ -22,18 +40,21 @@ export class Channel {
   private reading = Promise.resolve()
   private backlog = 0
   private pending?: Pending
+  // A read timeout only suspends the matching reply code. A delayed value must
+  // never complete another read, acknowledge a change or enter the workout view.
+  private delayed = new Set<number>()
   private confirmed = false
   private ended = false
   private lifetime = new AbortController()
   private subscribed = false
   private server: BluetoothRemoteGATTServer
-  private onEnd: (message: string) => void
+  private onEnd: OnEnd
   onSetup?: (packet: Packet) => void
   onPulse?: (body: Bytes) => void
   onEvent?: (packet: Packet) => void
   onWorkout?: (packet: Packet) => void
   onFinder?: (start: boolean) => void
-  constructor(server: BluetoothRemoteGATTServer, onEnd: (message: string) => void) {
+  constructor(server: BluetoothRemoteGATTServer, onEnd: OnEnd) {
     this.server = server
     this.onEnd = onEnd
   }
@@ -59,6 +80,7 @@ export class Channel {
           if (this.ended) return
           const { family, command, body } = packet
           if (family === vendor && command === 0xa061) throw Error()
+          if (this.delayed.delete(replyCode(family, command, body))) return
           const pending = this.pending
           if (
             pending?.armed &&
@@ -97,24 +119,28 @@ export class Channel {
       const key = await importKey(owner)
       this.check()
       this.key = key
-      const service = await this.server.getPrimaryService(0xfff0)
+      await subscribeInOrder(this.server, async () => {
+        this.check()
+        const service = await this.server.getPrimaryService(0xfff0)
+        this.check()
+        this.rx = await service.getCharacteristic(0xfff1)
+        this.check()
+        this.tx = await service.getCharacteristic(0xfff2)
+        this.check()
+        if (
+          !(this.rx.properties.notify || this.rx.properties.indicate) ||
+          !(this.tx.properties.write || this.tx.properties.writeWithoutResponse)
+        )
+          throw Error()
+        this.rx.addEventListener("characteristicvaluechanged", this.notify)
+        await this.rx.startNotifications()
+        if (this.ended) {
+          if (this.server.connected) await this.rx.stopNotifications()
+          throw Error(closed)
+        }
+        this.subscribed = true
+      })
       this.check()
-      this.rx = await service.getCharacteristic(0xfff1)
-      this.check()
-      this.tx = await service.getCharacteristic(0xfff2)
-      this.check()
-      if (
-        !(this.rx.properties.notify || this.rx.properties.indicate) ||
-        !(this.tx.properties.write || this.tx.properties.writeWithoutResponse)
-      )
-        throw Error()
-      this.rx.addEventListener("characteristicvaluechanged", this.notify)
-      await this.rx.startNotifications()
-      this.subscribed = true
-      if (this.ended) {
-        this.unsubscribe()
-        throw Error(closed)
-      }
       const identity = await this.request(
         vendor,
         0x8049,
@@ -140,14 +166,21 @@ export class Channel {
     }
   }
 
+  read(family: number, command: number, reply: number, body: Bytes = sentinel()) {
+    return this.request(family, command, reply, body, "read")
+  }
+
   async request(
     family: number,
     command: number,
     reply: number | null,
     body: Bytes = sentinel(),
-    timeout = 4500,
+    timeout: number | "read" = 4500,
   ) {
     this.check()
+    const code = reply === null ? undefined : replyCode(family, reply, body)
+    if (code !== undefined && this.delayed.has(code))
+      throw Error("Réponse précédente encore attendue. Les autres commandes restent disponibles.")
     if (this.pending || !this.key || !this.tx) throw Error("Canal indisponible.")
     const tx = this.tx,
       key = this.key
@@ -180,20 +213,36 @@ export class Channel {
         },
       }
       this.pending = job
-      const timer = setTimeout(() => {
-        if (!sent) this.close("Écriture Bluetooth interrompue.")
-        else if (
-          (family === 0x5c && (command === 1 || command === 2) && reply === 1) ||
-          (family === vendor && (command === 0x8004 || command === 0x8006 || command === 0x906b))
-        )
-          finish()
-        else if (family === vendor && command === 0x8005)
-          this.close(
-            "La montre n’a pas confirmé le transfert. Rouvrez la session pour éviter de mélanger les mesures.",
+      const timer = setTimeout(
+        () => {
+          if (!sent) this.close("Écriture Bluetooth interrompue.")
+          else if (timeout === "read" && code !== undefined) {
+            this.delayed.add(code)
+            this.pending = undefined
+            reject(
+              Error(
+                command === 0x9078 && family === vendor
+                  ? "Aucun pouls reçu. Vérifiez qu’une séance est active sur la montre. La session reste ouverte."
+                  : "Lecture sans réponse. La session reste ouverte pour les autres commandes.",
+              ),
+            )
+          } else if (
+            (family === 0x5c && (command === 1 || command === 2) && reply === 1) ||
+            (family === vendor && (command === 0x8004 || command === 0x8006 || command === 0x906b))
           )
-        else
-          this.close("Aucune confirmation de la montre. Session fermée pour éviter une réponse tardive.")
-      }, timeout)
+            finish()
+          else if (family === vendor && command === 0x8005)
+            this.close(
+              "La montre n’a pas confirmé le transfert. Rouvrez la session pour éviter de mélanger les mesures.",
+              "history",
+            )
+          else
+            this.close(
+              "Aucune confirmation de la montre. Session fermée pour éviter une réponse tardive.",
+            )
+        },
+        timeout === "read" ? 4500 : timeout,
+      )
       const send = async () => {
         const chunks = await frames(key, { family, command, body })
         for (const [index, bytes] of chunks.entries()) {
@@ -218,10 +267,14 @@ export class Channel {
   }
   private unsubscribe() {
     this.rx?.removeEventListener("characteristicvaluechanged", this.notify)
-    if (this.subscribed && this.server.connected) void this.rx?.stopNotifications().catch(() => {})
+    const rx = this.rx
+    if (rx && this.subscribed && this.server.connected)
+      void subscribeInOrder(this.server, async () => {
+        if (this.server.connected) await rx.stopNotifications()
+      })
     this.subscribed = false
   }
-  close(message?: string) {
+  close(message?: string, reason?: "history") {
     if (this.ended) return
     this.ended = true
     this.lifetime.abort()
@@ -235,6 +288,6 @@ export class Channel {
     this.onWorkout = undefined
     this.onFinder = undefined
     this.unsubscribe()
-    if (message) this.onEnd(message)
+    if (message) this.onEnd(message, reason)
   }
 }
