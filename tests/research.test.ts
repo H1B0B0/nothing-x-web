@@ -170,3 +170,31 @@ test("night mode and speaker spatial state guard EQ writes, Ear (3a) selects LDA
   assert.deepEqual(update("B190", { codec: 0 }, { codec: 1 }).write, [0xf01c, [2]])
   assert.throws(() => update("B190", {}, { codec: 1 }))
 })
+
+test("Ear (stick) only unlocks reduction and off after both version and mode reports", () => {
+  const reply = (v: string) => decode(frame(0x4042, ...new TextEncoder().encode(v)), {}, "B157")
+  const on = frame(0x401e, 1, 1, 0)
+  for (const v of ["", "1.0.1.99", "1.0.3.2", "1.0.2.", "1.0.2.1?", "1.0.2a.9"]) {
+    const state = reply(v)
+    assert.equal(profile("B157", state.firmware).anc, false)
+    assert.deepEqual(decode(on, state, "B157"), {})
+    assert.throws(() => update("B157", { ...state, anc: 5 }, { anc: 1 }))
+  }
+  const state = reply("1.0.2.30\0")
+  assert.equal(profile("B157", state.firmware).anc, true)
+  assert.equal(profile("B157", state.firmware).passThrough, false)
+  assert.throws(() => update("B157", state, { anc: 1 }))
+  assert.deepEqual(decode(frame(0x401e, 1, 7, 0), state, "B157"), {})
+  const ready = { ...state, ...decode(on, state, "B157") }
+  for (const anc of [2, 3, 4, 7]) assert.throws(() => update("B157", ready, { anc }))
+  assert.deepEqual(update("B157", ready, { anc: 5 }).write, [0xf00f, [1, 5, 0]])
+})
+
+test("a saved noise level never overrides or confirms the current ANC mode", () => {
+  const read = (...data: number[]) => decode(frame(0x401e, ...data), { anc: 1 }, "B173")
+  assert.deepEqual(read(1, 4, 0, 2, 1, 0), { anc: 4, lastAnc: 1 })
+  assert.deepEqual(read(2, 1, 0, 1, 254, 0), { anc: 7, lastAnc: 1 })
+  assert.deepEqual(read(2, 2, 0), { lastAnc: 2 })
+  assert.deepEqual(read(1, 4), {})
+  assert.deepEqual(read(1, 99, 0), {})
+})

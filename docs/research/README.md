@@ -70,6 +70,12 @@ SimpleEQEntity serializes five header bytes followed by 13 bytes per filter. EQE
 
 **Other transports.** NtCaseBleHostApi has a distinct case connection and message channel. NtStereoPeerHostApi exposes a separate speaker peer scan and connection. The app also contains Flutter references to recording transfers, Auracast, diagnostics and party mode. A serial connection to one audio device does not establish access to those other transports.
 
+### Noise control on Ear (stick)
+
+The B157 table contains three version rules. Only the rule starting at `*.*.2.0` advertises an ANC mask of 33. The device-specific Android check in `IOTEarStickWhite` requires the third version component to equal 2 and disables transparency. The web session asks for mode and level with C01E and selector 03 only after a compatible version response. An absent, malformed or unsupported response leaves writes disabled. The demo uses a simulated 1.0.2.0 version. Ear (stick) still needs verification on a physical device.
+
+The Android `DeviceNoiseReduction` parser separates the active mode (type 1) and the last reduction level (type 2) into three-byte records. The tabs in `ANCViewModel` follow type 1. Type 2 supplies the level to restore when returning to noise reduction. A type 2 event alone cannot confirm a mode change. The web app checks the remembered level against the model before resuming it.
+
 ### Local EQ exchange
 
 The Android share path uses earbase/equalizer/qrcode/QRCodeUtil, EQImportScanValidator and AdvanceEQFragment. The app builds a sequence of one-byte type, one-byte length and value records, then applies gzip and standard Base64. These are distinct from Bluetooth packets.

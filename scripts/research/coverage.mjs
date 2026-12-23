@@ -46,6 +46,10 @@ for (const [id, row] of Object.entries(inventory)) {
     const p = profile(base)
     const keys = audioOptions(base).map((o) => o.key)
     if (p.anc) subset.add("ancLevel")
+    if (base === "B157" && profile(base, "1.0.2.0").anc) {
+      subset.add("ancLevel")
+      subset.add("noiseReduction")
+    }
     if (p.presets.length) subset.add("eq")
     if (p.customMode) implemented.add("customEQ")
     if (p.dual) implemented.add("dualConnection")

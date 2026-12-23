@@ -7,7 +7,7 @@ import { queries, type State } from "../src/device/settings.ts"
 
 Object.defineProperty(globalThis, "window", { value: globalThis })
 
-async function fixture(t: TestContext, pauseAt?: number) {
+async function fixture(t: TestContext, pauseAt?: number, model: "B173" | "B157" = "B173") {
   let input!: ReadableStreamDefaultController<Uint8Array>
   const device = {
     requests: [] as Frame[],
@@ -45,7 +45,7 @@ async function fixture(t: TestContext, pauseAt?: number) {
       },
     }),
   }) as unknown as SerialPort
-  const session = new Session(port, "B173")
+  const session = new Session(port, model)
   t.after(() => session.close())
   session.onData = (state, pending) => Object.assign(device, { state, pending })
   session.onWarning = (s) => device.warnings.push(s)
@@ -170,4 +170,18 @@ test("repeat taps queue one fit test and only a fit notification ends it", async
   device.reply({ id: 0, command: 0xe00d, data: new Uint8Array() }, [0, 1])
   await setImmediate()
   assert.deepEqual(device.state.fit, [0, 1])
+})
+
+test("a late Ear (stick) version response starts a gated mode read even when the queue is empty", async (t) => {
+  const { device } = await fixture(t, 0xc042, "B157")
+  const version = device.requests.find((r) => r.command === 0xc042)!
+  await setTimeout(165)
+  assert.equal(
+    device.requests.some((r) => r.command === 0xc01e),
+    false,
+  )
+  device.reply(version, [...new TextEncoder().encode("1.0.2.20")])
+  await setImmediate()
+  assert.deepEqual([...device.requests.find((r) => r.command === 0xc01e)!.data], [3])
+  assert.equal(device.state.anc, 1)
 })

@@ -236,7 +236,11 @@ export function useDevice(onAudioSelected: () => void) {
 
   function change(next: Change) {
     try {
-      if (status === "demo") setSimulation({ ...state, ...update(model, state, next).patch })
+      if (status === "demo") {
+        const patch = update(model, state, next).patch
+        if (patch.anc && patch.anc < 5) patch.lastAnc = patch.anc
+        setSimulation({ ...state, ...patch })
+      }
       active?.session.change(next)
     } catch {
       warn("Réglage indisponible sur cet appareil.")
@@ -245,7 +249,7 @@ export function useDevice(onAudioSelected: () => void) {
   return {
     model,
     product: product?.model === model ? product : null,
-    profile: profile(model),
+    profile: profile(model, state.firmware),
     state,
     pending,
     timings: active?.timings ?? {},

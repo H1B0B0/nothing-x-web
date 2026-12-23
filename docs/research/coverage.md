@@ -4,7 +4,7 @@ The Android tables contain **27 product names** across **31 hardware references*
 
 Across 55 configuration records, the audit counts 91 distinct capability fields and 113 model and button combinations. Each combination uses a device, button and gesture tuple. Left and right configurations can share a template.
 
-Of 373 model and capability pairs, 102 have a corresponding control in the PWA, 117 have partial coverage and 154 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
+Of 373 model and capability pairs, 102 have a corresponding control in the PWA, 119 have partial coverage and 152 have no matching control. These are static code mappings. They do not measure feature parity or hardware test results.
 
 A field counts once per hardware reference if any configuration enables it. A capability can depend on region, version, phone or a paired service. Missing fields are unknown. Battery, device information and latency are common examples of controls that can work without a positive flag. The watch dashboard reads standard Bluetooth data separately from the private watch functions listed here.
 
@@ -68,8 +68,8 @@ Partial includes existing hearing profiles without a calibration wizard, presets
 ### Ear (stick) · B157
 
 - **Mapped (1)** customEQ
-- **Partial (2)** advancedEq, controls
-- **Missing (2)** ancLevel, noiseReduction
+- **Partial (4)** advancedEq, ancLevel, controls, noiseReduction
+- **Missing (0)** —
 
 ### Ear (a) · B162
 

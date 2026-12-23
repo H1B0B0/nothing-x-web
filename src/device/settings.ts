@@ -8,7 +8,7 @@ import {
   type Band,
 } from "./bands.ts"
 import { audioOptions, readOption, writeOption, type OptionsState } from "./audioOptions.ts"
-import { profile, type Model } from "./models.ts"
+import { profile, stickNoiseReduction, type Model } from "./models.ts"
 import type { Frame, Request } from "./protocol.ts"
 
 export type Gesture = { side: number; common: number; type: number; action: number }
@@ -20,6 +20,7 @@ export type State = OptionsState & {
   colorId?: number
   features?: number
   anc?: number
+  lastAnc?: number
   eq?: number
   fit?: "running" | "timeout" | number[]
   bands?: Band[]
@@ -36,13 +37,15 @@ export type State = OptionsState & {
   leds?: string[]
 }
 export function demo(model: Model): State {
-  const p = profile(model)
+  const firmware = model === "B157" ? "1.0.2.0" : undefined
+  const p = profile(model, firmware)
   const cell = (percent: number) => ({ percent, charging: false })
   if (p.readOnly) return { battery: Object.fromEntries(p.batteryIds.map((id) => [id, cell(80)])) }
   return {
     battery: Object.fromEntries(
       p.batteryIds.map((id) => [id, cell(id === 4 ? 65 : id === 2 ? 90 : 85)]),
     ),
+    ...(firmware ? { firmware } : {}),
     anc: p.anc ? 1 : undefined,
     eq: 0,
     ...(p.customMode ? demoSimple() : {}),
@@ -117,18 +120,27 @@ export function decode({ command, data: d }: Frame, current: State, model?: Mode
       return d.length === 1 && d[0] !== 0 ? { colorId: d[0] } : {}
     case 0xc00d:
       return d.length <= 4 ? { features: d.reduceRight((sum, n) => sum * 256 + n, 0) } : {}
-    case 0xc042:
-      return { firmware: new TextDecoder().decode(d.slice(0, 64)).replace(/[^a-zA-Z0-9._-]/g, "") }
+    case 0xc042: {
+      const version = new TextDecoder().decode(d.slice(0, 64)).replace(/\0+$/, "")
+      if (model === "B157" && !stickNoiseReduction(version)) {
+        return { firmware: version.replace(/[^a-zA-Z0-9._-]/g, "_"), anc: undefined }
+      }
+      return { firmware: version.replace(/[^a-zA-Z0-9._-]/g, "") }
+    }
     case 0xe003:
     case 0xc01e: {
-      let anc = current.anc
-      for (let i = 0; i + 1 < d.length; i += 3) {
+      // Type 2 selects the level to restore. Only type 1 confirms the current mode.
+      if (d.length % 3 !== 0 || (model === "B157" && !stickNoiseReduction(current.firmware))) return {}
+      const patch: State = {}
+      for (let i = 0; i < d.length; i += 3) {
         const value = d[i + 1]
-        if (d[i] === 1 && [0, 1, 2, 3, 4, 5, 7, 254].includes(value))
-          anc = value === 254 ? 7 : value || 5
-        if (d[i] === 2 && anc && anc <= 4 && value >= 1 && value <= 4) anc = value
+        if (d[i] === 2 && value >= 1 && value <= 4) patch.lastAnc = value
+        if (d[i] !== 1) continue
+        const anc = value === 254 ? 7 : value || 5
+        if (model === "B157" && ![1, 5].includes(anc)) return {}
+        if ([1, 2, 3, 4, 5, 7].includes(anc)) patch.anc = anc
       }
-      return { anc }
+      return patch
     }
     case 0xc01f:
     case 0xc050:
@@ -222,6 +234,7 @@ export type Change = Partial<
     | "colorId"
     | "features"
     | "filters"
+    | "lastAnc"
   >
 > & { gesture?: Gesture }
 export function update(
@@ -229,7 +242,7 @@ export function update(
   state: State,
   change: Change,
 ): { write: Request; read: number; patch: State } {
-  const p = profile(model)
+  const p = profile(model, state.firmware)
   if (p.readOnly) throw Error("Profil en lecture seule")
   if (
     (change.eq !== undefined || change.gains) &&
@@ -267,7 +280,12 @@ export function update(
   }
   if ((state.studio && (anc !== undefined || eq !== undefined)) || (state.advanced && eq !== undefined))
     throw Error("Mode audio incompatible")
-  if (anc !== undefined && p.anc && state.anc !== undefined && [...p.levels, 5, 7].includes(anc))
+  if (
+    anc !== undefined &&
+    p.anc &&
+    state.anc !== undefined &&
+    (p.levels.includes(anc) || anc === 5 || (anc === 7 && p.passThrough))
+  )
     return setting([0xf00f, [1, anc, 0]], 0xc01e, { anc })
   if (
     eq !== undefined &&

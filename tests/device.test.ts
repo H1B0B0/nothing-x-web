@@ -37,9 +37,10 @@ test("push without the CRC flag and unknown charge", () => {
   assert.deepEqual(decode(frame(0x4018, 2, 2, 1, 3, 1), {}), {})
 })
 test("partial ANC pushes cannot switch off-state back on", () => {
-  assert.deepEqual(decode(frame(0x6003, 2, 2, 0), { anc: 5 }), { anc: 5 })
+  const previous = { anc: 5 }
+  assert.deepEqual({ ...previous, ...decode(frame(0x6003, 2, 2, 0), previous) }, { anc: 5, lastAnc: 2 })
   assert.deepEqual(decode(frame(0x401e, 1, 254, 0), {}), { anc: 7 })
-  assert.deepEqual(decode(frame(0x401e, 1, 1, 0, 2, 3, 0), {}), { anc: 3 })
+  assert.deepEqual(decode(frame(0x401e, 1, 1, 0, 2, 3, 0), {}), { anc: 1, lastAnc: 3 })
 })
 test("profile-specific settings are unavailable until read", () => {
   for (const id of Object.keys(devices) as Model[]) {

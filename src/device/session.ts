@@ -1,5 +1,5 @@
 import { Decoder, encode, type Request } from "./protocol.ts"
-import { profile, type Model } from "./models.ts"
+import { profile, stickNoiseReduction, type Model } from "./models.ts"
 import { decode, queries, update, type State, type Change } from "./settings.ts"
 
 export type Preview = Pick<State, "anc" | "eq" | "bass">
@@ -216,6 +216,7 @@ export class Session {
   }
 
   private readRequest(command: number): Request {
+    if (this.model === "B157" && command === 0xc01e) return [command, [3]]
     return command === 0xc04d || command === 0xc06d ? [command, [255]] : [command]
   }
   private async exchange(request: Request, timeout = 120) {
@@ -282,6 +283,7 @@ export class Session {
             for (const key of Object.keys(patch) as (keyof State)[]) {
               if (patch[key] !== undefined) this.revisions.set(key, (this.revisions.get(key) ?? 0) + 1)
             }
+            if (this.model === "B157" && stickNoiseReduction(patch.firmware)) this.reads.add(0xc01e)
             if (patch.fit) clearTimeout(this.fitTimer)
             if (patch.eq !== undefined) {
               if (patch.eq === profile(this.model).customMode) this.reads.add(0xc044)
@@ -294,6 +296,7 @@ export class Session {
             if (patch.precision === 0) delete this.state.precisionBands
             if (patch.advanced === 1) this.reads.add(0xc04d)
             if (patch.advanced === 0) delete this.state.bands
+            if (patch.anc && patch.anc < 5 && !patch.lastAnc) patch.lastAnc = patch.anc
             this.state = { ...this.state, ...patch }
             if (patch.firmware || (patch.battery && Object.keys(patch.battery).length > 0)) {
               clearTimeout(this.timeout)
@@ -303,6 +306,8 @@ export class Session {
               this.ready = true
             }
             this.publish()
+            // Late replies may enqueue follow-up reads after the initial queue emptied.
+            if (this.reads.size) this.pump()
           }
         }
       }

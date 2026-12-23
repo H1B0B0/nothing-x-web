@@ -5,31 +5,35 @@ import type { Device } from "../device/useDevice"
 import { Wave } from "./Graphics"
 import { Switch, Toggle } from "./Controls"
 
-export function NoiseModes({ device: { state, change, pending } }: { device: Device }) {
+export function NoiseModes({ device: { state, change, pending, profile } }: { device: Device }) {
   const active = (state.anc ?? 5) < 5
+  const remembered = active ? state.anc : state.lastAnc
+  const resume = remembered && profile.levels.includes(remembered) ? remembered : 1
   return (
-    <div className="grid grid-cols-3 gap-1">
+    <div className={profile.passThrough ? "grid grid-cols-3 gap-1" : "grid grid-cols-2 gap-1"}>
       {(
         [
           ["Réduction", AudioLines, 1],
           ["Transparence", Ear, 7],
           ["Désactivé", CircleOff, 5],
         ] as const
-      ).map(([label, Icon, n]) => (
-        <button
-          key={n}
-          disabled={!state.anc || !!state.studio}
-          aria-busy={pending.anc !== undefined && (n === 1 ? active : n === state.anc)}
-          className="group flex flex-col items-center gap-2 bg-transparent text-xs sm:text-sm"
-          aria-pressed={n === 1 ? active : n === state.anc}
-          onClick={() => change({ anc: n })}
-        >
-          <span className="grid size-16 place-items-center rounded-full bg-tile group-aria-busy:ring-2 group-aria-busy:ring-offset-2 group-aria-busy:ring-offset-panel group-aria-busy:ring-accent/50 group-hover:brightness-125 group-aria-pressed:bg-accent group-aria-pressed:text-white sm:size-[72px]">
-            <Icon size={28} strokeWidth={1.6} />
-          </span>
-          {label}
-        </button>
-      ))}
+      )
+        .filter(([, , n]) => profile.passThrough || n !== 7)
+        .map(([label, Icon, n]) => (
+          <button
+            key={n}
+            disabled={!state.anc || !!state.studio}
+            aria-busy={pending.anc !== undefined && (n === 1 ? active : n === state.anc)}
+            className="group flex flex-col items-center gap-2 bg-transparent text-xs sm:text-sm"
+            aria-pressed={n === 1 ? active : n === state.anc}
+            onClick={() => change({ anc: n === 1 ? resume : n })}
+          >
+            <span className="grid size-16 place-items-center rounded-full bg-tile group-aria-busy:ring-2 group-aria-busy:ring-offset-2 group-aria-busy:ring-offset-panel group-aria-busy:ring-accent/50 group-hover:brightness-125 group-aria-pressed:bg-accent group-aria-pressed:text-white sm:size-[72px]">
+              <Icon size={28} strokeWidth={1.6} />
+            </span>
+            {label}
+          </button>
+        ))}
     </div>
   )
 }

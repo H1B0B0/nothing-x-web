@@ -185,7 +185,11 @@ export const revisions: Partial<Record<Model, string>> = {
   B186: "B198",
   B173: "B201",
 }
-export function profile(model: Model) {
+// IOTEarStickWhite only advertises noise reduction on the x.x.2.x branch.
+export function stickNoiseReduction(version?: string) {
+  return /^\d+\.\d+\.2\.\d+$/.test(version ?? "")
+}
+export function profile(model: Model, version?: string) {
   const readOnly = model === "B191"
   const speaker = model.startsWith("E")
   const modes = [
@@ -217,13 +221,17 @@ export function profile(model: Model) {
     slots: slots(model),
     inEar:
       !readOnly && !speaker && !["B193", "B164", "B174", "B185", "B175", "B189", "B186"].includes(model),
-    anc: !readOnly && !speaker && !["B174", "B189", "B157"].includes(model),
+    anc:
+      model === "B157"
+        ? stickNoiseReduction(version)
+        : !readOnly && !speaker && !["B174", "B189"].includes(model),
+    passThrough: model !== "B157",
     levels:
       model === "B181"
         ? [3, 1]
         : model === "B163"
           ? [3, 2, 1]
-          : model === "B168" || model === "B185"
+          : model === "B168" || model === "B185" || model === "B157"
             ? [1]
             : [3, 2, 1, 4],
     presets: readOnly ? [] : modes ? listening : standard,

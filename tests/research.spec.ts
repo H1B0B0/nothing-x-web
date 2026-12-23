@@ -132,3 +132,24 @@ test("watch channel check reads only properties and copies no device name or per
   )
   expect(await page.locator("body").getAttribute("data-unexpected")).toBeNull()
 })
+
+test("returning from transparency restores strength and Ear (stick) has a two-way selector", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await page.getByRole("button", { name: "Essayer la démo" }).click()
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  await button("Adaptatif").click()
+  await button("Transparence").click()
+  await button("Réduction").click()
+  await expect(button("Adaptatif")).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: /Appareil/ }).click()
+  await page.getByRole("searchbox").fill("stick")
+  await page.getByRole("button", { name: /B157/ }).click()
+  await page.keyboard.press("Escape")
+  await expect(button("Transparence")).toHaveCount(0)
+  await button("Désactivé").first().click()
+  await expect(button("Réduction")).toHaveAttribute("aria-pressed", "false")
+  await button("Réduction").click()
+  await expect(button("Réduction")).toHaveAttribute("aria-pressed", "true")
+})
