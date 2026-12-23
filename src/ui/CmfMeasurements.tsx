@@ -1,14 +1,13 @@
+import { createPortal } from "react-dom"
+import { HealthSensors } from "./CmfMonitoring"
 import { useState } from "react"
 import { WorkoutPulse } from "./CmfWorkoutPulse"
 import { HeartPulse } from "lucide-react"
 import type { WatchModel } from "../device/watchModels"
 import { Trends } from "./CmfTrends"
-import { SleepTimeline } from "./SleepTimeline"
-import { Select } from "./Controls"
+import { DaySummary } from "./CmfDay"
 import type { Run } from "./CmfPanel"
 import type { Session } from "../device/cmf/session"
-import { gpx } from "../device/cmf/workouts"
-import { recordNames } from "../device/watchData"
 import { pulseMinutes } from "../device/cmf/measurements"
 import { sportNames } from "../device/cmf/sports"
 
@@ -18,10 +17,6 @@ const action = "pill bg-tile"
 const note = "text-xs leading-relaxed text-soft"
 const group = "space-y-3 border-t border-soft/15 pt-4"
 export { sportNames }
-const clock = (time: number) =>
-  new Date(time * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-const pace = (seconds: number) =>
-  Math.floor(seconds / 60) + " min " + String(seconds % 60).padStart(2, "0") + " s/km"
 type Pulse = NonNullable<Result["latestPulse"]>
 
 function PulseReading({ sample }: { sample: Pulse }) {
@@ -76,34 +71,6 @@ function ActiveScore({ run }: { run: Run }) {
         </div>
       )}
     </div>
-  )
-}
-function Sleep({ day }: { day: Result["rows"][number] }) {
-  const [open, toggle] = useState(false)
-  const [index, select] = useState(0)
-  if (!day.sleep?.length) return null
-  const sessions = day.sleep.slice().sort((a, b) => a.start - b.start)
-  const session = sessions[index] ?? sessions[0]
-  return (
-    <details className="space-y-2" onToggle={(e) => toggle(e.currentTarget.open)}>
-      <summary className="cursor-pointer">
-        Sommeil · {Math.round((day.sleepSeconds ?? 0) / 60)} min
-      </summary>
-      {open && sessions.length > 1 && (
-        <Select
-          aria-label="Période de sommeil"
-          value={index}
-          onChange={(e) => select(Number(e.target.value))}
-        >
-          {sessions.map(({ start, end }, i) => (
-            <option value={i} key={start}>
-              {clock(start)} – {clock(end)}
-            </option>
-          ))}
-        </Select>
-      )}
-      {open && <SleepTimeline session={session} key={session.start} />}
-    </details>
   )
 }
 function Week({ sessions }: { sessions: Result["workouts"] }) {
@@ -223,25 +190,96 @@ export function Measurements({
   run,
   id,
   visible,
+  dashboard,
+  busy,
 }: {
   run: Run
   id: WatchModel["id"]
   visible: boolean
+  dashboard: HTMLDivElement | null
+  busy: boolean
 }) {
   const [routes, setRoutes] = useState(false)
   const [result, setResult] = useState<Result>()
-  const [count, setCount] = useState(0)
+  const [progress, setProgress] = useState<{ count: number; latest?: Pulse }>()
+
+  function sync() {
+    const warning = routes ? " Le transfert inclut vos parcours GPS." : ""
+    if (
+      !confirm(
+        "Lire les données de santé de la montre dans cette fenêtre ?" +
+          warning +
+          " Cette lecture peut réduire les données disponibles pour une autre application.",
+      )
+    )
+      return
+    run(async (s) => {
+      setResult(undefined)
+      dashboard?.scrollIntoView({ block: "start" })
+      setProgress({ count: 0 })
+      try {
+        const data = await s.history((count, latest) => setProgress({ count, latest }), routes)
+        setResult(data)
+        return "Transfert terminé · " + data.count + " relevés · " + data.skipped + " éléments ignorés"
+      } finally {
+        setProgress(undefined)
+      }
+    })
+  }
+
+  const latest = progress?.latest ?? result?.latestPulse
+  const status = (
+    <>
+      {progress && (
+        <p role="status" className={note}>
+          Lecture en cours · {progress.count} relevés. Gardez cette fenêtre ouverte.
+        </p>
+      )}
+      {latest && <PulseReading sample={latest} />}
+      {result && !latest && (
+        <p className={note}>Aucune mesure de pouls hors séance dans les données reçues.</p>
+      )}
+      {result && (
+        <div className="space-y-5">
+          <DaySummary rows={result.rows} workouts={result.workouts} id={id} />
+          <Week sessions={result.workouts} />
+          {result.coachEntries !== undefined && (
+            <p className={note}>
+              Programme du coach · {result.coachEntries} élément{result.coachEntries === 1 ? "" : "s"}{" "}
+              sur la montre
+            </p>
+          )}
+          <details className="space-y-3">
+            <summary className="cursor-pointer py-2 font-medium">Tendances sur 7 ou 30 jours</summary>
+            <Trends rows={result.rows} workouts={result.workouts} />
+          </details>
+        </div>
+      )}
+    </>
+  )
   return (
     <section className={group}>
-      <h3>Activité et santé</h3>
+      {dashboard &&
+        createPortal(
+          <>
+            <button className={primary} disabled={busy} onClick={sync}>
+              {progress ? "Synchronisation…" : "Synchroniser mes mesures"}
+            </button>
+            {status}
+          </>,
+          dashboard,
+        )}
+      <h3 className="text-lg font-medium">Activité et santé</h3>
       <p className={note}>
-        Lisez l’historique pour voir la dernière mesure de pouls disponible. Le transfert peut modifier
-        ce qui reste à synchroniser avec une autre application. Gardez cette fenêtre visible. Les
-        résultats disparaissent à la fermeture de la session.
+        Pour un nouveau relevé, ouvrez « Fréquence cardiaque » sur la montre. Une fois la mesure
+        terminée, récupérez-la ici. Le bilan reste dans cette fenêtre jusqu’à la fermeture de la session.
       </p>
-      {id !== "D395" && <ActiveScore run={run} />}
+      <button className={primary} onClick={sync}>
+        Lire mon historique
+      </button>
+      {!dashboard && status}
       {visible && id === "D398" && <WorkoutPulse run={run} />}
-      {id === "D399" && <Monitoring run={run} />}
+      {visible && <HealthSensors run={run} />}
       <label className="flex items-start gap-2">
         <input
           className="size-5 shrink-0"
@@ -259,166 +297,13 @@ export function Measurements({
               })
           }}
         />{" "}
-        Inclure les tracés GPS au prochain transfert pour un export GPX local
+        Inclure les tracés GPS au prochain transfert pour voir mes parcours ici
       </label>
       {result?.workouts.some((workout) => workout.points.length > 0) && (
         <p className={note}>Décochez pour effacer les tracés reçus et garder les autres relevés.</p>
       )}
-      <button
-        className={primary}
-        onClick={() => {
-          if (confirm("Lire mes données de santé dans cette fenêtre ?"))
-            run(async (s) => {
-              setCount(0)
-              setResult(undefined)
-              const data = await s.history(setCount, routes)
-              setResult(data)
-              return (
-                "Transfert terminé · " + data.count + " relevés · " + data.skipped + " éléments ignorés"
-              )
-            })
-        }}
-      >
-        Lire mon historique
-      </button>
-      {!result && count > 0 && <p>{count} relevés reçus…</p>}
-      {result &&
-        (result.latestPulse ? (
-          <PulseReading sample={result.latestPulse} />
-        ) : (
-          <p className={note}>Aucune mesure de pouls hors séance dans les données reçues.</p>
-        ))}
-      {result && (
-        <div className="max-h-80 space-y-3 overflow-auto">
-          <p className={note}>
-            Relevés disponibles par jour local. Moyennes indicatives. Certains formats peuvent manquer.
-          </p>
-          {result.coachEntries !== undefined && (
-            <p>
-              Programme du coach · {result.coachEntries} élément{result.coachEntries === 1 ? "" : "s"}{" "}
-              sur la montre
-            </p>
-          )}
-          <Trends rows={result.rows} workouts={result.workouts} />
-          <Week sessions={result.workouts} />
-          {result.workouts.map((w) => (
-            <details key={w.start} className="space-y-2 rounded-2xl bg-tile p-4 tabular-nums">
-              <summary className="cursor-pointer">
-                {sportNames[w.sport] ?? "Sport " + w.sport} · {Math.floor(w.duration / 60)} min{" "}
-                {w.duration % 60} s
-              </summary>
-              <p>{new Date(w.start * 1000).toLocaleString("fr-FR")}</p>
-              {w.kcal !== undefined && (
-                <p>
-                  {w.kcal} kcal{(w.bpm ?? 0) > 0 && " · " + w.bpm + " bpm"}
-                </p>
-              )}
-              {w.pulse && (
-                <p>
-                  Pouls · {w.pulse.min}–{w.pulse.max} bpm · {w.pulse.count} relevés
-                </p>
-              )}
-              {w.metres !== undefined && (
-                <p>
-                  {w.steps !== undefined && w.steps + " pas · "}
-                  {w.metres} m
-                </p>
-              )}
-              {w.averagePace !== undefined && <p>Allure moyenne · {pace(w.averagePace)}</p>}
-              {w.running && (
-                <>
-                  <p>
-                    Allure moyenne · {pace(w.running.pace)} · Meilleure · {pace(w.running.bestPace)}
-                  </p>
-                  <p>
-                    {w.running.cadence} pas/min · Foulée {w.running.stride} cm
-                  </p>
-                </>
-              )}
-              {w.points.length >= 2 && (
-                <button
-                  className={action}
-                  onClick={() => {
-                    if (
-                      !confirm(
-                        "Ce fichier contient les lieux et heures de la séance. Le télécharger sur cet appareil ?",
-                      )
-                    )
-                      return
-                    const a = document.createElement("a")
-                    a.href = URL.createObjectURL(
-                      new Blob([gpx(w.points)], { type: "application/gpx+xml" }),
-                    )
-                    a.download = "CMF-" + w.start + ".gpx"
-                    a.click()
-                    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-                  }}
-                >
-                  Exporter le GPX · {w.points.length} points
-                </button>
-              )}
-              {w.extra && (
-                <>
-                  <p>Charge d’entraînement · {w.extra.load}</p>
-                  {w.extra.score !== undefined && <p>Score d’activité · {Math.round(w.extra.score)}</p>}
-                  <p>
-                    Effet aérobie · {w.extra.aerobic} · Anaérobie · {w.extra.anaerobic}
-                  </p>
-                  <p>Récupération estimée · {w.extra.recovery} min</p>
-                  <p className={note}>Temps par zone cardiaque, de 1 à 5</p>
-                  <div className="grid grid-cols-5 gap-1">
-                    {w.extra.zones.map((v, i) => (
-                      <span key={i}>{v} min</span>
-                    ))}
-                  </div>
-                </>
-              )}
-            </details>
-          ))}
-          {result.rows.map((day) => (
-            <div className="space-y-1 rounded-2xl bg-tile p-4 tabular-nums" key={day.date}>
-              <strong>
-                {new Date(day.date + "T12:00").toLocaleDateString("fr-FR", { dateStyle: "long" })}
-              </strong>
-              {day.activityTime !== undefined && (
-                <>
-                  <p className={note}>Dernier relevé à {clock(day.activityTime)}</p>
-                  <p>
-                    {day.steps} pas{day.metres !== undefined && " · " + day.metres + " m"}
-                  </p>
-                  {day.kcal !== undefined && (
-                    <p>
-                      {day.kcal.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} kcal actives
-                      {day.total !== undefined && " · " + day.total + " kcal au total"}
-                    </p>
-                  )}
-                  {day.standing !== undefined && <p>Compteur debout · {day.standing}</p>}
-                </>
-              )}
-              <Sleep day={day} />
-              {Object.entries(day.metrics).map(([key, v]) => (
-                <p key={key}>
-                  {recordNames[key as keyof typeof recordNames]} · {Math.round(v.sum / v.count)}
-                  {key === "oxygen" ? " %" : key === "stress" ? "" : " bpm"}
-                  {v.count > 1 && (
-                    <span className={"block " + note}>
-                      Min {v.min} · Max {v.max} · {v.count} relevés
-                    </span>
-                  )}
-                  {key === "stress" && id === "D399" && (
-                    <span className={"block " + note}>
-                      Format compatible à huit octets · Lecture expérimentale
-                    </span>
-                  )}
-                  {key === "rest" && id === "D399" && (
-                    <span className={"block " + note}>Valeur à la synchronisation</span>
-                  )}
-                </p>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+      {id !== "D395" && <ActiveScore run={run} />}
+      {id === "D399" && <Monitoring run={run} />}
     </section>
   )
 }

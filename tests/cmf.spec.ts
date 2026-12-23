@@ -23,6 +23,7 @@ async function connect(
   let advancedSleep = 1
   let intervalSeconds = 300
   let pulseRequests = 0
+  const monitoring = new Map<number, number>()
   let historyRequests = 0
   let contacts: number[] = []
   const planner: Record<number, number[]> = {
@@ -117,7 +118,12 @@ async function connect(
       value.writeUInt32LE(121000, 5)
       return reply(0xa079, [...value])
     }
-    if (family === 0x9b && cmd === 2) return reply(1, [payload[0], 1])
+    if (family === 0x9b && cmd === 2) return reply(1, [payload[0], monitoring.get(payload[0]) ?? 1])
+    if (family === 0x9b && cmd === 1) {
+      expect([...payload]).toEqual([1, 0])
+      monitoring.set(payload[0], payload[1])
+      return reply(3, [])
+    }
     if (cmd === 0x907f) {
       expect(id).toBe("D399")
       expect(family).toBe(0xffff)
@@ -237,11 +243,13 @@ async function connect(
         gps.writeInt32LE(-23456789 + offset, offset + 4)
         gps.writeInt32LE(488640000, offset + 8)
       }
-      const hr = Buffer.alloc(16)
+      const hr = Buffer.alloc(24)
       hr.writeUInt32LE(1750000000)
       hr.writeUInt32LE(81, 4)
       hr.writeUInt32LE(1749999999, 8)
       hr.writeUInt32LE(79, 12)
+      hr.writeUInt32LE(1749913600, 16)
+      hr.writeUInt32LE(65, 20)
       const workout = Buffer.alloc(54)
       workout.writeUInt32LE(1750000000)
       workout.writeUInt16LE(720, 4)
@@ -321,7 +329,7 @@ async function connect(
   await page.goto("/#model")
   await page.getByText("Montres CMF", { exact: true }).click()
   await page.getByRole("button", { name: id, exact: false }).click()
-  await page.getByText("Commandes CMF · Expérimental").click()
+  await page.getByText("Réglages CMF").click()
   const input = page.getByLabel("Clé CMF")
   await input.fill("no")
   await page.getByText("Ouvrir la session CMF").click()
@@ -344,6 +352,7 @@ for (const model of ["D398", "D395", "D399"]) {
   test("private session is opt-in, readback and history are scoped to " + model, async ({ page }) => {
     const commands = await connect(page, "ready", model)
     await expect(page.getByText(/Batterie CMF · 86/)).toBeVisible()
+    await expect(page.getByText("86%", { exact: true })).toBeVisible()
     await expect(page.getByText("Retrouver cet appareil", { exact: true })).toHaveCount(1)
     await expect(page.getByText("Notification de test")).toHaveCount(1)
     expect(commands).toEqual([
@@ -400,6 +409,7 @@ for (const model of ["D398", "D395", "D399"]) {
     expect(await page.evaluate(() => document.body.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     await page.getByText("Fermer la session", { exact: true }).click()
     await expect(page.getByLabel("Clé CMF")).toHaveValue("")
+    await expect(page.getByText("86%", { exact: true })).toHaveCount(0)
     await expect(page.locator("body")).toHaveAttribute("data-listen", "0")
     await expect(page.getByText(/81 bpm/)).toHaveCount(0)
     expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
@@ -426,7 +436,9 @@ test("GPS changes preserve health data without reusing coordinates or requesting
   await read.click()
   await page.getByText(/12 min 0 s/).click()
   await expect(exportRoute).toBeVisible()
+  await expect(page.getByRole("img", { name: "Tracé de la séance" })).toBeVisible()
   await gps.uncheck()
+  await expect(page.getByRole("img", { name: "Tracé de la séance" })).toHaveCount(0)
   await expect(exportRoute).toHaveCount(0)
   await gps.check()
   await expect(exportRoute).toHaveCount(0)
@@ -978,4 +990,49 @@ test("D398 listens for active workout reports only while open, with zero outboun
   await section(page, "Santé")
   await expect(read).toHaveCount(0)
   expect(log.slice(4)).toEqual([])
+})
+
+test("CMF dashboard sync shows a dated pulse, browsable readings and other days without another fetch", async ({
+  page,
+}) => {
+  const commands = await connect(page)
+  await page.getByRole("button", { name: "Synchroniser mes mesures" }).click()
+  await expect(page.getByText("81 bpm")).toBeVisible()
+  await expect(page.getByText("Dernier pouls de l’historique")).toBeVisible()
+  await expect(page.getByText("En direct", { exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: /Santé CMF/ }).click()
+  const chart = page.getByRole("slider", { name: "Explorer les relevés cardiaques" })
+  await expect(chart).toHaveAttribute("aria-valuetext", /81 battements/)
+  await chart.press("Home")
+  await expect(chart).toHaveAttribute("aria-valuetext", /79 battements/)
+  await page.getByRole("button", { name: "Jour précédent avec des mesures" }).click()
+  await expect(page.getByText(/Fréquence cardiaque · 65 bpm/)).toBeVisible()
+  await expect(chart).toHaveCount(0)
+  await page.getByRole("button", { name: "Jour suivant avec des mesures" }).click()
+  await expect(chart).toHaveAttribute("aria-valuetext", /81 battements/)
+  await section(page, "Montre")
+  await page.getByRole("button", { name: "Lecteur musical" }).click()
+  await page.getByText("Quitter le lecteur").click()
+  await expect(page.getByText("81 bpm")).toBeVisible()
+  expect(commands.filter((cmd) => cmd === 0xffff8005 || cmd === 0xffff9057)).toEqual([
+    0xffff8005, 0xffff9057,
+  ])
+  await page.getByText("Fermer la session", { exact: true }).click()
+  await expect(page.getByText("81 bpm")).toHaveCount(0)
+  await expect(page.getByText("Synchroniser mes mesures")).toHaveCount(0)
+})
+
+test("CMF health tab reads, changes and verifies automatic heart monitoring separately from measurements", async ({
+  page,
+}) => {
+  const log = await connect(page)
+  await section(page, "Santé")
+  const toggle = page.getByRole("switch", { name: "Suivi cardiaque" })
+  await expect(toggle).toHaveCount(0)
+  await page.getByRole("button", { name: "Lire · Suivi cardiaque" }).click()
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByText("Suivi cardiaque · désactivé", { exact: true })).toBeVisible()
+  expect(log.slice(4)).toEqual([0x9b0002, 0x9b0002, 0x9b0001, 0x9b0002])
 })

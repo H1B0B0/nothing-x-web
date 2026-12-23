@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react"
-import { HeartPulse } from "lucide-react"
+import { HeartPulse, LoaderCircle, RotateCw } from "lucide-react"
 import { heartRate } from "../device/watchData"
+import { PulseChart, type PulseSample } from "./PulseChart"
 
 type Reading =
   | { state: "idle" | "waiting" }
-  | { state: "live" | "once"; bpm: number }
+  | { state: "live" | "once"; sample: PulseSample; series: PulseSample[] }
   | { state: "error"; message: string }
 
 function denied(error: unknown) {
@@ -14,27 +15,34 @@ function denied(error: unknown) {
 function explanation(error: unknown) {
   const name = error instanceof Error ? error.name : ""
   if (denied(error))
-    return "Accès au capteur refusé. Dans « Montres CMF », utilisez « Choisir une montre » pour redemander l’accès dans le navigateur."
+    return "Accès au capteur refusé. Sélectionnez à nouveau la montre avec « Choisir une montre » pour autoriser le site."
   if (name === "NotFoundError" || name === "NotSupportedError")
     return "Cette montre ne partage pas son pouls par Bluetooth standard dans cette connexion."
-  return "Lecture interrompue. Réveillez la montre et vérifiez la connexion Bluetooth."
+  return "Lecture interrompue. Réveillez la montre et vérifiez le Bluetooth."
 }
 
 export function LivePulse({
   source,
-  openHealth,
+  cmf,
+  advertised,
 }: {
   source: BluetoothRemoteGATTServer
-  openHealth?: () => void
+  cmf: boolean
+  advertised?: boolean
 }) {
   const [reading, setReading] = useState<Reading>({ state: "idle" })
   const active = reading.state !== "idle" && reading.state !== "error"
+  const wrist = advertised === false && reading.state === "idle"
+  const [attempt, retry] = useState(0)
   useEffect(() => {
     if (!active) return
     let cancelled = false
     let subscribed = false
     let field: BluetoothRemoteGATTCharacteristic | undefined
     let timer: number
+    let fallback: number
+    let received = false
+    let readingOnce = false
     const reset = () => setReading({ state: "idle" })
     const hide = () => {
       if (document.hidden) reset()
@@ -48,14 +56,40 @@ export function LivePulse({
       )
     }
     function update() {
-      if (cancelled || document.hidden) return
+      // Chrome also dispatches a change event on readValue(). It is not a live notification.
+      if (cancelled || document.hidden || readingOnce) return
       const bpm = heartRate(field?.value)
       if (!bpm) {
         setReading({ state: "waiting" })
         return
       }
+      received = true
+      clearTimeout(fallback)
       expire()
-      setReading({ state: "live", bpm })
+      const sample = { time: Date.now() / 1000, bpm }
+      setReading((previous) => {
+        const series = previous.state === "live" ? previous.series : []
+        return { state: "live", sample, series: [...series.slice(-59), sample] }
+      })
+    }
+    async function snapshot() {
+      if (!field || cancelled || document.hidden || received) return
+      readingOnce = true
+      try {
+        const bpm = heartRate(await field.readValue())
+        if (cancelled || document.hidden) return
+        if (!bpm) {
+          if (!subscribed) fail("La montre n’a renvoyé aucune mesure valide.")
+          return
+        }
+        setReading({ state: "once", sample: { time: Date.now() / 1000, bpm }, series: [] })
+        clearTimeout(timer)
+        timer = window.setTimeout(reset, 10000)
+      } catch (error) {
+        if (!cancelled && (!subscribed || denied(error))) fail(explanation(error))
+      } finally {
+        readingOnce = false
+      }
     }
     async function start() {
       try {
@@ -68,24 +102,22 @@ export function LivePulse({
           field.addEventListener("characteristicvaluechanged", update)
           try {
             await field.startNotifications()
-            if (cancelled) await field.stopNotifications()
-            else subscribed = true
+            if (cancelled) {
+              await field.stopNotifications()
+              return
+            }
+            subscribed = true
+            // Some sensors advertise notifications but only answer a read.
+            if (read && !received) fallback = window.setTimeout(snapshot, 3000)
             return
           } catch (error) {
             field.removeEventListener("characteristicvaluechanged", update)
             if (cancelled || document.hidden) return
-            // Some devices allow a single read but reject subscriptions.
             if (!read || denied(error) || !source.connected) throw error
           }
         }
-        if (read) {
-          const bpm = heartRate(await field.readValue())
-          if (cancelled || document.hidden) return
-          if (!bpm) return fail("La montre n’a renvoyé aucune mesure valide.")
-          setReading({ state: "once", bpm })
-          clearTimeout(timer)
-          timer = window.setTimeout(reset, 10000)
-        } else fail("Le service cardiaque est présent mais aucune lecture n’est disponible.")
+        if (read) await snapshot()
+        else fail("Le capteur n’autorise aucune lecture sur cette connexion.")
       } catch (error) {
         if (!cancelled) fail(explanation(error))
       }
@@ -99,62 +131,99 @@ export function LivePulse({
       document.removeEventListener("visibilitychange", hide)
       window.removeEventListener("pagehide", reset)
       clearTimeout(timer)
+      clearTimeout(fallback)
       field?.removeEventListener("characteristicvaluechanged", update)
       if (subscribed) void field?.stopNotifications().catch(() => {})
     }
-  }, [active, source])
+  }, [active, source, attempt])
   return (
-    <section className="card space-y-3">
+    <section className="card space-y-4 max-sm:p-5" aria-label="Pouls Bluetooth">
       <div className="row">
-        <h2 className="font-medium">Fréquence cardiaque</h2>
-        <HeartPulse size={21} className={"bpm" in reading ? "text-accent" : "text-soft"} aria-hidden />
+        <h2 className="flex items-center gap-2 font-medium">
+          <HeartPulse size={22} className="text-accent" aria-hidden />
+          Fréquence cardiaque
+        </h2>
+        {reading.state === "waiting" && (
+          <LoaderCircle aria-hidden size={18} className="animate-spin text-soft" />
+        )}
       </div>
-      {reading.state === "idle" && (
-        <p className="text-sm leading-relaxed text-soft">
-          Portez la montre et restez immobile. Lecture locale si le capteur partage le pouls par
-          Bluetooth. Aucune mesure conservée.
-        </p>
-      )}
-      {"bpm" in reading && (
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-3xl font-medium tabular-nums">{reading.bpm} bpm</p>
-          <span className="text-xs text-soft">
-            {reading.state === "live" ? "En direct" : "Lecture ponctuelle"}
-          </span>
+      {wrist ? (
+        <div className="space-y-1.5 text-sm">
+          <p>Mesure au poignet</p>
+          <p className="leading-relaxed text-soft">
+            Le direct Bluetooth est indisponible sur cette connexion. Ouvrez « Fréquence cardiaque » sur
+            la montre.{cmf && " Retrouvez les relevés dans « Mes mesures » avec votre clé CMF."}
+          </p>
         </div>
+      ) : (
+        reading.state === "idle" && (
+          <p className="text-sm leading-relaxed text-soft">
+            Portez la montre au poignet.{" "}
+            {advertised
+              ? "Le capteur Bluetooth est disponible pour une lecture locale."
+              : "Si elle diffuse votre pouls, les mesures s’afficheront ici."}
+          </p>
+        )
+      )}
+      {"sample" in reading && (
+        <>
+          <div className="row flex-wrap gap-y-1">
+            <p className="text-[52px] font-medium leading-none tracking-tight tabular-nums">
+              {reading.sample.bpm} <span className="text-lg tracking-normal text-soft">bpm</span>
+            </p>
+            <div className="text-xs">
+              <p className="flex items-center gap-1.5">
+                {reading.state === "live" && <span className="size-2 rounded-full bg-accent" />}
+                {reading.state === "live" ? "En direct" : "Lecture ponctuelle"}
+              </p>
+              <p className="mt-1 text-soft">
+                Reçu à {new Date(reading.sample.time * 1000).toLocaleTimeString("fr-FR")}
+              </p>
+            </div>
+          </div>
+          <PulseChart samples={reading.series} live />
+        </>
       )}
       <div role="status" className="text-sm leading-relaxed empty:hidden">
-        {reading.state === "waiting" && "En attente du capteur…"}
+        {reading.state === "waiting" && "En attente du capteur… Gardez le poignet immobile."}
         {reading.state === "error" && (
           <div className="space-y-2">
             <p>{reading.message}</p>
             <p className="text-soft">
-              Pour une mesure immédiate, ouvrez « Fréquence cardiaque » sur la montre et restez immobile.
-            </p>
-            <p className="text-xs text-soft">
-              Sans clé CMF, vous pouvez aussi ouvrir une séance TCX dans « Activité · Fichiers locaux ».
+              Ouvrez « Fréquence cardiaque » sur la montre et restez immobile.
+              {cmf && " Avec une session CMF, synchronisez ensuite vos mesures ci-dessous."}
             </p>
           </div>
         )}
       </div>
-      <button className="pill w-full" onClick={() => setReading({ state: active ? "idle" : "waiting" })}>
-        {reading.state === "once"
-          ? "Effacer la mesure"
-          : active
-            ? "Arrêter la lecture"
-            : reading.state === "error"
-              ? "Réessayer"
-              : "Lire le pouls"}
-      </button>
-      {openHealth && !active && (
+      <div className="flex flex-wrap gap-2">
+        {reading.state === "once" && (
+          <button
+            className="pill flex flex-1 items-center justify-center gap-2 bg-ink text-page"
+            onClick={() => {
+              setReading({ state: "waiting" })
+              retry((n) => n + 1)
+            }}
+          >
+            <RotateCw aria-hidden size={16} />
+            Relire
+          </button>
+        )}
         <button
-          className="row min-h-11 w-full gap-3 border-t border-soft/15 pt-3 text-left text-sm"
-          onClick={openHealth}
+          className={"pill grow " + (active || wrist ? "" : "bg-ink text-page")}
+          onClick={() => setReading({ state: active ? "idle" : "waiting" })}
         >
-          <span>Santé CMF</span>
-          <span className="text-right text-xs text-soft">Historique · Clé requise</span>
+          {reading.state === "once"
+            ? "Effacer la mesure"
+            : active
+              ? "Arrêter la lecture"
+              : reading.state === "error"
+                ? "Réessayer"
+                : wrist
+                  ? "Revérifier le direct"
+                  : "Lire le pouls"}
         </button>
-      )}
+      </div>
     </section>
   )
 }

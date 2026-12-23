@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { PulseChart, type PulseSample } from "./PulseChart"
 import { HeartPulse } from "lucide-react"
 import type { WorkoutSnapshot } from "../device/cmf/measurements"
 import type { Run } from "./CmfPanel"
@@ -6,6 +7,7 @@ import type { Run } from "./CmfPanel"
 type Sample = WorkoutSnapshot & { received: Date }
 
 function WorkoutReadings({ run }: { run: Run }) {
+  const [series, setSeries] = useState<PulseSample[]>([])
   const [sample, setSample] = useState<Sample>()
   const [listening, setListening] = useState(false)
   const [expired, setExpired] = useState(false)
@@ -16,13 +18,17 @@ function WorkoutReadings({ run }: { run: Run }) {
     const timeout = window.setTimeout(() => {
       setSample(undefined)
       setExpired(true)
+      setSeries([])
     }, 10000)
     return () => clearTimeout(timeout)
   }, [sample])
 
   function show(value?: WorkoutSnapshot) {
     setExpired(false)
-    setSample(value && { ...value, received: new Date() })
+    const received = new Date()
+    const bpm = value?.bpm
+    setSeries((previous) => (bpm ? [...previous.slice(-59), { time: +received / 1000, bpm }] : []))
+    setSample(value && { ...value, received })
   }
 
   function toggle() {
@@ -70,6 +76,7 @@ function WorkoutReadings({ run }: { run: Run }) {
             "Aucune lecture en cours."
           )}
         </p>
+        {listening && <PulseChart samples={series} live />}
         {sample && (
           <dl className="mt-3 grid grid-cols-3 gap-1 border-t border-soft/15 pt-3">
             {(

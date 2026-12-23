@@ -98,8 +98,12 @@ async function readWatch(
   const firmware = await textField(info, 0x2a26)
   const hardware = await textField(info, 0x2a27)
   const software = await textField(info, 0x2a28)
-  // Discover the vendor channel without opening a proprietary pairing session.
-  const vendor = !!(await service(server, 0xfff0))
+  // List only services already exposed to this site, never sensor values.
+  // Some browser stacks only implement individual service discovery.
+  const services = await server.getPrimaryServices?.().catch(() => undefined)
+  const shared = (code: string) =>
+    services?.some((s) => s.uuid === "0000" + code + "-0000-1000-8000-00805f9b34fb")
+  const vendor = shared("fff0") || !!(await service(server, 0xfff0))
   return {
     source,
     server,
@@ -111,6 +115,7 @@ async function readWatch(
     hardware,
     software,
     vendor,
+    pulseService: shared("180d"),
   }
 }
 export type WatchInfo = Awaited<ReturnType<typeof readWatch>>

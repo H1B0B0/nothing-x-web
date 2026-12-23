@@ -70,7 +70,7 @@ test("reload reconnects the same watch, reads a fresh battery and respects manua
   await page.reload()
   await expect(page.getByText("62%")).toBeVisible()
   await expect(page.getByRole("heading", { name: "CMF Watch Pro 2" })).toBeVisible()
-  await expect(page.getByText("Commandes CMF · Expérimental")).toBeVisible()
+  await expect(page.getByText("Réglages CMF")).toBeVisible()
   expect(await page.evaluate(() => sessionStorage.getItem("private"))).toBeNull()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("watch-A")
   await page.getByLabel("Déconnecter la montre").click()

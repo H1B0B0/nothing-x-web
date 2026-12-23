@@ -173,3 +173,26 @@ test("D399 rejects a custom message until the user confirms a new visible test",
   await assert.rejects(s.notify())
   assert.throws(send, /Testez/)
 })
+
+for (const model of ["D395", "D398", "D399"] as const) {
+  test(
+    model + " refuses stale monitoring flags and requires verification after the change",
+    async (t) => {
+      const { s, replies, calls } = watch(t, model)
+      await assert.rejects(s.changeMonitoring("pulse", true, false))
+      await s.battery()
+      replies.push([1, 0])
+      await assert.rejects(s.changeMonitoring("pulse", true, false))
+      assert.equal(calls().length, 1)
+      replies.push([1, 1], [], [1, 1])
+      await assert.rejects(s.changeMonitoring("pulse", true, false))
+      replies.push([1, 1], [0], [1, 0])
+      await s.changeMonitoring("pulse", true, false)
+      assert.deepEqual(calls().slice(-3), [
+        [0x9b, 2, 1, Uint8Array.of(1)],
+        [0x9b, 1, 3, Uint8Array.of(1, 0)],
+        [0x9b, 2, 1, Uint8Array.of(1)],
+      ])
+    },
+  )
+}

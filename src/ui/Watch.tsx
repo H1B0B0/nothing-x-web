@@ -9,6 +9,8 @@ import {
   ImagePlus,
   SlidersHorizontal,
   BluetoothOff,
+  ChartNoAxesCombined,
+  ChevronRight,
   BluetoothSearching,
   QrCode,
   CircleHelp,
@@ -115,37 +117,49 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
       if (!controller.signal.aborted) setPending(false)
     }
   }
+  const bluetooth = window.isSecureContext && !!navigator.bluetooth?.requestDevice
   const retryModel =
     target && models.includes(target) ? target : models.length === 1 ? models[0] : undefined
   return (
     <fieldset disabled={pending} className="min-w-0 space-y-3 text-sm">
-      {known
-        .filter((source) =>
-          models.some((model) => model.id === watchIdentity(source.name ?? "")?.model.id),
-        )
-        .map((source) => (
-          <button
-            key={source.id}
-            onClick={() => pair(watchIdentity(source.name ?? "")?.model, source)}
-            className="row w-full rounded-2xl bg-tile px-4 py-3 text-left"
-          >
-            <span className="break-all">{source.name}</span>
-            <span className="shrink-0 text-xs text-soft">Déjà autorisée</span>
-          </button>
-        ))}
-      <div className="grid grid-cols-3 gap-2">
-        {models.map((m) => (
-          <ProductTile key={m.id} name={m.name} code={m.id} src={m.image} select={() => choose(m)} />
-        ))}
-      </div>
-      <button
-        className="pill flex w-full items-center justify-center gap-2 bg-ink text-page"
-        onClick={() => pair()}
-      >
-        <BluetoothSearching size={18} />
-        {pending ? "Connexion…" : "Choisir une montre"}
-      </button>
-      <p className="text-center text-xs text-soft">Aucune mesure de santé à la connexion</p>
+      {!bluetooth && (
+        <p role="status" className="rounded-2xl bg-tile p-4 text-sm leading-relaxed">
+          {!window.isSecureContext
+            ? "Ouvrez cette page en HTTPS pour connecter une montre."
+            : "Ce navigateur ne propose pas la connexion Bluetooth. Ouvrez cette page dans Chrome sur Android, macOS ou Windows. Aucune installation de Nothing X Web requise."}
+        </p>
+      )}
+      <fieldset disabled={!bluetooth} className="min-w-0 space-y-3">
+        {known
+          .filter((source) =>
+            models.some((model) => model.id === watchIdentity(source.name ?? "")?.model.id),
+          )
+          .map((source) => (
+            <button
+              key={source.id}
+              onClick={() => pair(watchIdentity(source.name ?? "")?.model, source)}
+              className="row w-full rounded-2xl bg-tile px-4 py-3 text-left"
+            >
+              <span className="break-all">{source.name}</span>
+              <span className="shrink-0 text-xs text-soft">Déjà autorisée</span>
+            </button>
+          ))}
+        <div className="grid grid-cols-3 gap-2">
+          {models.map((m) => (
+            <ProductTile key={m.id} name={m.name} code={m.id} src={m.image} select={() => choose(m)} />
+          ))}
+        </div>
+        <button
+          className="pill flex w-full items-center justify-center gap-2 bg-ink text-page"
+          onClick={() => pair()}
+        >
+          <BluetoothSearching size={18} />
+          {pending ? "Connexion…" : "Choisir une montre"}
+        </button>
+      </fieldset>
+      {bluetooth && (
+        <p className="text-center text-xs text-soft">Aucune mesure de santé à la connexion</p>
+      )}
       {error && (
         <p role="alert" className="text-soft">
           {error}
@@ -213,6 +227,7 @@ export function WatchDashboard({
   const [busy, setBusy] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const commands = useRef<HTMLDetailsElement>(null)
+  const [dashboard, setDashboard] = useState<HTMLDivElement | null>(null)
   const [healthRequest, setHealthRequest] = useState(0)
   function openHealth() {
     if (!commands.current) return
@@ -221,7 +236,9 @@ export function WatchDashboard({
     commands.current.querySelector("summary")?.focus({ preventScroll: true })
     commands.current.scrollIntoView({ block: "start" })
   }
-  const { level, model } = watch
+  const [sessionLevel, setSessionLevel] = useState<number>()
+  const { model } = watch
+  const level = watch.level ?? sessionLevel
   const rows = [
     ["Nom Bluetooth", watch.name],
     ["Référence", model?.id],
@@ -254,7 +271,7 @@ export function WatchDashboard({
           <img
             src={watch.image}
             alt={model?.name}
-            className="my-4 h-[clamp(170px,25svh,260px)] w-full object-contain sm:my-7 drop-shadow-[0_20px_16px_#0003] sm:h-80 xl:h-96"
+            className="my-3 h-[clamp(118px,20svh,210px)] w-full object-contain sm:my-7 drop-shadow-[0_20px_16px_#0003] sm:h-80 xl:h-96"
           />
         ) : (
           <WatchIcon size={64} className="my-12" />
@@ -263,7 +280,11 @@ export function WatchDashboard({
           <div className="text-sm">
             Batterie
             <p className="text-xs text-black/60 max-sm:text-soft">
-              {watch.live ? "En direct" : level === undefined ? "Non communiquée" : "Dernière lecture"}
+              {watch.live && watch.level !== undefined
+                ? "En direct"
+                : level === undefined
+                  ? "Non communiquée"
+                  : "Dernière lecture"}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -289,7 +310,26 @@ export function WatchDashboard({
         </div>
       </div>
       <div className="grid min-w-0 content-start gap-3">
-        <LivePulse source={watch.server} openHealth={watch.vendor && model ? openHealth : undefined} />
+        <LivePulse advertised={watch.pulseService} source={watch.server} cmf={watch.vendor && !!model} />
+        {model && watch.vendor && (
+          <section className="card space-y-3 py-4 max-sm:px-5 sm:py-5">
+            <button
+              onClick={openHealth}
+              className="row min-h-12 w-full text-left"
+              aria-label="Santé CMF · Mes mesures et réglages"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tile">
+                <ChartNoAxesCombined aria-hidden size={21} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Mes mesures</span>
+                <span className="text-xs text-soft">Activité, sommeil et suivi cardiaque</span>
+              </span>
+              <ChevronRight className="shrink-0 text-soft" size={18} aria-hidden />
+            </button>
+            <div ref={setDashboard} className="scroll-mt-5 space-y-3 text-sm empty:hidden" />
+          </section>
+        )}
         {model && watch.vendor && (
           <details
             ref={commands}
@@ -299,11 +339,13 @@ export function WatchDashboard({
               if (!e.currentTarget.open) setHealthRequest(0)
             }}
           >
-            <RowTitle icon={SlidersHorizontal}>Commandes CMF · Expérimental</RowTitle>
+            <RowTitle icon={SlidersHorizontal}>Réglages CMF</RowTitle>
             {advanced && (
               <Suspense fallback={<p>Ouverture…</p>}>
                 <CmfPanel
                   healthRequest={healthRequest}
+                  reportLevel={setSessionLevel}
+                  dashboard={dashboard}
                   audio={audio}
                   server={watch.server}
                   id={model.id}
@@ -313,9 +355,9 @@ export function WatchDashboard({
             )}
           </details>
         )}
-        <WatchChannels watch={watch} key={watch.source.id} />
-        <WatchFiles model={model} key={watch.source.id + "-files"} />
         {model && <Dial model={model} key={watch.source.id + "-dial"} />}
+        <WatchFiles model={model} key={watch.source.id + "-files"} />
+        <WatchChannels watch={watch} key={watch.source.id} />
         <div className="card max-sm:px-5 max-sm:py-4">
           <div className="row mb-3">
             <h2 className="title">Informations</h2>

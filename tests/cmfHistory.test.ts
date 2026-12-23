@@ -35,6 +35,11 @@ for (const model of ["D395", "D398", "D399"] as const) {
     h.add(newer, model)
     h.add(samples, model)
     assert.deepEqual(h.latestPulse, { time: start - 30, bpm: 85 })
+    assert.deepEqual(h.rows[0].pulse, [
+      { time: start - 120, bpm: 72 },
+      { time: start - 60, bpm: 92 },
+      { time: start - 30, bpm: 85 },
+    ])
     assert.equal(h.count, 5)
     assert.equal(h.skipped, 0)
   })

@@ -1,3 +1,4 @@
+import { HealthSensors } from "./CmfMonitoring"
 import { CmfCalendar } from "./CmfCalendar"
 import type { AudioDevice } from "../device/useSessions"
 import { CmfAlerts } from "./CmfAlerts"
@@ -49,9 +50,6 @@ const choices: Record<Option, string[]> = {
   hours: ["Heure", "24 h", "12 h"],
   distance: ["Distance", "km", "mi"],
   temperature: ["Température", "°C", "°F"],
-  pulse: ["Suivi cardiaque", "Arrêter", "Activer"],
-  oxygen: ["Suivi SpO₂", "Arrêter", "Activer"],
-  stress: ["Suivi du stress", "Arrêter", "Activer"],
 }
 
 const weekdays = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
@@ -376,25 +374,12 @@ function Options({ run }: { run: Run }) {
   return (
     <details className={group}>
       <RowTitle icon={SlidersHorizontal}>Unités, suivi et objectifs</RowTitle>
-      <p className={note}>
-        Vérifiez les réglages sur la montre après chaque envoi. Le suivi enregistre des données de santé
-        sur la montre et consomme de la batterie. Les alertes médicales restent inchangées.
-      </p>
+      <HealthSensors run={run} />
+      <p className={note}>Vérifiez les unités et les objectifs sur la montre après chaque envoi.</p>
       {Object.entries(choices).map(([id, [label, ...values]]) => (
         <div key={id} className="flex flex-wrap items-center justify-between gap-2">
           <span>{label}</span>
           <div className="flex flex-wrap gap-1">
-            {(id === "pulse" || id === "oxygen" || id === "stress") && (
-              <button
-                className={action}
-                aria-label={"Lire · " + label}
-                onClick={() =>
-                  run(async (s) => label + ((await s.monitoring(id)) ? " · activé" : " · désactivé"))
-                }
-              >
-                Lire
-              </button>
-            )}
             {values.map((text, i) => (
               <button
                 key={text}
@@ -449,8 +434,8 @@ function Clock({ check }: { check: (observed: string, start: Date) => void }) {
   return (
     <div className={group}>
       <p>
-        La montre ne répond pas à la lecture de batterie. Certaines versions demandent une mise à
-        l’heure.
+        La montre ne répond pas. Certains modèles bloquent la batterie et les mesures de santé tant que
+        l’heure n’a pas été synchronisée. Si la montre est déjà à l’heure, ne modifiez rien.
       </p>
       <p className="font-medium">
         Reculer l’heure peut réinitialiser une Watch Pro 2. En cas de doute, fermez la session.
@@ -503,11 +488,15 @@ function Clock({ check }: { check: (observed: string, start: Date) => void }) {
 }
 export default function CmfPanel({
   healthRequest,
+  dashboard,
+  reportLevel,
   audio,
   server,
   id,
 }: {
   healthRequest: number
+  dashboard: HTMLDivElement | null
+  reportLevel: (level?: number) => void
   audio: AudioDevice[]
   server: BluetoothRemoteGATTServer
   id: WatchModel["id"]
@@ -519,10 +508,17 @@ export default function CmfPanel({
   const [music, setMusic] = useState(false)
   const [active, setActive] = useState(false)
   const [battery, setBattery] = useState<Battery>()
+  useEffect(() => {
+    reportLevel(battery?.level)
+    return () => reportLevel(undefined)
+  }, [battery, reportLevel])
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
   useEffect(() => {
-    if (healthRequest) setSection("Santé")
+    if (healthRequest) {
+      setMusic(false)
+      setSection("Santé")
+    }
   }, [healthRequest])
   function confirmMessage(visible: boolean) {
     setTest(current.current?.confirmMessageTest(visible) ?? "idle")
@@ -533,7 +529,7 @@ export default function CmfPanel({
     current.current = null
     setTest("idle")
     setMusic(false)
-    setSection("Montre")
+    setSection(healthRequest ? "Santé" : "Montre")
     setActive(false)
     setBattery(undefined)
     setBusy(false)
@@ -605,9 +601,15 @@ export default function CmfPanel({
           </button>
         </div>
       ) : (
-        <p className={note}>
-          La session se ferme après 15 minutes, en arrière-plan ou en repliant ce panneau.
-        </p>
+        <div className="space-y-2">
+          <h3 className="font-medium">
+            {section === "Santé" ? "Accéder à mes mesures" : "Connexion à la montre"}
+          </h3>
+          <p className={note}>
+            Session expérimentale de 15 minutes. Elle se ferme si vous masquez la page ou repliez ce
+            panneau.
+          </p>
+        </div>
       )}
       {status && (
         <p
@@ -620,180 +622,190 @@ export default function CmfPanel({
       {battery && current.current?.supportsFinder && (
         <CmfFinder session={current.current} show={section === "Montre" && !music} />
       )}
-      {music && current.current ? (
-        <CmfPlayer session={current.current} exit={() => setMusic(false)} />
-      ) : (
-        <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
-          {id !== "D395" && (
-            <div hidden={active && (!battery || section !== "Outils")}>
-              <CmfCalendar connected={!!battery} run={run} />
-            </div>
-          )}
-          {!active ? (
-            <div className="space-y-3">
-              <p>
-                Ces commandes nécessitent une clé CMF que vous possédez déjà. Ni le QR ni la connexion
-                Bluetooth ne la transmettent à la PWA. Gardez cette clé privée. Elle n’est pas
-                enregistrée.
+      {music && current.current && <CmfPlayer session={current.current} exit={() => setMusic(false)} />}
+      <fieldset hidden={music} disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
+        {id !== "D395" && (
+          <div hidden={active ? !battery || section !== "Outils" : section === "Santé"}>
+            <CmfCalendar connected={!!battery} run={run} />
+          </div>
+        )}
+        {!active ? (
+          <div className="space-y-3">
+            <p className="leading-relaxed">
+              {section === "Santé" ? "La montre protège les données de santé. " : ""}
+              Entrez votre clé d’association CMF pour ouvrir la session. Elle reste dans cette fenêtre.
+            </p>
+            <details className="rounded-2xl bg-tile p-4">
+              <summary className="cursor-pointer">Je n’ai pas de clé CMF</summary>
+              <p className="mt-2 leading-relaxed text-soft">
+                Ni le QR code ni la connexion Bluetooth ne donnent cette clé à votre navigateur. Sans
+                elle, la synchronisation privée reste indisponible. Vous pouvez mesurer votre pouls au
+                poignet en ouvrant « Fréquence cardiaque » sur la montre.
               </p>
-              <input
-                type="password"
-                autoComplete="off"
-                ref={inputRef}
-                aria-label="Clé CMF"
-                placeholder="Clé CMF · 32 caractères hexadécimaux"
-                spellCheck={false}
-                className={input}
-              />
-              <button
-                className={primary}
-                onClick={() => {
-                  const field = inputRef.current
-                  if (!field || current.current) return
-                  try {
-                    const key = parseOwnerKey(field.value)
-                    const s = new Session(server, id, (msg) => {
-                      if (current.current === s) stop(msg)
-                    })
-                    current.current = s
-                    setActive(true)
-                    run(async (session) => {
-                      const data = await session.open(key)
-                      if (current.current === session) setBattery(data)
-                      return data ? "" : "Échange initial terminé. Aucune donnée reçue."
-                    })
-                  } catch {
-                    setStatus("La clé doit contenir 32 caractères hexadécimaux.")
-                  } finally {
-                    field.value = ""
-                  }
-                }}
-              >
-                Ouvrir la session CMF
-              </button>
-            </div>
-          ) : battery ? (
-            <>
-              <WatchNav
-                section={section}
-                screen={id !== "D395"}
-                select={(next) => {
-                  setSection(next)
-                  setStatus("")
-                }}
-              />
-              {test === "visible" && (
-                <div hidden={section !== "Montre"}>
-                  <CmfAlerts audio={audio} busy={busy || music} run={run} />
-                </div>
-              )}
-              {section === "Montre" && (
-                <>
-                  <div className="grid gap-2 grid-cols-3">
-                    <button className={shortcut} onClick={() => setMusic(true)}>
-                      <Music2 size={20} aria-hidden="true" />
-                      Lecteur musical
-                    </button>
-                    <button
-                      className={shortcut}
-                      onClick={() => {
-                        if (confirm("Faire sonner ou vibrer la montre ?")) run((s) => s.find())
-                      }}
-                    >
-                      <BellRing size={20} aria-hidden="true" />
-                      Faire sonner
-                    </button>
-                    <button
-                      className={shortcut}
-                      onClick={() =>
-                        run(async (s) => {
-                          setTest("idle")
-                          const result = await s.notify()
-                          if (current.current === s) setTest("sent")
-                          return result
-                        })
-                      }
-                    >
-                      <BellDot size={20} aria-hidden="true" />
-                      Notification de test
-                    </button>
-                  </div>
-                  {test === "sent" && (
-                    <div className="space-y-2 rounded-2xl bg-tile p-4">
-                      <p>La montre affiche « Test Bluetooth » ?</p>
-                      <div className="flex flex-wrap gap-2">
-                        <button className={primary} onClick={() => confirmMessage(true)}>
-                          Oui, reçu
-                        </button>
-                        <button className="pill bg-page" onClick={() => confirmMessage(false)}>
-                          Non
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {test === "visible" && <p className={note}>Messages disponibles dans Outils.</p>}
-                  <Settings run={run} id={id} />
-                  {id === "D399" && (
-                    <>
-                      <Planner section="crown" run={run} />
-                      <Planner section="quick" run={run} />
-                      <Planner section="rotate" run={run} />
-                      <Planner section="shake" run={run} />
-                      <Planner section="quiet" run={run} />
-                    </>
-                  )}
-                  <Options run={run} />
-                </>
-              )}
-              {section === "Écran" && id !== "D395" && (
-                <>
-                  <Faces run={run} id={id} />
-                  {id === "D398" && <Photo run={run} />}
-                  <Planner section="screens" run={run} readOnly={id === "D399"} />
-                </>
-              )}
-              {section === "Outils" && (
-                <div className="space-y-2">
-                  {id !== "D395" && (
-                    <>
-                      <Planner section="clocks" run={run} />
-                      <Planner section="tasks" run={run} />
-                    </>
-                  )}
-                  <CmfWeather run={run} id={id} />
-                  <Personal run={run} id={id} tested={test === "visible"} />
-                </div>
-              )}
-              {/* A history sync can consume records. Keep results until the session closes. */}
-              <div hidden={section !== "Santé"}>
-                <Measurements run={run} id={id} visible={section === "Santé"} />
-              </div>
-              {section === "Santé" && id !== "D395" && (
-                <>
-                  <Planner section="sleep" run={run} />
-                  <Planner section="cycle" run={run} />
-                </>
-              )}
-              <p className="text-center font-mono text-[10px] uppercase tracking-widest text-soft">
-                Session locale · 15 min max.
-              </p>
-            </>
-          ) : (
-            !busy && (
-              <Clock
-                check={(value, start) =>
-                  run(async (s) => {
-                    const data = await s.syncClock(value, start, true)
-                    if (!data) throw Error("Heure envoyée. Aucune lecture reçue.")
-                    if (current.current === s) setBattery(data)
-                    return "Lecture de batterie reçue après envoi de l’heure."
+            </details>
+            <input
+              type="password"
+              autoComplete="off"
+              ref={inputRef}
+              aria-label="Clé CMF"
+              placeholder="Clé CMF · 32 caractères hexadécimaux"
+              spellCheck={false}
+              className={input}
+            />
+            <button
+              className={primary}
+              onClick={() => {
+                const field = inputRef.current
+                if (!field || current.current) return
+                try {
+                  const key = parseOwnerKey(field.value)
+                  const s = new Session(server, id, (msg) => {
+                    if (current.current === s) stop(msg)
                   })
+                  current.current = s
+                  setActive(true)
+                  run(async (session) => {
+                    const data = await session.open(key)
+                    if (current.current === session) setBattery(data)
+                    return data ? "" : "Échange initial terminé. Aucune donnée reçue."
+                  })
+                } catch {
+                  setStatus("La clé doit contenir 32 caractères hexadécimaux.")
+                } finally {
+                  field.value = ""
                 }
+              }}
+            >
+              Ouvrir la session CMF
+            </button>
+          </div>
+        ) : battery ? (
+          <>
+            <WatchNav
+              section={section}
+              screen={id !== "D395"}
+              select={(next) => {
+                setSection(next)
+                setStatus("")
+              }}
+            />
+            {test === "visible" && (
+              <div hidden={section !== "Montre"}>
+                <CmfAlerts audio={audio} busy={busy || music} run={run} />
+              </div>
+            )}
+            {section === "Montre" && (
+              <>
+                <div className="grid gap-2 grid-cols-3">
+                  <button className={shortcut} onClick={() => setMusic(true)}>
+                    <Music2 size={20} aria-hidden="true" />
+                    Lecteur musical
+                  </button>
+                  <button
+                    className={shortcut}
+                    onClick={() => {
+                      if (confirm("Faire sonner ou vibrer la montre ?")) run((s) => s.find())
+                    }}
+                  >
+                    <BellRing size={20} aria-hidden="true" />
+                    Faire sonner
+                  </button>
+                  <button
+                    className={shortcut}
+                    onClick={() =>
+                      run(async (s) => {
+                        setTest("idle")
+                        const result = await s.notify()
+                        if (current.current === s) setTest("sent")
+                        return result
+                      })
+                    }
+                  >
+                    <BellDot size={20} aria-hidden="true" />
+                    Notification de test
+                  </button>
+                </div>
+                {test === "sent" && (
+                  <div className="space-y-2 rounded-2xl bg-tile p-4">
+                    <p>La montre affiche « Test Bluetooth » ?</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button className={primary} onClick={() => confirmMessage(true)}>
+                        Oui, reçu
+                      </button>
+                      <button className="pill bg-page" onClick={() => confirmMessage(false)}>
+                        Non
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {test === "visible" && <p className={note}>Messages disponibles dans Outils.</p>}
+                <Settings run={run} id={id} />
+                {id === "D399" && (
+                  <>
+                    <Planner section="crown" run={run} />
+                    <Planner section="quick" run={run} />
+                    <Planner section="rotate" run={run} />
+                    <Planner section="shake" run={run} />
+                    <Planner section="quiet" run={run} />
+                  </>
+                )}
+                <Options run={run} />
+              </>
+            )}
+            {section === "Écran" && id !== "D395" && (
+              <>
+                <Faces run={run} id={id} />
+                {id === "D398" && <Photo run={run} />}
+                <Planner section="screens" run={run} readOnly={id === "D399"} />
+              </>
+            )}
+            {section === "Outils" && (
+              <div className="space-y-2">
+                {id !== "D395" && (
+                  <>
+                    <Planner section="clocks" run={run} />
+                    <Planner section="tasks" run={run} />
+                  </>
+                )}
+                <CmfWeather run={run} id={id} />
+                <Personal run={run} id={id} tested={test === "visible"} />
+              </div>
+            )}
+            {/* A history sync can consume records. Keep results until the session closes. */}
+            <div hidden={section !== "Santé"}>
+              <Measurements
+                run={run}
+                id={id}
+                visible={section === "Santé"}
+                dashboard={music ? null : dashboard}
+                busy={busy}
               />
-            )
-          )}
-        </fieldset>
-      )}
+            </div>
+            {section === "Santé" && id !== "D395" && (
+              <>
+                <Planner section="sleep" run={run} />
+                <Planner section="cycle" run={run} />
+              </>
+            )}
+            <p className="text-center font-mono text-[10px] uppercase tracking-widest text-soft">
+              Session locale · 15 min max.
+            </p>
+          </>
+        ) : (
+          !busy && (
+            <Clock
+              check={(value, start) =>
+                run(async (s) => {
+                  const data = await s.syncClock(value, start, true)
+                  if (!data) throw Error("Heure envoyée. Aucune lecture reçue.")
+                  if (current.current === s) setBattery(data)
+                  return "Lecture de batterie reçue après envoi de l’heure."
+                })
+              }
+            />
+          )
+        )}
+      </fieldset>
     </div>
   )
 }

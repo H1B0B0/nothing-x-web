@@ -4,13 +4,13 @@ test.use({ viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true
 
 async function picker(
   page: Page,
-  mode: "indicate" | "read" | "missing" | "denied" | "silent" | "fallback" | "blocked",
+  mode: "indicate" | "read" | "missing" | "denied" | "silent" | "fallback" | "blocked" | "quietRead",
 ) {
   await page.addInitScript((mode) => {
     const sensor = Object.assign(new EventTarget(), {
       properties: {
-        read: mode === "read" || mode === "fallback" || mode === "blocked",
-        notify: mode === "fallback" || mode === "blocked",
+        read: mode === "quietRead" || mode === "read" || mode === "fallback" || mode === "blocked",
+        notify: mode === "quietRead" || mode === "fallback" || mode === "blocked",
         indicate: mode === "indicate" || mode === "silent",
       },
       value: new DataView(Uint8Array.of(1, 73, 0).buffer),
@@ -23,14 +23,23 @@ async function picker(
         document.body.dataset.sensor = "started"
         if (mode === "fallback") throw new DOMException("", "NotSupportedError")
         if (mode === "blocked") throw new DOMException("", "NotAllowedError")
-        if (mode !== "silent") sensor.dispatchEvent(new Event("characteristicvaluechanged"))
+        if (mode !== "silent" && mode !== "quietRead")
+          sensor.dispatchEvent(new Event("characteristicvaluechanged"))
       },
       async stopNotifications() {
         document.body.dataset.sensor = "stopped"
       },
     })
+    window.addEventListener("next-pulse", () => {
+      sensor.value = new DataView(Uint8Array.of(0, 84).buffer)
+      sensor.dispatchEvent(new Event("characteristicvaluechanged"))
+    })
     const gatt = {
       connected: true,
+      getPrimaryServices: async () => {
+        if (mode !== "missing") throw new DOMException("", "NotSupportedError")
+        return [{ uuid: "0000fff0-0000-1000-8000-00805f9b34fb" }]
+      },
       disconnect() {},
       connect: async () => gatt,
       async getPrimaryService(id: number) {
@@ -123,7 +132,14 @@ for (const mode of ["indicate", "read", "missing", "denied", "silent", "fallback
     await picker(page, mode)
     await page.getByRole("button", { name: /D398/ }).click()
     const body = page.locator("body")
-    const start = page.getByRole("button", { name: "Lire le pouls", exact: true })
+    const start = page.getByRole("button", {
+      name: mode === "missing" ? "Revérifier le direct" : "Lire le pouls",
+      exact: true,
+    })
+    if (mode === "missing") {
+      await expect(page.getByText("Mesure au poignet", { exact: true })).toBeVisible()
+      await expect(body).not.toHaveAttribute("data-private", "touched")
+    }
     await expect(start).toBeVisible()
     await expect(body).not.toHaveAttribute("data-probed", "yes")
     await start.click()
@@ -160,3 +176,36 @@ for (const mode of ["indicate", "read", "missing", "denied", "silent", "fallback
     ).toBeLessThanOrEqual(1)
   })
 }
+
+test("direct graph follows only real notifications, including after a silent subscription fallback", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await picker(page, "quietRead")
+  await page.getByRole("button", { name: /D398/ }).click()
+  await page.getByRole("button", { name: "Lire le pouls" }).click()
+  await expect(page.locator("body")).toHaveAttribute("data-sensor", "started")
+  await page.clock.fastForward(3400)
+  await expect(page.getByText("73 bpm")).toBeVisible()
+  await expect(page.getByText("Lecture ponctuelle")).toBeVisible()
+  const graph = page.getByRole("img", { name: /Fréquence cardiaque, 2 mesures/ })
+  await expect(graph).toHaveCount(0)
+  await page.evaluate(() => window.dispatchEvent(new Event("next-pulse")))
+  await expect(page.getByText("84 bpm")).toBeVisible()
+  await expect(page.getByText("En direct", { exact: true })).toBeVisible()
+  await page.clock.fastForward(1200)
+  await page.evaluate(() => window.dispatchEvent(new Event("next-pulse")))
+  await expect(graph).toBeVisible()
+  await page.clock.fastForward(11000)
+  await expect(graph).toHaveCount(0)
+  await expect(page.getByText("84 bpm")).toHaveCount(0)
+  await expect(page.locator("body")).toHaveAttribute("data-sensor", "stopped")
+})
+
+test("a missing Bluetooth API is explained before pairing", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "bluetooth", { value: undefined }))
+  await page.goto("/#model")
+  await page.getByText("Montres CMF", { exact: true }).click()
+  await expect(page.getByText(/Ce navigateur ne propose pas la connexion Bluetooth/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Choisir une montre" })).toBeDisabled()
+})

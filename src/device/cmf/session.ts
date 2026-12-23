@@ -42,7 +42,8 @@ const equal = (a: Bytes, b: Bytes) => a.length === b.length && a.every((n, i) =>
 const invalid = "Réponse absente ou inconnue. Vérifiez la montre."
 export type Setting = "dnd" | "sports" | "wake" | "calls" | "alarm" | "water" | "standing"
 const ids = { dnd: 0x99, sports: 0xdc, wake: 0x62, alarm: 0x63, water: 0x61, standing: 0x60 }
-export type Option = "hours" | "distance" | "temperature" | "pulse" | "oxygen" | "stress"
+export type Sensor = keyof typeof sensors
+export type Option = "hours" | "distance" | "temperature"
 export type Battery = { level: number; charging: boolean }
 
 export class Session {
@@ -166,10 +167,6 @@ export class Session {
         return this.send(vendor, bytes(1, value), 0x9067)
       case "temperature":
         return this.send(vendor, bytes(1, value), 0x9068)
-      case "pulse":
-      case "oxygen":
-      case "stress":
-        return this.send(0x9b, bytes(sensors[option], value))
     }
   }
   async list(type: "contacts" | "replies") {
@@ -345,6 +342,14 @@ export class Session {
     if (data?.length !== 2 || data[0] !== id || data[1] > 1) throw Error(invalid)
     return data[1] === 1
   }
+  async changeMonitoring(sensor: Sensor, previous: boolean, enabled: boolean) {
+    if (typeof enabled !== "boolean" || (await this.monitoring(sensor)) !== previous)
+      throw Error("Le réglage a changé sur la montre. Vérifiez-le à nouveau.")
+    if (previous === enabled) return
+    await this.send(0x9b, bytes(sensors[sensor], Number(enabled)))
+    if ((await this.monitoring(sensor)) !== enabled)
+      throw Error("Modification non confirmée. Vérifiez le suivi sur votre montre.")
+  }
   async advancedSleep() {
     this.check()
     if (this.model !== "D399") throw Error(invalid)
@@ -424,7 +429,10 @@ export class Session {
       if (this.channel.onWorkout === listener) this.channel.onWorkout = undefined
     }
   }
-  async history(update: (count: number) => void, includeRoutes = false) {
+  async history(
+    update: (count: number, latest?: History["latestPulse"]) => void,
+    includeRoutes = false,
+  ) {
     this.check()
     const data = new History(includeRoutes)
     let finish!: (ok: boolean) => void
@@ -437,7 +445,7 @@ export class Session {
       if (packet.family === vendor && packet.command === 5 && packet.body[0] === 2) finish(true)
       else {
         data.add(packet, this.model)
-        update(data.count)
+        update(data.count, data.latestPulse)
       }
     }
     try {

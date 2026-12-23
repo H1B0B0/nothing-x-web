@@ -21,6 +21,7 @@ type Day = {
   standing?: number
   total?: number
   activityTime?: number
+  pulse?: Array<{ time: number; bpm: number }>
   sleepSeconds?: number
   sleep?: SleepSession[]
   metrics: Partial<Record<Metric, { sum: number; count: number; min: number; max: number }>>
@@ -67,7 +68,9 @@ export class History {
     return this.seen.size + this.sessions.size + this.pulse.size
   }
   get rows() {
-    return [...this.days.values()].sort((a, b) => b.date.localeCompare(a.date))
+    const days = [...this.days.values()].sort((a, b) => b.date.localeCompare(a.date))
+    for (const day of days) day.pulse?.sort((a, b) => a.time - b.time)
+    return days
   }
   add({ family, command, body }: Packet, id: WatchModel["id"]) {
     if (this.model && id !== this.model) throw Error("La montre a changé.")
@@ -176,6 +179,10 @@ export class History {
         sessions.push(session)
         day.sleepSeconds = (day.sleepSeconds ?? 0) + rec.totals[0] + rec.totals[1] + rec.totals[2]
       } else {
+        if (rec.kind === "hr") {
+          const samples = (day.pulse ??= [])
+          samples.push({ time: rec.start, bpm: rec.values[0] })
+        }
         const metric = (day.metrics[rec.kind] ??= {
           sum: 0,
           count: 0,
