@@ -165,17 +165,11 @@ export function Watch({ add, models }: { add: Watches["add"]; models: readonly W
           {error}
         </p>
       )}
-      <details
-        className="rounded-3xl bg-tile px-5 py-3"
-        onToggle={(e) => {
-          setQr(e.currentTarget.open)
-          if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: "start" })
-        }}
-      >
+      <details className="rounded-3xl bg-tile px-5 py-3" onToggle={(e) => setQr(e.currentTarget.open)}>
         <RowTitle icon={QrCode}>Identifier par QR code</RowTitle>
-        {qr && (
+        {qr && !pending && (
           <Suspense fallback={<p>Ouverture…</p>}>
-            <WatchQr choose={(model) => pair(model)} />
+            <WatchQr bluetooth={bluetooth} choose={(model) => pair(model)} />
           </Suspense>
         )}
       </details>
