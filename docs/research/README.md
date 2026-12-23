@@ -129,9 +129,9 @@ The Android share path uses earbase/equalizer/qrcode/QRCodeUtil, EQImportScanVal
 | 1 | UTF-8 profile title |
 | 2 | Optional UTF-8 Bluetooth device name. Android can require it depending on the product mapping. |
 
-The browser accepts eight fixed bands and rejects multi-driver QR images instead of discarding the extra filters. Imported gains must stay within ±6 dB, a narrower range than the Android parser. An explicit device tag must match the catalogue Bluetooth name. The editor warns for untagged profiles. Export always uses the factory model name. A renamed device or an app with different model mappings can reject the image.
+Writable profiles require eight fixed bands with gains within ±6 dB. The read-only B192 library accepts one to eight main bands from 20 Hz to 20 kHz and an optional four-band precision curve. Precision segments are 1,250 Hz wide starting at 5,000 Hz. The local B192 parser checks ±15 dB and Q from 0.1 to 10. It keeps both curves through local storage and QR exchange. Other models reject multi-driver records. The shared gain calculation for Bluetooth writes remains unverified. An explicit device tag must match the catalogue Bluetooth name. The editor warns for untagged profiles. Export always uses the factory model name. A renamed device or an app with different model mappings can reject the image.
 
-The [tests](../../tests/eqProfile.test.ts) build a separate binary fixture and exercise corrupt, oversized, untagged and cross-model records. A [browser test](../../tests/eqProfile.spec.ts) saves and reloads a PNG offline. These tests do not establish device compatibility.
+The [tests](../../tests/eqProfile.test.ts) build a separate binary fixture and exercise corrupt, oversized, untagged and cross-model records. [Browser tests](../../tests/eqProfile.spec.ts) save and reload a PNG offline and check that all four B192 precision bands survive a second QR import. These tests do not establish device compatibility.
 
 ### Comparison with native Flutter code
 

@@ -72,6 +72,7 @@ export function AudioOptions({ device: d }: { device: Device }) {
       {d.model === "B192" && d.state.advanced === 1 && d.state.bands && (
         <Explore values={d.state.bands} />
       )}
+      {d.model === "B192" && <ProLibrary device={d} />}
       {d.model !== "B192" &&
         d.state.advanced === 1 &&
         (d.state.bands ? (
@@ -80,6 +81,40 @@ export function AudioOptions({ device: d }: { device: Device }) {
           <p className="text-sm text-soft">Bandes non communiquées par l’appareil.</p>
         ))}
     </section>
+  )
+}
+
+function ProLibrary({ device: { state } }: { device: Device }) {
+  const [preview, setPreview] = useState<{ main: Band[]; precision?: Band[] }>()
+  // Do not export the main curve alone when the companion curve is still loading.
+  const complete =
+    state.advanced === 1 && (state.precision === 0 || (state.precision === 1 && state.precisionBands))
+  return (
+    <div className="space-y-2">
+      <EqLibrary
+        model="B192"
+        values={preview ? preview.main : complete ? (state.bands ?? []) : []}
+        precision={
+          preview ? preview.precision : state.precision === 1 ? state.precisionBands : undefined
+        }
+        preview={(main, precision) => setPreview({ main, precision })}
+      />
+      {preview ? (
+        <>
+          <DriverBands name="Aperçu principal" bands={preview.main} />
+          {preview.precision && <DriverBands name="Aperçu de précision" bands={preview.precision} />}
+          <button className="pill bg-tile" onClick={() => setPreview(undefined)}>
+            Quitter l’aperçu
+          </button>
+        </>
+      ) : (
+        (!complete || !state.bands) && (
+          <p className="text-xs text-soft">
+            Importez un QR ou activez les courbes sur le casque pour les consulter et les partager.
+          </p>
+        )
+      )}
+    </div>
   )
 }
 

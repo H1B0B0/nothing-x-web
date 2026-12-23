@@ -46,3 +46,24 @@ test("QR import fails closed on truncated, oversized, invalid and multi-driver i
   assert.throws(() => profileBytes(" ", neutralBands(), "B173"))
   assert.throws(() => profileBytes("Test", neutralBands(), "B191"))
 })
+test("B192 preserves the main and precision curves, including the four frequency segments", async () => {
+  const bands = neutralBands().slice(0, 5)
+  bands[0].gain = -12
+  const precision = [5625, 6875, 8125, 9375].map((frequency) => ({ frequency, quality: 2, gain: 0.5 }))
+  const raw = profileBytes("Casque", bands, "B192", precision)
+  assert.deepEqual([...raw.slice(62, 64)], [3, 48])
+  assert.equal(new DataView(raw.buffer).getFloat32(68, true), 5625)
+  const result = await importProfile(gzipSync(raw).toString("base64"), "B192")
+  assert.deepEqual(result.precision, precision)
+  assert.deepEqual(result.bands, bands)
+  assert.deepEqual(
+    gunzipSync(
+      Buffer.from(await exportProfile("Casque", result.bands, "B192", result.precision), "base64"),
+    ),
+    Buffer.from(raw),
+  )
+  assert.throws(() => parseProfile(raw, "B173"))
+  assert.throws(() => profileBytes("Casque", bands, "B192", precision.slice(0, 3)))
+  new DataView(raw.buffer).setFloat32(68, 7800, true)
+  assert.throws(() => parseProfile(raw, "B192"))
+})

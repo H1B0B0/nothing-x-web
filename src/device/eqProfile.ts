@@ -27,22 +27,57 @@ function validName(value: string) {
 
 // QRCodeUtil.parameterBuilder uses a different representation than Bluetooth.
 // Type, byte length, then value. No gain header or filter ID in the band data.
-export function profileBytes(name: string, bands: Band[], model: Model) {
+function supported(model: Model, bands: Band[], precision?: Band[]) {
+  if (model !== "B192") return !precision && validBands(bands)
+  const valid = (b: Band, min: number, max: number) =>
+    Math.abs(b.gain) <= 15 &&
+    b.frequency >= min &&
+    b.frequency <= max &&
+    b.quality >= 0.1 &&
+    b.quality <= 10
+  return (
+    bands.length >= 1 &&
+    bands.length <= 8 &&
+    bands.every((b) => valid(b, 20, 20000)) &&
+    (!precision ||
+      (precision.length === 4 && precision.every((b, i) => valid(b, 5000 + i * 1250, 6250 + i * 1250))))
+  )
+}
+function encodeCurve(type: number, bands: Band[]) {
+  const bytes = new Uint8Array(2 + bands.length * 12)
+  const view = new DataView(bytes.buffer)
+  bytes.set([type, bytes.length - 2])
+  bands.forEach(({ gain, frequency, quality }, i) => {
+    view.setFloat32(2 + i * 12, gain, true)
+    view.setFloat32(6 + i * 12, frequency, true)
+    view.setFloat32(10 + i * 12, quality, true)
+  })
+  return bytes
+}
+function decodeCurve(raw: Uint8Array) {
+  if (raw.length % 12 || raw.length > 96) throw Error(invalid)
+  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
+  return Array.from({ length: raw.length / 12 }, (_, i) => ({
+    gain: view.getFloat32(i * 12, true),
+    frequency: view.getFloat32(i * 12 + 4, true),
+    quality: view.getFloat32(i * 12 + 8, true),
+  }))
+}
+export function profileBytes(name: string, bands: Band[], model: Model, precision?: Band[]) {
   const device = eqNames[model]
-  if (!device || !validBands(bands) || !validName(name)) throw Error(invalid)
+  if (!device || !supported(model, bands, precision) || !validName(name)) throw Error(invalid)
   const title = new TextEncoder().encode(name.trim())
   const tag = new TextEncoder().encode(device)
-  const bytes = new Uint8Array(102 + title.length + tag.length)
-  const view = new DataView(bytes.buffer)
-  bytes.set([0, 96])
-  bands.forEach(({ gain, frequency, quality }, i) => {
-    const start = 2 + i * 12
-    view.setFloat32(start, gain, true)
-    view.setFloat32(start + 4, frequency, true)
-    view.setFloat32(start + 8, quality, true)
-  })
-  bytes.set([1, title.length, ...title, 2, tag.length, ...tag], 98)
-  return bytes
+  return Uint8Array.of(
+    ...encodeCurve(0, bands),
+    ...(precision ? encodeCurve(3, precision) : []),
+    1,
+    title.length,
+    ...title,
+    2,
+    tag.length,
+    ...tag,
+  )
 }
 
 export function parseProfile(bytes: Uint8Array, model: Model) {
@@ -51,31 +86,28 @@ export function parseProfile(bytes: Uint8Array, model: Model) {
   for (let i = 0; i < bytes.length;) {
     const type = bytes[i++],
       size = bytes[i++]
-    if (type === 3)
+    if (type === 3 && model !== "B192")
       throw Error("Ce profil utilise un haut-parleur supplémentaire. Import impossible sans ses bandes.")
-    if (type > 2 || sections.has(type) || !size || i + size > bytes.length) throw Error(invalid)
+    if (type > 3 || sections.has(type) || !size || i + size > bytes.length) throw Error(invalid)
     sections.set(type, bytes.subarray(i, i + size))
     i += size
   }
   const raw = sections.get(0)
   const name = text.decode(sections.get(1))
   const device = text.decode(sections.get(2))
-  if (!raw || raw.length !== 96 || !validName(name)) throw Error(invalid)
+  if (!raw || !validName(name)) throw Error(invalid)
   if (sections.has(2) && device !== eqNames[model])
     throw Error("Ce profil est destiné à un autre modèle.")
-  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
-  const bands = Array.from({ length: 8 }, (_, i) => ({
-    gain: view.getFloat32(i * 12, true),
-    frequency: view.getFloat32(i * 12 + 4, true),
-    quality: view.getFloat32(i * 12 + 8, true),
-  }))
-  if (!validBands(bands))
+  const mid = sections.get(3)
+  const bands = decodeCurve(raw)
+  const precision = mid ? decodeCurve(mid) : undefined
+  if (!supported(model, bands, precision))
     throw Error("Les bandes dépassent les limites de cet éditeur. Aucun réglage modifié.")
-  return { name, bands, device }
+  return { name, bands, device, ...(precision ? { precision } : {}) }
 }
 
-export async function exportProfile(name: string, bands: Band[], model: Model) {
-  const blob = new Blob([profileBytes(name, bands, model)])
+export async function exportProfile(name: string, bands: Band[], model: Model, precision?: Band[]) {
+  const blob = new Blob([profileBytes(name, bands, model, precision)])
   const compressed = blob.stream().pipeThrough(new CompressionStream("gzip"))
   return btoa(String.fromCharCode(...new Uint8Array(await new Response(compressed).arrayBuffer())))
 }

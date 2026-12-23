@@ -5,7 +5,7 @@ import { eqNames, exportProfile, importProfile, parseProfile, profileBytes } fro
 import type { Model } from "../device/models"
 import type { Band } from "../device/bands"
 
-type Profile = { name: string; bands: Band[] }
+type Profile = { name: string; bands: Band[]; precision?: Band[] }
 function load(model: Model) {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem("eq:" + model) ?? "[]")
@@ -13,11 +13,11 @@ function load(model: Model) {
       return saved.slice(0, 20).flatMap((data: unknown) => {
         try {
           if (typeof data !== "string" || data.length > 1024) return []
-          const { name, bands } = parseProfile(
+          const { name, bands, precision } = parseProfile(
             Uint8Array.from(atob(data), (v) => v.charCodeAt(0)),
             model,
           )
-          return [{ name, bands }]
+          return [{ name, bands, precision }]
         } catch {
           return []
         }
@@ -77,11 +77,13 @@ function download(canvas: HTMLCanvasElement) {
 export function EqLibrary({
   model,
   values,
+  precision,
   preview,
 }: {
   model: Model
   values: Band[]
-  preview: (bands: Band[]) => void
+  precision?: Band[]
+  preview: (bands: Band[], precision?: Band[]) => void
 }) {
   const [saved, setSaved] = useState<Profile[]>(() => load(model))
   const [title, setTitle] = useState("")
@@ -90,7 +92,7 @@ export function EqLibrary({
   const [shown, setShown] = useState("")
   const canvas = useRef<HTMLCanvasElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const fingerprint = JSON.stringify([title, values])
+  const fingerprint = JSON.stringify([title, values, precision])
   const name = title.trim()
   const exists = saved.some((p) => p.name === name)
   if (!eqNames[model]) return null
@@ -103,7 +105,9 @@ export function EqLibrary({
       localStorage.setItem(
         "eq:" + model,
         JSON.stringify(
-          next.map((p) => btoa(String.fromCharCode(...profileBytes(p.name, p.bands, model)))),
+          next.map((p) =>
+            btoa(String.fromCharCode(...profileBytes(p.name, p.bands, model, p.precision))),
+          ),
         ),
       )
       setSaved(next)
@@ -114,11 +118,13 @@ export function EqLibrary({
   }
   function select(p: Profile, legacy = false) {
     setTitle(p.name)
-    preview(p.bands)
+    preview(p.bands, p.precision)
     setShown("")
     setNote(
       (legacy ? "Modèle non précisé dans le QR. " : "") +
-        "Aperçu chargé. Vérifiez les bandes puis choisissez « Appliquer ».",
+        (model === "B192"
+          ? "Aperçu chargé. Aucun envoi au casque."
+          : "Aperçu chargé. Vérifiez les bandes puis choisissez « Appliquer »."),
     )
   }
   async function share() {
@@ -126,7 +132,7 @@ export function EqLibrary({
     setBusy(true)
     setNote("")
     try {
-      const value = await exportProfile(name, values, model)
+      const value = await exportProfile(name, values, model, precision)
       if (canvas.current) await paint(canvas.current, value)
       setShown(fingerprint)
     } catch {
@@ -156,12 +162,15 @@ export function EqLibrary({
   }
   return (
     <>
-      <Explore values={values} onChoose={(p) => select(p)} />
+      {model !== "B192" && <Explore values={values} onChoose={(p) => select(p)} />}
       <details className="rounded-2xl bg-page p-4 text-sm">
         <summary className="cursor-pointer font-medium">Mes profils et QR codes</summary>
         <fieldset className="mt-4 min-w-0 space-y-3" disabled={busy}>
           <p className="text-xs text-soft">
-            Profils à huit bandes pour {eqNames[model]}. Lecture locale, sans caméra ni envoi de fichier.
+            {model === "B192"
+              ? "Import et export des courbes principale et de précision compatibles. Lecture seule sur le casque."
+              : "Profils à huit bandes pour " + eqNames[model] + "."}{" "}
+            Lecture locale, sans caméra ni envoi de fichier.
           </p>
           {saved.map((p) => (
             <div key={p.name} className="row gap-2">
@@ -196,10 +205,10 @@ export function EqLibrary({
           />
           <button
             className="pill w-full bg-ink text-page"
-            disabled={!name}
+            disabled={!name || !values.length}
             onClick={() => {
               if (!exists || window.confirm("Remplacer le profil du même nom ?"))
-                store([{ name, bands: values }, ...saved.filter((p) => p.name !== name)])
+                store([{ name, bands: values, precision }, ...saved.filter((p) => p.name !== name)])
             }}
           >
             {exists ? "Remplacer" : "Enregistrer"}
@@ -207,7 +216,7 @@ export function EqLibrary({
           <div className="flex flex-wrap gap-2">
             <button
               className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-tile px-3 disabled:opacity-45"
-              disabled={!name}
+              disabled={!name || !values.length}
               onClick={share}
             >
               <QrCode size={16} />

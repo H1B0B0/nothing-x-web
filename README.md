@@ -56,7 +56,7 @@ On supported devices, **Égaliseur → Boost Bass** adjusts bass enhancement ind
 
 On supported eight-band devices, open **Réglages → Égaliseur avancé → Mes profils et QR codes**. Save up to 20 presets per model locally, import an EQ QR image or download your current curve as a PNG. Import only previews the values. Review the bands and choose **Appliquer** to write them. The QR contains your profile name, band values and the factory Bluetooth model name. Images stay on this device. Compatibility with the Android app still needs testing on physical devices.
 
-**Explorer des profils** compares four original curves against the current band gains. On editable models, load a curve into the editor and review it before applying it. Headphone (1) Pro only supports visual comparison with the main curve.
+**Explorer des profils** compares four original curves against the current band gains. On editable models, load a curve into the editor and review it before applying it. Headphone (1) Pro compares the main curve. Its local library also supports QR profiles with a main curve and four precision bands. Both curves survive saving, preview and re-export. Writing them to the headset remains disabled because they share gain compensation.
 
 On CMF Speaker S and M, **Mode nuit** requires a valid timer reply. Enabling it preserves the reported duration. Returning to normal clears the timer. Turn off spatial audio and bass enhancement before enabling night mode.
 
