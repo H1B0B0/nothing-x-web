@@ -39,29 +39,59 @@ export function validBands(bands: Band[]) {
     ranges.every(([min, , max], i) => validBand(bands[i], min, max, 6))
   )
 }
-export function decodeBands(bytes: Uint8Array, layout: "fixed" | "main" | "precision" = "fixed") {
-  const count = bytes[1]
-  if (
-    !count ||
-    count > (layout === "precision" ? 4 : 8) ||
-    bytes.length !== 6 + 13 * count ||
-    (bytes[0] !== 0 && bytes[0] !== 255)
+export function validFlexBands(bands: Band[], layout: "main" | "precision") {
+  const max = layout === "precision" ? 4 : 8
+  const [minHz, maxHz] = layout === "precision" ? [5000, 15000] : [20, 20000]
+  return (
+    Array.isArray(bands) &&
+    bands.length >= 1 &&
+    bands.length <= max &&
+    bands.every((b) => validBand(b, minHz, maxHz, 15))
   )
-    return
+}
+const versionParts = (value?: string) =>
+  /^\d+\.\d+\.\d+\.\d+$/.test(value ?? "") ? value!.split(".").map(Number) : null
+
+function belowVersion(current: number[], target: number[]) {
+  for (let i = 0; i < 4; i++) if (current[i] !== target[i]) return current[i] < target[i]
+  return false
+}
+
+// B192 main and precision curves share one gain compensation header.
+export function dualWaveTotalGain(main: Band[], precision: Band[] = [], firmware?: string) {
+  const peak = Math.max(0, ...main.map((b) => b.gain), ...precision.map((b) => b.gain))
+  const parsed = versionParts(firmware)
+  if (parsed && belowVersion(parsed, [1, 0, 1, 46])) return Math.min(0, 6 - peak)
+  const whole = Math.trunc(peak)
+  return whole > 0 ? -whole : 0
+}
+export function decodeBands(bytes: Uint8Array, layout: "fixed" | "main" | "precision" = "fixed") {
+  if (bytes.length < 2) return
+  const count = bytes[1]
+  const max = layout === "precision" ? 4 : 8
+  if (layout === "fixed") {
+    if (!count || count > max || bytes.length !== 6 + 13 * count || (bytes[0] !== 0 && bytes[0] !== 255))
+      return
+  } else {
+    if (count === 0 && bytes.length === 2) return []
+    if (count > max || bytes.length < 6 + 13 * count) return
+  }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (!Number.isFinite(view.getFloat32(2, true))) return
   const bands: Band[] = []
-  for (let offset = 6; offset < bytes.length; offset += 13) {
-    if (bytes[offset] !== 1) return
+  for (let i = 0; i < count; i++) {
+    const offset = 6 + i * 13
+    const filter = bytes[offset]
+    if (layout === "fixed" ? filter !== 1 : filter > 2) return
     bands.push({
-      gain: view.getFloat32(offset + 1, true),
-      frequency: view.getFloat32(offset + 5, true),
-      quality: view.getFloat32(offset + 9, true),
+      gain: view.getFloat32(offset + 1, true) || 0,
+      frequency: view.getFloat32(offset + 5, true) || 0,
+      quality: view.getFloat32(offset + 9, true) || 0,
     })
   }
   if (layout === "fixed") return validBands(bands) ? bands : undefined
-  const [min, max] = layout === "precision" ? [5000, 15000] : [20, 20000]
-  return bands.every((band) => validBand(band, min, max, 15)) ? bands : undefined
+  const [min, maxHz] = layout === "precision" ? [5000, 15000] : [20, 20000]
+  return bands.every((band) => validBand(band, min, maxHz, 15)) ? bands : undefined
 }
 export function encodeBands(bands: Band[]) {
   if (!validBands(bands)) throw Error("Bandes invalides")
@@ -69,6 +99,22 @@ export function encodeBands(bands: Band[]) {
   const view = new DataView(bytes.buffer)
   bytes[1] = 8
   view.setFloat32(2, -Math.max(0, ...bands.map((b) => b.gain)), true)
+  bands.forEach(({ gain, frequency, quality }, i) => {
+    const start = 6 + i * 13
+    bytes[start] = 1
+    view.setFloat32(start + 1, gain, true)
+    view.setFloat32(start + 5, frequency, true)
+    view.setFloat32(start + 9, quality, true)
+  })
+  return bytes
+}
+export function encodeFlexBands(bands: Band[], totalGain: number, layout: "main" | "precision") {
+  if (!validFlexBands(bands, layout) || !Number.isFinite(totalGain)) throw Error("Bandes invalides")
+  const bytes = new Uint8Array(6 + bands.length * 13)
+  const view = new DataView(bytes.buffer)
+  bytes[0] = 0
+  bytes[1] = bands.length
+  view.setFloat32(2, totalGain, true)
   bands.forEach(({ gain, frequency, quality }, i) => {
     const start = 6 + i * 13
     bytes[start] = 1

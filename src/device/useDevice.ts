@@ -143,6 +143,7 @@ export function useDevice(onAudioSelected: () => void, watchActive: boolean) {
   }, [notice])
 
   // Also bound the UI when a browser or development reload drops the port callbacks.
+  const opened = !!progress?.opened
   useEffect(() => {
     if (status !== "connecting") return
     const id = attempt.current
@@ -153,7 +154,7 @@ export function useDevice(onAudioSelected: () => void, watchActive: boolean) {
       choosing ? 31000 : 11000,
     )
     return () => clearTimeout(guard)
-  }, [status, choosing])
+  }, [status, choosing, opened])
 
   function select(m: Model, detected: ReturnType<typeof variant> = null) {
     if (connecting) return
@@ -263,7 +264,7 @@ export function useDevice(onAudioSelected: () => void, watchActive: boolean) {
         }
       }
       connection.onWarning = (message) => warn(devices[selected] + " · " + message)
-      await connection.start(resume?.retry ? retryOpening(port) : undefined)
+      await connection.start(retryOpening(port, resume ? (resume.retry ? "reload" : "auto") : "manual"))
     } catch (error) {
       if (attempt.current !== id) return
       if (error instanceof DOMException && error.name === "NotFoundError" && !session.current)

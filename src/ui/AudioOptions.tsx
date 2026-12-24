@@ -146,6 +146,7 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
     [
       "night",
       "advanced",
+      "precision",
       "soundProfile",
       "ancProfile",
       "transparency",
@@ -176,6 +177,22 @@ function Setting({ device: d, option: o }: { device: Device; option: AudioOption
         </label>
       )}
       {reason && <p className="text-xs text-soft">{reason}</p>}
+      {o.key === "spatial" && d.state.audiodoScene !== undefined && (
+        <p className="text-xs text-soft" role="status">
+          Scène Audiodo · {scenes[d.state.audiodoScene - 1]}
+        </p>
+      )}
+      {o.key === "spatial" && d.model === "B192" && (
+        <p className="text-xs text-soft">
+          Les scènes Audiodo (Standard, Club, Concert Hall, Live House, Studio B) se règlent dans Nothing
+          X.
+        </p>
+      )}
+      {o.key === "precision" && d.model === "B192" && d.state.advanced !== 1 && (
+        <p className="text-xs text-soft">
+          Activez l’égaliseur principal pour modifier et appliquer les courbes.
+        </p>
+      )}
       {o.key === "night" && current === 1 && d.state.nightMinutes != null && (
         <label className="row flex-wrap pt-2 text-sm">
           Fin du mode nuit
@@ -248,8 +265,7 @@ export function CustomEq({ device }: { device: Device }) {
     (state.spatial !== 0 || state.night !== 0 || state.speakerGroup?.mode === "party")
   )
     return null
-  if (!profile.customMode || state.eq === undefined || state.advanced || state.precision || state.studio)
-    return null
+  if (!profile.customMode || state.eq === undefined || state.advanced || state.studio) return null
   return (
     <div className="space-y-3">
       <button

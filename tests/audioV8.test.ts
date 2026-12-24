@@ -118,7 +118,7 @@ test("Clip Pro prevents incompatible leakage, volume and spatial combinations", 
   assert.doesNotThrow(() => update("B189", { ...state, spatial: 1, leakage: 2 }, { leakage: 0 }))
 })
 
-test("only Headphone (1) Pro accepts read-only Audiodo spatial scenes", () => {
+test("only Headphone (1) Pro accepts Audiodo spatial scenes and guards spatial writes", () => {
   for (const id of Object.keys(devices) as Model[]) {
     if (id !== "B192") assert.deepEqual(read(id, 0x6029, 2, 4), {})
   }
@@ -127,9 +127,15 @@ test("only Headphone (1) Pro accepts read-only Audiodo spatial scenes", () => {
   for (const spatial of [1, 2])
     for (const audiodoScene of [1, 2, 3, 4, 5])
       assert.deepEqual(read("B192", 0x6029, spatial, audiodoScene), { spatial, audiodoScene })
-  const active = { ...demo("B192"), ...read("B192", 0x6029, 2, 4) }
-  assert.throws(() => update("B192", active, { spatial: 0 }))
+  const base = demo("B192")
+  assert.deepEqual(update("B192", base, { spatial: 1 }).write, [0xf052, [1, 0]])
+  assert.deepEqual(update("B192", base, { spatial: 2 }).write, [0xf052, [1, 1]])
+  const active = { ...base, ...read("B192", 0x6029, 2, 4) }
+  assert.deepEqual(update("B192", active, { spatial: 0 }).write, [0xf052, [0, 0]])
   assert.throws(() => update("B192", active, { detail: 1 }))
+  assert.throws(() => update("B192", active, { advanced: 1 }))
+  assert.throws(() => update("B192", { ...base, advanced: 1 }, { spatial: 1 }))
+  assert.throws(() => update("B192", { ...base, detail: 1 }, { spatial: 1 }))
   for (const [command, ...bytes] of [
     [0x6029, 0, 0],
     [0x404f, 1, 0],
@@ -141,10 +147,20 @@ test("only Headphone (1) Pro accepts read-only Audiodo spatial scenes", () => {
   }
 })
 
-test("Flat EQ is a physical switch and disables processing writes", () => {
+test("Flat EQ is a physical switch that disables processing and transparency while keeping ANC", () => {
   const state = { ...demo("B192"), ...read("B192", 0x601c, 1) }
   assert.equal(state.studio, 1)
-  for (const change of [{ eq: 1 }, { detail: 1 }, { soundProfile: 1 }, { anc: 7 }])
+  for (const change of [
+    { eq: 1 },
+    { detail: 1 },
+    { soundProfile: 1 },
+    { spatial: 1 },
+    { advanced: 1 },
+    { precision: 1 },
+    { anc: 7 },
+  ])
     assert.throws(() => update("B192", state, change))
+  for (const anc of [1, 2, 3, 4, 5])
+    assert.deepEqual(update("B192", state, { anc }).write, [0xf00f, [1, anc, 0]])
   assert.deepEqual(read("B173", 0x601c, 1), {})
 })

@@ -108,7 +108,7 @@ export function audioOptions(model: Model, firmware?: string) {
     options.push(option("moreVolume", "Volume renforcé", 0xc078, 0xf07e))
   }
   if (model === "B192") {
-    // The main and precision EQs share gain compensation. Never write just one.
+    // The main and precision EQs share gain compensation and are written together via flexEq.
     options.push(
       option("studio", "Mode studio · Flat EQ", 0xc068, 0),
       option("detail", "Renforcement des détails", 0xc069, 0xf069, [
@@ -117,9 +117,9 @@ export function audioOptions(model: Model, firmware?: string) {
         { label: "Moyen", data: [1, 1] },
         { label: "Élevé", data: [1, 2] },
       ]),
-      option("advanced", "Égaliseur principal", 0xc04c, 0),
-      option("precision", "Égaliseur de précision", 0xc06c, 0),
-      option("spatial", "Audio spatial", 0xc04f, 0, [spatial.off, spatial.fixed, spatial.tracked]),
+      option("advanced", "Égaliseur principal", 0xc04c, 0xf04f),
+      option("precision", "Égaliseur de précision", 0xc06c, 0xf06c),
+      option("spatial", "Audio spatial", 0xc04f, 0xf052, [spatial.off, spatial.fixed, spatial.tracked]),
     )
   }
   if (model === "E494" || model === "E495") {
@@ -187,13 +187,18 @@ type Current = OptionsState & {
   mic?: boolean
 }
 export function blocked(model: Model, state: Current, key: OptionKey, choice: number) {
-  if (model === "B192" && state.studio && (key === "soundProfile" || key === "detail"))
+  if (
+    model === "B192" &&
+    state.studio &&
+    ["soundProfile", "detail", "advanced", "precision", "spatial"].includes(key)
+  )
     return "Désactivez Flat EQ avec le sélecteur de l’oreillette gauche."
   if (
     key === "detail" &&
-    (state.studio !== 0 || state.advanced !== 0 || state.precision !== 0 || state.spatial !== 0)
+    choice > 0 &&
+    (state.studio !== 0 || state.advanced !== 0 || state.spatial !== 0)
   )
-    return "Vérifiez que le mode studio, les égaliseurs avancés et l’audio spatial sont désactivés."
+    return "Vérifiez que le mode studio, l’égaliseur principal et l’audio spatial sont désactivés."
   if (key === "voice" && !state.mic) return "Activez d’abord le Super Mic."
   if (key === "codec" && model === "B189" && state.endurance !== 0)
     return "Vérifiez le mode longue autonomie."
@@ -241,11 +246,17 @@ export function blocked(model: Model, state: Current, key: OptionKey, choice: nu
       return "Vérifiez que le Boost Bass est désactivé."
     if (model === "B189" && state.endurance !== 0)
       return "Vérifiez que le mode longue autonomie est désactivé."
-    if (["B173", "B170", "B190"].includes(model) && state.advanced !== 0)
-      return "Vérifiez que l’égaliseur avancé est désactivé."
+    if (["B173", "B170", "B190", "B192"].includes(model) && state.advanced !== 0)
+      return model === "B192"
+        ? "Vérifiez que l’égaliseur principal est désactivé."
+        : "Vérifiez que l’égaliseur avancé est désactivé."
+    if (model === "B192" && state.detail !== 0)
+      return "Vérifiez que le renforcement des détails est désactivé."
   }
-  if (key === "advanced" && ["B173", "B170", "B190"].includes(model) && state.spatial !== 0)
+  if (key === "advanced" && ["B173", "B170", "B190", "B192"].includes(model) && state.spatial !== 0)
     return "Vérifiez que l’audio spatial est désactivé."
+  if (key === "advanced" && model === "B192" && state.detail !== 0)
+    return "Vérifiez que le renforcement des détails est désactivé."
   if (key === "endurance" && (state.bass?.enabled !== false || state.spatial !== 0 || state.codec !== 0))
     return "Désactivez le Boost Bass et l’audio spatial, puis choisissez AAC."
 }

@@ -1,7 +1,14 @@
 import { useState } from "react"
 import { Undo2, Redo2 } from "lucide-react"
-import { addBand } from "../device/eqCurve"
-import { neutralBands, neutralPrecision, precisionRanges, ranges, type Band } from "../device/bands"
+import { addBand, addPrecisionBand } from "../device/eqCurve"
+import {
+  neutralBands,
+  neutralPrecision,
+  precisionRanges,
+  ranges,
+  validFlexBands,
+  type Band,
+} from "../device/bands"
 import { supported, eqNames } from "../device/eqProfile"
 import type { Device } from "../device/useDevice"
 import type { Model } from "../device/models"
@@ -39,14 +46,20 @@ function DriverBands({ name, bands }: { name: string; bands?: Band[] }) {
 }
 
 type Curve = { bands: Band[]; precision?: Band[] }
-type EditorProps = { model: Model; initial?: Curve; apply?: (bands: Band[]) => void }
+type EditorProps = {
+  model: Model
+  initial?: Curve
+  apply?: (curve: Curve) => void
+  precisionEnabled?: boolean
+}
 const button = "pill bg-page"
 const note = "text-xs leading-relaxed text-soft"
 
-// Import, undo and drag all work on an immutable local draft. Only the fixed
-// eight-band editor can receive a write callback.
-function Editor({ model, initial, apply }: EditorProps) {
+// Import, undo and drag all work on an immutable local draft. Applying sends
+// the draft explicitly through the parent device session with readback checks.
+function Editor({ model, initial, apply, precisionEnabled = false }: EditorProps) {
   const pro = model === "B192"
+  const flexPrecision = pro && !!apply
   const [history, setHistory] = useState<Curve[]>(initial ? [initial] : [])
   const [position, setPosition] = useState(0)
   const [dragging, setDragging] = useState(false)
@@ -58,15 +71,28 @@ function Editor({ model, initial, apply }: EditorProps) {
   const values = mid ? draft.precision! : draft?.bands
   const index = Math.min(selected, (values?.length ?? 1) - 1)
   const band = values?.[index]
-  const [low, , high] = mid ? precisionRanges[index] : pro ? [20, 0, 20000] : ranges[index]
+  const [low, , high] = mid
+    ? flexPrecision
+      ? [5000, 0, 15000]
+      : precisionRanges[index]
+    : pro
+      ? [20, 0, 20000]
+      : ranges[index]
   const limit = pro ? 15 : 6
   const controls: [keyof Band, string, number, number, number, string][] = [
     ["gain", "Gain", -limit, limit, 0.1, "dB"],
     ["frequency", "Fréquence", low, high, 1, "Hz"],
     ["quality", "Facteur Q", 0.1, 10, 0.1, ""],
   ]
+  function validCurve(curve: Curve) {
+    if (!flexPrecision) return supported(model, curve.bands, curve.precision)
+    return (
+      validFlexBands(curve.bands, "main") &&
+      (curve.precision === undefined || validFlexBands(curve.precision, "precision"))
+    )
+  }
   function record(curve: Curve) {
-    if (!supported(model, curve.bands, curve.precision)) return
+    if (!validCurve(curve)) return
     const next = [...history.slice(0, position + (dragging ? 0 : 1)), curve].slice(-32)
     setHistory(next)
     setPosition(next.length - 1)
@@ -91,16 +117,21 @@ function Editor({ model, initial, apply }: EditorProps) {
     setPreview(false)
   }
   const original = mid ? initial?.precision : initial?.bands
-  const changed = JSON.stringify(values) !== JSON.stringify(original)
+  const tabChanged = JSON.stringify(values) !== JSON.stringify(original)
+  const changed = JSON.stringify(draft) !== JSON.stringify(initial)
   return (
     <div className="space-y-3 rounded-3xl bg-tile p-4">
       <h4 className="text-sm font-medium">
-        {pro ? "Profils du casque · Copie locale" : "Égaliseur · 8 bandes"}
+        {pro
+          ? apply
+            ? "Égaliseur principal et de précision"
+            : "Profils du casque · Copie locale"
+          : "Égaliseur · 8 bandes"}
       </h4>
       {!apply && (
         <p className={note}>
           {pro
-            ? "Créez ou modifiez vos courbes puis exportez-les en QR pour Nothing X. Le mode studio se règle sur le casque."
+            ? "Activez l’égaliseur principal pour appliquer une courbe au casque, ou créez un profil local à exporter en QR. Le mode studio se règle sur le casque."
             : "Enregistrez le profil, puis activez l’égaliseur avancé et rechargez-le pour l’appliquer."}
         </p>
       )}
@@ -163,10 +194,21 @@ function Editor({ model, initial, apply }: EditorProps) {
               )}
             </div>
           )}
-          <EqChart values={values} compare={changed ? original : undefined} precision={mid} />
+          {apply && pro && draft.precision && !precisionEnabled && (
+            <p className={note}>
+              Activez l’égaliseur de précision ci-dessus pour envoyer aussi la courbe de précision au
+              casque.
+            </p>
+          )}
+          {flexPrecision && !supported(model, draft.bands, draft.precision) && (
+            <p className={note}>
+              L’export QR nécessite 4 bandes de précision réparties entre 5 et 10 kHz.
+            </p>
+          )}
+          <EqChart values={values} compare={tabChanged ? original : undefined} precision={mid} />
           <div className="row">
             <p className={note}>
-              Réponse estimée{changed && original ? " · Pointillés pour la courbe initiale" : ""}
+              Réponse estimée{tabChanged && original ? " · Pointillés pour la courbe initiale" : ""}
             </p>
             <div className="flex gap-1">
               <button
@@ -201,13 +243,13 @@ function Editor({ model, initial, apply }: EditorProps) {
               </button>
             ))}
           </div>
-          {pro && !mid && (
+          {pro && (!mid || flexPrecision) && (
             <div className="flex flex-wrap gap-2">
               <button
                 className={button}
-                disabled={values.length >= 8}
+                disabled={values.length >= (mid ? 4 : 8)}
                 onClick={() => {
-                  change(addBand(values))
+                  change(mid ? addPrecisionBand(values) : addBand(values))
                   select(values.length)
                 }}
               >
@@ -280,7 +322,7 @@ function Editor({ model, initial, apply }: EditorProps) {
               <button
                 className="pill flex-1 bg-ink text-page"
                 disabled={!changed}
-                onClick={() => apply(values)}
+                onClick={() => apply(draft)}
               >
                 Appliquer
               </button>
@@ -314,22 +356,48 @@ export function AdvancedEq({ device: d }: { device: Device }) {
   const { model, state } = d
   if (!eqNames[model]) return null
   if (model === "B192") {
-    // Keep an incomplete or non-QR curve available for inspection, never
-    // flatten it into a single driver profile or silently clamp it.
-    const bands = state.advanced === 1 ? state.bands : undefined
-    const precision = state.precision === 1 ? state.precisionBands : undefined
-    const complete = bands && (state.precision === 0 || precision) && supported(model, bands, precision)
-    const initial = complete ? { bands, precision } : undefined
+    const active = state.advanced === 1 && !state.studio && !state.spatial && !state.detail
+    const bands = state.advanced === 1 && state.bands?.length ? state.bands : undefined
+    const precision =
+      state.advanced === 1 && state.precision === 1 && state.precisionBands?.length
+        ? state.precisionBands
+        : undefined
+    const editable =
+      bands &&
+      validFlexBands(bands, "main") &&
+      (precision === undefined || validFlexBands(precision, "precision"))
+    const initial = editable ? { bands, precision } : undefined
     return (
       <>
-        {state.advanced === 1 && <DriverBands name="Principal" bands={bands} />}
-        {state.precision === 1 && <DriverBands name="Précision" bands={precision} />}
-        {(bands || precision) && !complete && (
-          <p className={note}>
-            Les courbes reçues sont incomplètes ou hors format QR. Elles restent consultables séparément.
-          </p>
+        {state.advanced === 1 && !bands && (
+          <div className="row text-sm text-soft">
+            <span>Bandes principales non communiquées par le casque.</span>
+            <button className="min-h-11 underline" onClick={d.refresh}>
+              Actualiser
+            </button>
+          </div>
         )}
-        <Editor key={JSON.stringify(initial)} model={model} initial={initial} />
+        {state.advanced === 1 && bands && !editable && (
+          <>
+            <DriverBands name="Principal" bands={bands} />
+            {state.precision === 1 && <DriverBands name="Précision" bands={precision} />}
+            <p className={note}>
+              Les courbes reçues sont hors plage éditable. Elles restent consultables séparément.
+            </p>
+          </>
+        )}
+        <Editor
+          key={JSON.stringify([active, initial])}
+          model={model}
+          initial={initial}
+          precisionEnabled={state.precision === 1}
+          apply={
+            active
+              ? ({ bands: nextBands, precision: nextPrecision }) =>
+                  d.change({ flexEq: { bands: nextBands, precision: nextPrecision } })
+              : undefined
+          }
+        />
       </>
     )
   }
@@ -339,7 +407,7 @@ export function AdvancedEq({ device: d }: { device: Device }) {
         key={JSON.stringify(state.bands)}
         model={model}
         initial={{ bands: state.bands }}
-        apply={(bands) => d.change({ bands })}
+        apply={({ bands }) => d.change({ bands })}
       />
     ) : (
       <p className="text-sm text-soft">Bandes non communiquées par l’appareil.</p>

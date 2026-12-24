@@ -11,7 +11,12 @@ export const EqChart = memo(function EqChart({
   compare?: Band[]
   precision?: boolean
 }) {
-  const [low, high] = precision ? [5000, 10000] : [20, 20000]
+  const high = precision
+    ? [...values, ...(compare ?? [])].some((band) => band.frequency > 10000)
+      ? 15000
+      : 10000
+    : 20000
+  const low = precision ? 5000 : 20
   const current = response(values, low, high)
   const before = compare?.length ? response(compare, low, high) : []
   const limit = Math.max(
@@ -50,7 +55,7 @@ export const EqChart = memo(function EqChart({
       <figcaption className="row font-mono text-xs text-soft">
         <span>{precision ? "5 kHz" : "20 Hz"}</span>
         <span>± {limit} dB</span>
-        <span>{precision ? "10 kHz" : "20 kHz"}</span>
+        <span>{precision ? (high === 15000 ? "15 kHz" : "10 kHz") : "20 kHz"}</span>
       </figcaption>
     </figure>
   )

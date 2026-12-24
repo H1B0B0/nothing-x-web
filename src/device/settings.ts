@@ -4,8 +4,11 @@ import {
   simplePacket,
   demoSimple,
   decodeBands,
+  dualWaveTotalGain,
   encodeBands,
+  encodeFlexBands,
   neutralBands,
+  neutralPrecision,
   type Band,
 } from "./bands.ts"
 import { audioOptions, nightTimer, readOption, writeOption, type OptionsState } from "./audioOptions.ts"
@@ -90,7 +93,7 @@ export function demo(model: Model): State {
         }
       : {}),
     ...(hasMimi(model) ? { mimiIntensity: 50 } : {}),
-    ...(model === "B192" ? { auracast: false } : {}),
+    ...(model === "B192" ? { auracast: false, precisionBands: neutralPrecision() } : {}),
     bass: p.bassSteps ? { enabled: false, level: 0 } : undefined,
     ...Object.fromEntries(audioOptions(model, firmware).map((o) => [o.key, 0])),
     dual: p.dual ? false : undefined,
@@ -118,7 +121,6 @@ export function queries(model: Model, firmware?: string) {
     0xc042,
     ...(p.anc ? [0xc01e] : []),
     ...(p.speaker ? [0xc045] : []),
-    ...(model === "B192" ? [0xc06b] : []),
     p.eqRead,
 
     ...(p.bassSteps || p.speaker ? [0xc04e] : []),
@@ -131,6 +133,7 @@ export function queries(model: Model, firmware?: string) {
     ...(model === "B181" ? [0xc017] : []),
     ...audioOptions(model, firmware).map((o) => o.read),
     ...(hasMimi(model) ? [0xc023] : []),
+    ...(model === "B192" ? [0xc06b] : []),
     0xc01c,
     0xc00c,
     0xc00d,
@@ -403,7 +406,6 @@ export type Change = Partial<
     | "diracBytes"
     | "studio"
     | "precisionBands"
-    | "precision"
     | "standby"
     | "nightMinutes"
     | "finder"
@@ -422,6 +424,7 @@ export type Change = Partial<
 > & {
   gesture?: Gesture
   gestureBatch?: GestureBatch
+  flexEq?: { bands: Band[]; precision?: Band[] }
   speakerBoost?: boolean
   speakerLevel?: number
   standbyDelay?: number
@@ -431,12 +434,17 @@ export function update(
   model: Model,
   state: State,
   change: Change,
-): { write: Request; read: number; patch: State } {
+): {
+  write: Request
+  read: number
+  patch: State
+  extra?: { write: Request; read: number; key: keyof State }
+} {
   const p = profile(model, state.firmware)
   if (
     p.readOnly ||
     Object.keys(change).some(
-      (k) => !versionAllows(model, state.firmware, k === "bands" ? "advanced" : k),
+      (k) => !versionAllows(model, state.firmware, k === "bands" || k === "flexEq" ? "advanced" : k),
     )
   )
     throw Error("Profil en lecture seule")
@@ -513,10 +521,7 @@ export function update(
   }
   if (
     (change.eq !== undefined || change.gains) &&
-    (state.precision ||
-      state.moreVolume ||
-      state.night ||
-      (p.speaker && (state.spatial !== 0 || state.night !== 0)))
+    (state.moreVolume || state.night || (p.speaker && (state.spatial !== 0 || state.night !== 0)))
   )
     throw Error("Mode audio incompatible")
   if (
@@ -534,7 +539,41 @@ export function update(
     return { write: [0xf041, [...packet]], read: 0xc044, patch: { gains: readSimple(packet)!.gains } }
   }
   if (
+    change.flexEq &&
+    model === "B192" &&
+    state.advanced === 1 &&
+    !state.studio &&
+    !state.spatial &&
+    !state.detail
+  ) {
+    const { bands, precision } = change.flexEq
+    const sendPrecision = !!(precision?.length && state.precision === 1)
+    const total = dualWaveTotalGain(bands, sendPrecision ? precision : [], state.firmware)
+    const mainBytes = encodeFlexBands(bands, total, "main")
+    const decodedMain = decodeBands(mainBytes, "main")!
+    if (!sendPrecision) {
+      return {
+        write: [0xf050, [...mainBytes]],
+        read: 0xc04d,
+        patch: { bands: decodedMain },
+      }
+    }
+    const precisionBytes = encodeFlexBands(precision!, total, "precision")
+    const decodedPrecision = decodeBands(precisionBytes, "precision")!
+    return {
+      write: [0xf050, [...mainBytes]],
+      read: 0xc04d,
+      patch: { bands: decodedMain, precisionBands: decodedPrecision },
+      extra: {
+        write: [0xf06d, [...precisionBytes]],
+        read: 0xc06d,
+        key: "precisionBands",
+      },
+    }
+  }
+  if (
     change.bands &&
+    model !== "B192" &&
     state.advanced === 1 &&
     state.bands &&
     audioOptions(model).some((o) => o.key === "advanced" && o.write)
@@ -548,7 +587,7 @@ export function update(
   function setting(write: Request, read: number, patch: State) {
     return { write, read, patch }
   }
-  if ((state.studio && (anc !== undefined || eq !== undefined)) || (state.advanced && eq !== undefined))
+  if ((state.studio && (anc === 7 || eq !== undefined)) || (state.advanced && eq !== undefined))
     throw Error("Mode audio incompatible")
   if (
     anc !== undefined &&

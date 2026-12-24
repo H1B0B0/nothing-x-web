@@ -18,21 +18,35 @@ async function authorizedPort() {
   return ports.length === 1 && ports[0].connected === true ? ports[0] : null
 }
 
-// Chrome may still be releasing the previous document's port after reload.
-// Recheck the grant and the object identity before retrying only the open operation.
-export function retryOpening(port: SerialPort) {
-  const delays = [250, 600, 1200]
-  return async (error: unknown) => {
-    if (!(error instanceof DOMException) || !["InvalidStateError", "NetworkError"].includes(error.name))
-      return false
+function sleep(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal?.aborted) return resolve()
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener("abort", done)
+      resolve()
+    }, ms)
+    const done = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    signal?.addEventListener("abort", done, { once: true })
+  })
+}
+
+// Bluetooth RFCOMM opens frequently fail transiently while the OS stack settles
+// or releases a prior handle. Retry read-only opens with mode-appropriate guards.
+export function retryOpening(port: SerialPort, mode: "reload" | "auto" | "manual" = "reload") {
+  const delays =
+    mode === "reload" ? [250, 600, 1200] : mode === "auto" ? [350, 800, 1400] : [300, 700, 1300]
+  const retryable = mode === "auto" ? ["NetworkError"] : ["InvalidStateError", "NetworkError"]
+  return async (error: unknown, signal?: AbortSignal) => {
+    if (!(error instanceof DOMException) || !retryable.includes(error.name)) return false
     const delay = delays.shift()
     if (!delay) return false
-    await new Promise((resolve) => setTimeout(resolve, delay))
-    return (
-      !document.hidden &&
-      localStorage.getItem("reconnect") !== "off" &&
-      (await authorizedPort()) === port
-    )
+    await sleep(delay, signal)
+    if (signal?.aborted || document.hidden) return false
+    if (mode === "manual") return port.connected !== false
+    return localStorage.getItem("reconnect") !== "off" && (await authorizedPort()) === port
   }
 }
 

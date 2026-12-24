@@ -176,7 +176,7 @@ export function EqLibrary({
         <fieldset className="mt-4 min-w-0 space-y-3" disabled={busy}>
           <p className="text-xs text-soft">
             {model === "B192"
-              ? "Import et export des courbes principale et de précision compatibles. Lecture seule sur le casque."
+              ? "Import et export des courbes principale et de précision compatibles."
               : "Profils à huit bandes pour " + eqNames[model] + "."}{" "}
             Lecture locale. Le QR contient le nom du profil, le modèle et les bandes.
           </p>

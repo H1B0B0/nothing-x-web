@@ -354,3 +354,221 @@ test("case versions are explicit and setting updates re-read only matching produ
     )
   }
 })
+
+test("late wake-up waits before querying full device state and populates ANC once ready", async (t) => {
+  let input!: ReadableStreamDefaultController<Uint8Array>
+  const decoder = new Decoder()
+  const requests: Frame[] = []
+  let awake = false
+  let state: State = {}
+  const port = Object.assign(new EventTarget(), {
+    open: async () => {},
+    close: async () => {},
+    readable: new ReadableStream<Uint8Array>({
+      start(controller) {
+        input = controller
+      },
+    }),
+    writable: new WritableStream<Uint8Array>({
+      write(bytes) {
+        const [request] = decoder.push(bytes)
+        requests.push(request)
+        if (!awake) return
+        const data: Record<number, number[]> = {
+          0xc007: [1, 6, 84],
+          0xc042: [...new TextEncoder().encode("1.0.1.50")],
+          0xc01e: [1, 1, 0],
+          0xc01f: [0],
+          0xc04f: [0, 0],
+          0xc068: [0],
+          0xc04c: [0],
+          0xc06c: [1],
+          0xc06d: [0, 0],
+        }
+        input.enqueue(encode(request.id, [request.command & 0x7fff, data[request.command] ?? [0]]))
+      },
+    }),
+  }) as unknown as SerialPort
+  const session = new Session(port, "B192")
+  t.after(() => session.close())
+  session.onData = (next) => {
+    state = next
+  }
+  await session.start()
+  await setImmediate()
+  // While the device is still asleep, only identification reads are issued (never ANC/EQ).
+  assert.deepEqual(
+    requests.map((r) => r.command),
+    [0xc007],
+  )
+  awake = true
+  input.enqueue(encode(requests[0].id, [0x4007, [1, 6, 84]]))
+  await setImmediate()
+  assert.equal(state.anc, 1)
+  assert.equal(state.eq, 0)
+  assert.equal(state.studio, 0)
+  assert.equal(state.precision, 1)
+  assert.deepEqual(state.precisionBands, [])
+  assert.equal(state.spatial, 0)
+})
+
+test("unanswered core reads are recovered automatically after startup", async (t) => {
+  let dropAnc = true
+  let input!: ReadableStreamDefaultController<Uint8Array>
+  const decoder = new Decoder()
+  const requests: Frame[] = []
+  let state: State = {}
+  const port = Object.assign(new EventTarget(), {
+    open: async () => {},
+    close: async () => {},
+    readable: new ReadableStream<Uint8Array>({
+      start(controller) {
+        input = controller
+      },
+    }),
+    writable: new WritableStream<Uint8Array>({
+      write(bytes) {
+        const [request] = decoder.push(bytes)
+        requests.push(request)
+        if (request.command === 0xc01e && dropAnc) {
+          dropAnc = false
+          return
+        }
+        const data: Record<number, number[]> = {
+          0xc007: [1, 6, 90],
+          0xc042: [49],
+          0xc01e: [1, 2, 0],
+          0xc01f: [0],
+        }
+        input.enqueue(encode(request.id, [request.command & 0x7fff, data[request.command] ?? [0]]))
+      },
+    }),
+  }) as unknown as SerialPort
+  const session = new Session(port, "B192")
+  t.after(() => session.close())
+  session.onData = (next) => {
+    state = next
+  }
+  await session.start()
+  const deadline = performance.now() + 2000
+  while (state.anc === undefined && performance.now() < deadline) await setTimeout(25)
+  assert.equal(state.anc, 2)
+  assert.equal(requests.filter((r) => r.command === 0xc01e).length, 2)
+})
+
+test("reconnecting on the same port waits for the previous close and recovers transient open errors", async (t) => {
+  const events: string[] = []
+  let releaseClose!: () => void
+  let opens = 0
+  let input!: ReadableStreamDefaultController<Uint8Array>
+  const makeStreams = () => ({
+    readable: new ReadableStream<Uint8Array>({
+      start(c) {
+        input = c
+      },
+    }),
+    writable: new WritableStream<Uint8Array>({
+      write(bytes) {
+        const [req] = new Decoder().push(bytes)
+        input.enqueue(encode(req.id, [req.command & 0x7fff, req.command === 0xc007 ? [1, 6, 80] : [0]]))
+      },
+    }),
+  })
+  const port = Object.assign(new EventTarget(), makeStreams(), {
+    open: async () => {
+      opens++
+      events.push("open:" + opens)
+      if (opens === 2) throw new DOMException("busy", "NetworkError")
+      Object.assign(port, makeStreams())
+    },
+    close: async () => {
+      events.push("close:start")
+      if (opens === 1) await new Promise<void>((r) => (releaseClose = r))
+      events.push("close:end")
+    },
+  }) as unknown as SerialPort
+
+  const first = new Session(port, "B192")
+  await first.start()
+  await setImmediate()
+  const closing = first.close()
+  await setImmediate()
+
+  const second = new Session(port, "B192")
+  t.after(() => second.close())
+  const starting = second.start(async (error) => {
+    return error instanceof DOMException && error.name === "NetworkError"
+  })
+  await setTimeout(20)
+  // Second open must not start while first close is still in progress.
+  assert.deepEqual(events, ["open:1", "close:start"])
+  releaseClose()
+  await Promise.all([closing, starting])
+  assert.deepEqual(events, ["open:1", "close:start", "close:end", "open:2", "open:3"])
+})
+
+test("B192 flexEq writes main and precision curves together and verifies both via readback", async (t) => {
+  let input!: ReadableStreamDefaultController<Uint8Array>
+  const decoder = new Decoder()
+  const requests: Frame[] = []
+  const warnings: string[] = []
+  let state: State = {}
+  let mainBytes: number[] = []
+  let precisionBytes: number[] = []
+  const port = Object.assign(new EventTarget(), {
+    open: async () => {},
+    close: async () => {},
+    readable: new ReadableStream<Uint8Array>({
+      start(c) {
+        input = c
+      },
+    }),
+    writable: new WritableStream<Uint8Array>({
+      write(bytes) {
+        const [request] = decoder.push(bytes)
+        requests.push(request)
+        if (request.command === 0xf050) mainBytes = [...request.data]
+        if (request.command === 0xf06d) precisionBytes = [...request.data]
+        const data: Record<number, number[]> = {
+          0xc007: [1, 6, 80],
+          0xc042: [...new TextEncoder().encode("1.0.1.50")],
+          0xc01e: [1, 1, 0],
+          0xc01f: [0],
+          0xc068: [0],
+          0xc069: [0, 1],
+          0xc04c: [1],
+          0xc06c: [1],
+          0xc04f: [0, 0],
+          0xc04d: mainBytes.length ? mainBytes : [0, 0],
+          0xc06d: precisionBytes.length ? precisionBytes : [0, 0],
+        }
+        input.enqueue(encode(request.id, [request.command & 0x7fff, data[request.command] ?? [0]]))
+      },
+    }),
+  }) as unknown as SerialPort
+  const session = new Session(port, "B192")
+  t.after(() => session.close())
+  session.onData = (next) => {
+    state = next
+  }
+  session.onWarning = (w) => warnings.push(w)
+  await session.start()
+  await setImmediate()
+  const before = requests.length
+  session.change({
+    flexEq: {
+      bands: [{ gain: 3.5, frequency: 250, quality: 1 }],
+      precision: [{ gain: 5.5, frequency: 8500, quality: 1.25 }],
+    },
+  })
+  await setImmediate()
+  assert.deepEqual(
+    requests.slice(before).map((r) => r.command),
+    [0xf050, 0xf06d, 0xc04d, 0xc06d],
+  )
+  assert.equal(new DataView(Uint8Array.from(mainBytes).buffer).getFloat32(2, true), -5)
+  assert.equal(new DataView(Uint8Array.from(precisionBytes).buffer).getFloat32(2, true), -5)
+  assert.deepEqual(state.bands, [{ gain: 3.5, frequency: 250, quality: 1 }])
+  assert.deepEqual(state.precisionBands, [{ gain: 5.5, frequency: 8500, quality: 1.25 }])
+  assert.deepEqual(warnings, [])
+})

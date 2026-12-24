@@ -1,4 +1,4 @@
-import { ranges, validBand, type Band } from "./bands.ts"
+import { precisionRanges, ranges, validBand, type Band } from "./bands.ts"
 
 // The Android chart uses a 441 kHz reference. This models peaking filters,
 // not a measured response or the sample rate of the Bluetooth connection.
@@ -42,4 +42,17 @@ export function addBand(bands: Band[]) {
   if (!bands.length || bands.length >= 8) throw Error("Nombre de bandes invalide")
   const frequency = ranges.find(([, f]) => !bands.some((b) => b.frequency === f))![1]
   return [...bands, { frequency, gain: 0, quality: 1 }]
+}
+
+export function addPrecisionBand(bands: Band[]) {
+  if (!bands.length || bands.length >= 4) throw Error("Nombre de bandes invalide")
+  const preset = precisionRanges.find(([, f]) => !bands.some((b) => b.frequency === f))?.[1]
+  if (preset !== undefined) return [...bands, { frequency: preset, gain: 0, quality: 1 }]
+  const edges = [5000, ...bands.map((b) => b.frequency).sort((a, b) => a - b), 15000]
+  let best = { ratio: 0, frequency: 8000 }
+  for (let i = 0; i < edges.length - 1; i++) {
+    const ratio = edges[i + 1] / edges[i]
+    if (ratio > best.ratio) best = { ratio, frequency: Math.round(Math.sqrt(edges[i] * edges[i + 1])) }
+  }
+  return [...bands, { frequency: best.frequency, gain: 0, quality: 1 }]
 }

@@ -78,3 +78,57 @@ test("Ear (3) preparation leaves advanced mode off and single gesture reset keep
   await expect(rows.first()).toHaveValue("9")
   await expect(rows.nth(1)).toHaveValue(previous)
 })
+
+test("Headphone Pro configures spatial audio, keeps detail unlocked with precision, and applies live main and precision curves", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/")
+  await page.getByText("Essayer la démo").click()
+  await page.getByRole("button", { name: /^Appareil ·/ }).click()
+  await page.getByRole("searchbox").fill("B192")
+  await page.getByRole("button", { name: /B192/ }).click()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Réglages", exact: true }).click()
+  const panel = page.getByRole("dialog")
+
+  // Spatial audio is configurable and guards mutually exclusive advanced EQ & detail enhancement.
+  const spatial = panel.getByLabel("Audio spatial")
+  const detail = panel.getByLabel("Renforcement des détails")
+  const mainEq = panel.getByRole("switch", { name: "Égaliseur principal" })
+  const precisionEq = panel.getByRole("switch", { name: "Égaliseur de précision" })
+
+  await spatial.selectOption("2")
+  await expect(spatial).toHaveValue("2")
+  await expect(mainEq).toBeDisabled()
+  await expect(detail).toBeDisabled()
+  await spatial.selectOption("0")
+  await expect(mainEq).toBeEnabled()
+  await expect(detail).toBeEnabled()
+
+  // Precision enabled alone must NOT block detail enhancement or custom EQ.
+  await precisionEq.click()
+  await expect(precisionEq).toBeChecked()
+  await expect(detail).toBeEnabled()
+  await expect(panel.getByRole("button", { name: "Égaliseur personnalisé" })).toBeEnabled()
+
+  // Enabling main EQ opens live editable Main + Precision curves with 5-15 kHz precision range.
+  await mainEq.click()
+  await expect(mainEq).toBeChecked()
+  await expect(panel.getByRole("heading", { name: "Égaliseur principal et de précision" })).toBeVisible()
+  const apply = panel.getByRole("button", { name: "Appliquer", exact: true })
+  await expect(apply).toBeDisabled()
+
+  await panel.getByRole("button", { name: "Précision", exact: true }).click()
+  const freq = panel.getByRole("spinbutton", { name: "Saisie · Fréquence" })
+  await freq.fill("12000")
+  await freq.press("Enter")
+  await expect(freq).toHaveValue("12000")
+  await expect(panel.getByText("15 kHz")).toBeVisible()
+  await expect(apply).toBeEnabled()
+
+  await panel.getByRole("button", { name: "Principal", exact: true }).click()
+  await expect(apply).toBeEnabled()
+  await apply.click()
+  await expect(apply).toBeDisabled()
+})

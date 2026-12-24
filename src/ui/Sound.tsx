@@ -23,7 +23,7 @@ export function NoiseModes({ device: { state, change, pending, profile } }: { de
         .map(([label, Icon, n]) => (
           <button
             key={n}
-            disabled={!state.anc || !!state.studio}
+            disabled={!state.anc || (!!state.studio && n === 7)}
             aria-busy={pending.anc !== undefined && (n === 1 ? active : n === state.anc)}
             className="group flex flex-col items-center gap-3 max-sm:gap-2 rounded-2xl bg-transparent text-xs text-soft aria-pressed:font-medium aria-pressed:text-ink sm:text-sm"
             aria-pressed={n === 1 ? active : n === state.anc}
@@ -51,28 +51,42 @@ export function Sound({ device: d }: { device: Device }) {
             Contrôle du bruit
           </h2>
           <NoiseModes device={d} />
-          {active && !state.studio && p.levels.length > 1 ? (
-            <div className="flex rounded-full bg-page p-1">
-              {p.levels.map((n) => (
-                <button
-                  key={n}
-                  onClick={() => change({ anc: n })}
-                  aria-pressed={state.anc === n}
-                  className="flex-1 rounded-full py-2 text-xs max-sm:min-h-9 font-medium text-soft hover:text-ink aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
-                >
-                  {strengths[n]}
-                </button>
-              ))}
+          {active && p.levels.length > 1 ? (
+            <div className="space-y-2">
+              <div className="flex rounded-full bg-page p-1">
+                {p.levels.map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => change({ anc: n })}
+                    aria-pressed={state.anc === n}
+                    className="flex-1 rounded-full py-2 text-xs max-sm:min-h-9 font-medium text-soft hover:text-ink aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
+                  >
+                    {strengths[n]}
+                  </button>
+                ))}
+              </div>
+              {!!state.studio && (
+                <p className="text-center text-xs text-soft">
+                  Mode studio actif · La transparence est désactivée.
+                </p>
+              )}
+            </div>
+          ) : !state.anc ? (
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-sm text-soft">
+              <span>En attente d’une réponse de l’appareil</span>
+              <button className="text-xs text-ink underline" onClick={d.refresh}>
+                Actualiser
+              </button>
             </div>
           ) : (
             <p className="grid h-11 place-items-center text-center text-sm text-soft">
-              {!state.anc
-                ? "En attente d’une réponse de l’appareil"
-                : state.anc === 7
-                  ? "Les sons ambiants restent audibles."
-                  : state.anc === 5
-                    ? "Le contrôle du bruit est désactivé."
-                    : "Réduction du bruit active"}
+              {state.anc === 7
+                ? "Les sons ambiants restent audibles."
+                : state.anc === 5
+                  ? state.studio
+                    ? "Mode studio actif · La transparence est désactivée."
+                    : "Le contrôle du bruit est désactivé."
+                  : "Réduction du bruit active"}
             </p>
           )}
         </section>
@@ -153,7 +167,7 @@ export function Sound({ device: d }: { device: Device }) {
 
 export function Equalizer({ device: d }: { device: Device }) {
   const { state, profile: p, change } = d
-  if (state.eq === undefined && !state.advanced && !state.precision && !state.studio)
+  if (state.eq === undefined && !state.advanced && !state.studio)
     return (
       <div className="space-y-4 py-4 text-sm text-soft">
         <p>En attente du profil sonore de l’appareil.</p>
@@ -164,18 +178,15 @@ export function Equalizer({ device: d }: { device: Device }) {
     )
   return (
     <>
-      {state.advanced || state.studio || state.precision ? (
+      {state.advanced || state.studio ? (
         <div className="my-4 text-sm text-soft">
           {state.advanced === 1 &&
             state.bands &&
             !state.studio &&
-            !state.precision &&
             !(d.model === "B192" && state.spatial) && <EqChart values={state.bands} />}
           {state.studio
             ? "Mode studio actif sur le casque."
-            : d.model === "B192"
-              ? "Égaliseur actif · Consultez les bandes dans Réglages."
-              : "Égaliseur avancé actif · Modifiez les bandes dans Réglages."}
+            : "Égaliseur avancé actif · Modifiez les bandes dans Réglages."}
         </div>
       ) : (
         <Wave preset={state.eq} compact={!!p.bassSteps} />
@@ -194,7 +205,6 @@ export function Equalizer({ device: d }: { device: Device }) {
               state.eq === undefined ||
               !!state.advanced ||
               !!state.studio ||
-              !!state.precision ||
               !!state.night ||
               (p.speaker &&
                 (state.spatial !== 0 || state.night !== 0 || state.speakerGroup?.mode === "party")) ||
@@ -204,9 +214,7 @@ export function Equalizer({ device: d }: { device: Device }) {
             }
             aria-busy={d.pending.eq === n}
             onClick={() => change({ eq: n })}
-            aria-pressed={
-              !state.advanced && !state.precision && !state.studio && !state.night && state.eq === n
-            }
+            aria-pressed={!state.advanced && !state.studio && !state.night && state.eq === n}
             className="max-sm:min-h-12 max-sm:text-sm flex-1 rounded-full bg-tile transition-none! aria-busy:ring-2 aria-busy:ring-accent/60 py-2.5 text-xs font-medium hover:brightness-125 aria-pressed:bg-ink aria-pressed:text-page sm:text-sm"
           >
             {p.presets[n]}

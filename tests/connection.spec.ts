@@ -274,3 +274,39 @@ test.describe("installed Android PWA audio restore", () => {
     await expect(page.locator("body")).not.toHaveAttribute("data-opens", "1")
   })
 })
+
+test("manual connect retries transient RFCOMM open errors automatically", async ({ page }) => {
+  await page.addInitScript(() => {
+    const service = "aeac4a03-dff5-498f-843a-34487cf133eb"
+    let opens = 0
+    const port = Object.assign(new EventTarget(), {
+      getInfo: () => ({ bluetoothServiceClassId: service }),
+      connected: true,
+      open: async () => {
+        document.body.dataset.opens = String(++opens)
+        if (opens === 1) throw new DOMException("rfcomm busy", "NetworkError")
+        if (opens === 2) throw new DOMException("stale handle", "InvalidStateError")
+      },
+      close: async () => {},
+      readable: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(Uint8Array.of(85, 64, 1, 7, 64, 3, 0, 1, 1, 6, 68))
+        },
+      }),
+      writable: new WritableStream<Uint8Array>({ write() {} }),
+    })
+    Object.defineProperty(navigator, "serial", {
+      value: Object.assign(new EventTarget(), {
+        getPorts: async () => [],
+        requestPort: async () => port,
+      }),
+    })
+  })
+  await page.goto("/")
+  await page.getByRole("button", { name: "Ajouter un appareil" }).click()
+  await page.getByRole("searchbox").fill("B192")
+  await page.getByRole("button", { name: /B192/ }).click()
+  await page.getByRole("button", { name: "Connecter", exact: true }).click()
+  await expect(page.getByText("68%")).toBeVisible({ timeout: 8000 })
+  await expect(page.locator("body")).toHaveAttribute("data-opens", "3")
+})

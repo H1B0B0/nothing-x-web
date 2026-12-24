@@ -156,7 +156,7 @@ test("gestures are bound to physical button and device, fit results require a pe
   assert.deepEqual(decode(frame(0xe00d, 0, 1), { fit: "running" }, "E494"), {})
 })
 
-test("Headphone Pro keeps the main and precision EQ read-only and validates layouts", () => {
+test("Headphone Pro validates main and precision EQ layouts and writes coupled curves", () => {
   const main = encodeBands(neutralBands()).slice(0, 19)
   main[1] = 1
   const top = main.slice()
@@ -165,14 +165,78 @@ test("Headphone Pro keeps the main and precision EQ read-only and validates layo
   assert.deepEqual(decode(frame(0x406d, ...top), { precision: 1 }, "B192"), {
     precisionBands: [expected],
   })
+  // Real B192 precision reports can carry non-zero profile indices, padding, empty counts or shelf types.
+  const padded = new Uint8Array(58)
+  padded.set(top)
+  padded[0] = 2
+  padded[6] = 2
+  assert.deepEqual(decode(frame(0x406d, ...padded), { precision: 1 }, "B192"), {
+    precisionBands: [expected],
+  })
+  assert.deepEqual(decode(frame(0x406d, 0, 0), { precision: 1 }, "B192"), { precisionBands: [] })
+  assert.deepEqual(decode(frame(0x406d, 1, 0, 0, 0, 0, 0, 0, 0), { precision: 1 }, "B192"), {
+    precisionBands: [],
+  })
+  padded[6] = 3
+  assert.deepEqual(decode(frame(0x406d, ...padded), { precision: 1 }, "B192"), {})
   assert.deepEqual(decode(frame(0x404d, ...main), { advanced: 1 }, "B192"), {
     bands: [neutralBands()[0]],
   })
   assert.deepEqual(decode(frame(0x406d, ...main), { precision: 1 }, "B192"), {})
   assert.deepEqual(decode(frame(0x406d, ...top), { precision: 1 }, "B173"), {})
   assert.deepEqual(decode(frame(0x406d, ...top), { precision: 0 }, "B192"), {})
+  // Fixed 8-band writes remain blocked on B192; coupled flexEq writes share totalGain.
   assert.throws(() => update("B192", { advanced: 1, bands: neutralBands() }, { bands: neutralBands() }))
-  assert.throws(() => update("B192", { ...demo("B192"), precision: 1 }, { eq: 2 }))
+  // Hardware keeps precision=1 while advanced=0; standard EQ and detail enhancement stay unlocked.
+  assert.deepEqual(update("B192", { ...demo("B192"), precision: 1 }, { eq: 2 }).write, [0xf010, [2, 0]])
+  assert.deepEqual(update("B192", { ...demo("B192"), precision: 1 }, { detail: 2 }).write, [
+    0xf069,
+    [1, 1],
+  ])
+  assert.throws(() => update("B192", { ...demo("B192"), advanced: 1 }, { eq: 2 }))
+  assert.throws(() => update("B192", { ...demo("B192"), advanced: 1 }, { detail: 2 }))
+
+  const active = { ...demo("B192"), advanced: 1, precision: 1, firmware: "1.0.1.50" }
+  const flex = update("B192", active, {
+    flexEq: {
+      bands: [{ gain: 4.5, frequency: 250, quality: 1 }],
+      precision: [{ gain: 6.75, frequency: 8000, quality: 1.5 }],
+    },
+  })
+  assert.equal(flex.write[0], 0xf050)
+  assert.equal(flex.read, 0xc04d)
+  assert.equal(flex.extra?.write[0], 0xf06d)
+  assert.equal(flex.extra?.read, 0xc06d)
+  const mainGain = new DataView(Uint8Array.from(flex.write[1]!).buffer).getFloat32(2, true)
+  const midGain = new DataView(Uint8Array.from(flex.extra!.write[1]!).buffer).getFloat32(2, true)
+  assert.equal(mainGain, -6)
+  assert.equal(midGain, -6)
+
+  const legacy = update(
+    "B192",
+    { ...active, firmware: "1.0.1.40" },
+    {
+      flexEq: {
+        bands: [{ gain: 8, frequency: 250, quality: 1 }],
+        precision: [{ gain: 2, frequency: 8000, quality: 1 }],
+      },
+    },
+  )
+  assert.equal(new DataView(Uint8Array.from(legacy.write[1]!).buffer).getFloat32(2, true), -2)
+  assert.equal(new DataView(Uint8Array.from(legacy.extra!.write[1]!).buffer).getFloat32(2, true), -2)
+
+  const mainOnly = update(
+    "B192",
+    { ...active, precision: 0 },
+    {
+      flexEq: {
+        bands: [{ gain: 3, frequency: 250, quality: 1 }],
+        precision: [{ gain: 5, frequency: 8000, quality: 1 }],
+      },
+    },
+  )
+  assert.equal(mainOnly.extra, undefined)
+  assert.equal(new DataView(Uint8Array.from(mainOnly.write[1]!).buffer).getFloat32(2, true), -3)
 })
 
 test("night mode and speaker spatial state guard EQ writes, Ear (3a) selects LDAC after a read", () => {

@@ -24,17 +24,39 @@ const versionedReads: Partial<Record<number, string>> = {
   0xc078: "moreVolume",
 }
 
+const closingPorts = new WeakMap<SerialPort, Promise<void>>()
+
+function closePort(port: SerialPort) {
+  const previous = closingPorts.get(port)
+  const closing = Promise.resolve(previous)
+    .then(() => port.close())
+    .catch(() => {})
+    .finally(() => {
+      if (closingPorts.get(port) === closing) closingPorts.delete(port)
+    })
+  closingPorts.set(port, closing)
+  return closing
+}
+
+const optionalReads = new Set([0xc06b, 0xc01c, 0xc00c, 0xc00d])
+
 export class Session {
   readonly multipoint = new Multipoint(() => this.pump())
   private model: Model
   private port: SerialPort
   private reader?: ReadableStreamDefaultReader<Uint8Array>
   private reading?: Promise<void>
+  private closing?: Promise<void>
+  private abortOpen = new AbortController()
   private locate?: { position: number; phase: "queued" | "active" | "stop" }
   private ringTimer?: number
   private fitTimer?: number
   private fitQueued = false
   private reads = new Set<number>()
+  private answered = new Set<number>()
+  private slowReads = new Set<number>()
+  private recoveryTimer?: number
+  private recoveryPass = 0
   private eventTimers = new Map<number, number>()
   private changes: Job[] = []
   private running?: Promise<void>
@@ -66,36 +88,52 @@ export class Session {
     this.port = port
     this.model = model
   }
-  async start(retryOpen?: (error: unknown) => Promise<boolean>) {
+  async start(retryOpen?: (error: unknown, signal?: AbortSignal) => Promise<boolean>) {
     this.started = performance.now()
     this.port.addEventListener("disconnect", this.handleDisconnect)
     this.timeout = window.setTimeout(() => this.lost(), 10000)
     for (;;) {
+      const prior = closingPorts.get(this.port)
+      if (prior) await prior
+      if (this.closed) return
       try {
         if (this.port.readable?.locked || this.port.writable?.locked)
           throw new DOMException("Port déjà ouvert", "InvalidStateError")
         await this.port.open({ baudRate: 9600, bufferSize: 2048 })
         break
       } catch (error) {
-        if (this.closed || !retryOpen || !(await retryOpen(error))) throw error
+        if (this.closed || !retryOpen) throw error
+        const stale =
+          error instanceof DOMException &&
+          error.name === "InvalidStateError" &&
+          !this.port.readable?.locked &&
+          !this.port.writable?.locked
+        if (!(await retryOpen(error, this.abortOpen.signal))) throw error
         if (this.closed) return
+        if (stale) await closePort(this.port)
       }
     }
     if (this.closed) {
-      await this.port.close()
+      await closePort(this.port)
       return
     }
+    clearTimeout(this.timeout)
+    this.timeout = window.setTimeout(() => this.lost(), 10000)
     this.progress.opened = true
     this.onProgress({ ...this.progress })
     this.reader = this.port.readable!.getReader()
     this.reading = this.listen(this.reader)
-    this.refresh()
+    // Wake the link with lightweight read-only identification queries before
+    // requesting full device state so a cold RFCOMM channel does not drop them.
+    this.reads.add(0xc007)
+    this.reads.add(0xc042)
+    this.pump()
     // A freshly paired device can miss the first messages while waking up.
     // Retry only read-only identification requests, never user actions.
     this.retry = window.setInterval(() => {
       if (this.closed || this.ready) return
-      this.reads.add(0xc042)
       this.reads.add(0xc007)
+      this.reads.add(0xc042)
       this.pump()
     }, 2000)
     // A silent Bluetooth drop doesn't always close the stream.
@@ -129,9 +167,54 @@ export class Session {
     this.eventTimers.set(command, timer)
   }
 
+  private queueStartupReads() {
+    for (const command of queries(this.model, this.state.firmware)) {
+      if (!this.answered.has(command)) this.reads.add(command)
+    }
+    if (this.model === "B157" && stickNoiseReduction(this.state.firmware) && !this.answered.has(0xc01e))
+      this.reads.add(0xc01e)
+  }
+
+  private missingCoreReads() {
+    const missing = queries(this.model, this.state.firmware).filter(
+      (command) => !optionalReads.has(command) && !this.answered.has(command),
+    )
+    if (this.model === "B157" && stickNoiseReduction(this.state.firmware) && !this.answered.has(0xc01e))
+      missing.push(0xc01e)
+    if (this.state.advanced === 1 && !this.answered.has(0xc04d)) missing.push(0xc04d)
+    if (this.state.precision === 1 && !this.answered.has(0xc06d)) missing.push(0xc06d)
+    return missing.filter((command) => {
+      const key = versionedReads[command]
+      return !key || versionAllows(this.model, this.state.firmware, key)
+    })
+  }
+
+  private scheduleRecovery() {
+    if (this.closed || !this.ready || this.recoveryTimer || this.recoveryPass >= 2) return
+    if (!this.missingCoreReads().length) return
+    const delay = this.recoveryPass === 0 ? 700 : 1800
+    this.recoveryTimer = window.setTimeout(() => {
+      this.recoveryTimer = undefined
+      if (this.closed || !this.ready) return
+      this.recoveryPass++
+      const missing = this.missingCoreReads()
+      if (!missing.length) return
+      for (const command of missing) {
+        this.slowReads.add(command)
+        this.reads.add(command)
+      }
+      this.pump()
+    }, delay)
+  }
+
   refresh() {
+    clearTimeout(this.recoveryTimer)
+    this.recoveryTimer = undefined
+    this.recoveryPass = 0
     for (const command of queries(this.model, this.state.firmware)) this.reads.add(command)
     if (this.model === "B157" && stickNoiseReduction(this.state.firmware)) this.reads.add(0xc01e)
+    if (this.state.advanced === 1) this.reads.add(0xc04d)
+    if (this.state.precision === 1) this.reads.add(0xc06d)
     this.pump()
   }
 
@@ -275,11 +358,16 @@ export class Session {
         continue
       }
       const next = this.reads.values().next()
-      if (next.done) return
+      if (next.done) {
+        this.scheduleRecovery()
+        return
+      }
       this.reads.delete(next.value)
+      const slow = this.slowReads.delete(next.value)
       const key = versionedReads[next.value]
       if (key && !versionAllows(this.model, this.state.firmware, key)) continue
-      await this.exchange(this.readRequest(next.value))
+      const timeout = !this.ready ? 250 : slow ? 350 : 120
+      await this.exchange(this.readRequest(next.value), timeout)
     }
   }
 
@@ -307,7 +395,7 @@ export class Session {
       this.onWarning("Réglage ignoré. L’état de l’appareil a changé.")
       return
     }
-    const { write, patch } = setting
+    const { write, patch, extra } = setting
     const { gesture } = change
     const key = Object.keys(patch)[0] as keyof State
     const replaced = () =>
@@ -315,6 +403,11 @@ export class Session {
     const sent = Math.round(performance.now() - requested)
     await this.exchange(write)
     if (replaced()) return
+    if (extra) {
+      this.reads.delete(extra.read)
+      await this.exchange(extra.write)
+      if (replaced()) return
+    }
     // A write acknowledgement only means the command was received. Confirm
     // the actual value. Retry the read once if the firmware hasn't applied it.
     let confirmed = false
@@ -344,6 +437,24 @@ export class Session {
       }
       if (timeout === 135) await new Promise((resolve) => setTimeout(resolve, 65))
       if (replaced()) return
+    }
+    if (confirmed && extra) {
+      let extraConfirmed = false
+      for (const timeout of [135, 350]) {
+        const before = this.revisions.get(extra.key)
+        await this.exchange(this.readRequest(extra.read), timeout)
+        if (replaced()) return
+        if (
+          this.revisions.get(extra.key) !== before &&
+          JSON.stringify(this.state[extra.key]) === JSON.stringify(patch[extra.key])
+        ) {
+          extraConfirmed = true
+          break
+        }
+        if (timeout === 135) await new Promise((resolve) => setTimeout(resolve, 65))
+        if (replaced()) return
+      }
+      confirmed = extraConfirmed
     }
     if (key === "anc" || key === "eq" || key === "bass") {
       delete this.preview[key]
@@ -379,13 +490,17 @@ export class Session {
     this.issued.set(id, command)
     this.latest.set(command, id)
     // Arm before write(): a reply can arrive before the write promise settles.
+    // Start the response timeout only after write() flushes to the serial port.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let settled = false
     const response = new Promise<Uint8Array | undefined>((resolve) => {
       const finish = (data?: Uint8Array) => {
+        if (settled) return
+        settled = true
         clearTimeout(timer)
-        this.waiting = undefined
+        if (this.waiting?.id === id) this.waiting = undefined
         resolve(data)
       }
-      const timer = setTimeout(finish, timeout)
       this.waiting = { command, id, finish }
     })
     try {
@@ -394,6 +509,16 @@ export class Session {
         this.progress.sent++
         this.onProgress({ ...this.progress })
       }
+      if (!settled && !this.closed) {
+        timer = setTimeout(() => {
+          if (this.waiting?.id === id) this.waiting.finish()
+        }, timeout)
+      } else if (!settled) {
+        this.waiting?.finish()
+      }
+    } catch (error) {
+      this.waiting?.finish()
+      throw error
     } finally {
       writer.releaseLock()
       this.writer = undefined
@@ -430,6 +555,8 @@ export class Session {
             if (this.echoedIds.size < 2) this.echoedIds.add(frame.id)
             waiting.finish(frame.data)
           }
+          if (command >= 0xc000 && command < 0xd000 && (frame.data.length > 0 || this.ready))
+            this.answered.add(command)
           if (
             command === 0xc028 &&
             waiting?.command === command &&
@@ -484,16 +611,22 @@ export class Session {
             }
             if (patch.precision === 1) this.reads.add(0xc06d)
             if (patch.precision === 0) delete this.state.precisionBands
-            if (patch.advanced === 1) this.reads.add(0xc04d)
+            if (patch.advanced === 1) {
+              this.reads.add(0xc04d)
+              if (this.model === "B192" && (this.state.precision === 1 || patch.precision === 1))
+                this.reads.add(0xc06d)
+            }
             if (patch.advanced === 0) delete this.state.bands
             if (patch.anc && patch.anc < 5 && !patch.lastAnc) patch.lastAnc = patch.anc
             this.state = { ...this.state, ...patch }
             if (patch.firmware || (patch.battery && Object.keys(patch.battery).length > 0)) {
               clearTimeout(this.timeout)
               clearInterval(this.retry)
-              if (!this.ready)
+              if (!this.ready) {
                 this.timings = { connection: Math.round(performance.now() - this.started) }
-              this.ready = true
+                this.ready = true
+                this.queueStartupReads()
+              }
             }
             this.publish()
             // Late replies may enqueue follow-up reads after the initial queue emptied.
@@ -513,9 +646,20 @@ export class Session {
     void this.close()
     this.onLost()
   }
-  async close() {
-    if (this.closed) return
+  close(): Promise<void> {
+    if (this.closing) return this.closing
     this.closed = true
+    this.abortOpen.abort()
+    const task = this.shutdown().finally(() => {
+      if (closingPorts.get(this.port) === task) closingPorts.delete(this.port)
+    })
+    this.closing = task
+    closingPorts.set(this.port, task)
+    return task
+  }
+  private async shutdown() {
+    clearTimeout(this.recoveryTimer)
+    this.recoveryTimer = undefined
     for (const timer of this.eventTimers.values()) clearTimeout(timer)
     this.eventTimers.clear()
     clearTimeout(this.ringTimer)
